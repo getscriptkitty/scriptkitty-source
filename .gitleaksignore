@@ -1,0 +1,7 @@
+# a dpkg file name in a go-back's 'Could not put back' list (libgssapi-krb5-2:amd64.triggers), real Linux run 4
+tests/agent/real/real-runs/linux-held-20261123/vm119-probe-run4.txt:generic-api-key:251
+6ec106e24324d45628dd2b5bd821e8076038fac0:tests/agent/real/real-runs/linux-held-20261123/vm119-probe-run4.txt:generic-api-key:251
+ebe3a2514254ed0344897a0dfbc2571edbb03083:tests/agent/real/real-runs/linux-held-20261123/vm119-probe-run4.txt:generic-api-key:251
+# false positives of the vc secret gate (gitleaks fingerprints: file:rule:line), each named with why
+# a dpkg file name in a go-back's "Could not put back" list (libgssapi-krb5-2:amd64.triggers), real Linux run 4
+# the same dpkg file name as seen by the push gate's history scan, per commit that carried it

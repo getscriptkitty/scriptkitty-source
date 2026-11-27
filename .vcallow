@@ -1,0 +1,3 @@
+# Binaries that may be committed (the vc secret gate still scans their printable strings).
+# The Mac launcher (row x13): built on GitHub macos-15 by .github/workflows/mac-launcher.yml, SHA256 pinned in packaging/install-mac.sh.
+binary:packaging/mac-launcher/ScriptKitty
