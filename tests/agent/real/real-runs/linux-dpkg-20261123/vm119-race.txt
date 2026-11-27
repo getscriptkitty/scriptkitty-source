@@ -1,0 +1,113 @@
+2026-11-23T09:44:09Z
+vm-race sha256 3ea095bcfb6af320ee78490179fa8d928d6e341ae6a3b36cc5dc239886c55036
+DB at the start: status 334103 bytes, 336 packages (336 'install ok installed'), libc6: install ok installed, sk-race-test: not in status, dpkg --audit rc 0 (clean)
+==== R1: a dpkg loop from before the bookmark through a whole-disk go-back
+bookmark m502 at 09:44:13Z
+DB R1 after 20 s of the loop, before the preview: status 334103 bytes, 336 packages (336 'install ok installed'), libc6: install ok installed, sk-race-test: not in status, dpkg --audit rc 0 'Another process has locked the database for writing, and might currently be\nmodifying it, some of the following problems might just be due to that.\n\nThe following packages are only half configured, probably due to problems\nconfiguring them the first time.  The configuration should be retried using\ndpkg --configure <package> or the configure menu option in dselect:\n sk-race-test         lab package'
+R1 preview (JSON): 22 plan rows, 16 under /var/lib/dpkg/; unplanned: [{"what": "files open for writing", "why": "a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs"}]
+---- R1 sudo sk back m502 --dry-run (the loop still running) (rc 0, 27 lines; the first 25 and every line that is not a place)
+  A go-back to m502 would do this (tried just now; nothing was written):
+    taken away: /home/dev/r11/a.txt
+    folder made again: /usr/share/sk-race-test
+    left as it is: /usr/share/sk-race-test.dpkg-new (nothing is there now)
+    left as it is: /usr/share/sk-race-test.dpkg-new/blob (nothing is there now)
+    left as it is: /usr/share/sk-race-test.dpkg-new/blob.dpkg-new (nothing is there now)
+    already as it was: /usr/share/sk-race-test/blob (SHA-256 24c7b1f17d02895b; it already holds those bytes)
+    already as it was: /var/lib/dpkg/info/sk-race-test.list (SHA-256 02eccbfc33af8299; it already holds those bytes)
+    left as it is: /var/lib/dpkg/info/sk-race-test.list-new (nothing is there now)
+    already as it was: /var/lib/dpkg/info/sk-race-test.md5sums (SHA-256 202f40a161a92c7c; it already holds those bytes)
+    left as it is: /var/lib/dpkg/info/sk-race-test.md5sums-new (nothing is there now)
+    already as it was: /var/lib/dpkg/info/sk-race-test.postinst (SHA-256 9b59575923867eaa; it already holds those bytes)
+    put back: /var/lib/dpkg/status (SHA-256 28546b38f2184303)
+    left as it is: /var/lib/dpkg/status-new (nothing is there now)
+    put back: /var/lib/dpkg/status-old (SHA-256 7d4fa29062773868)
+    left as it is: /var/lib/dpkg/tmp.ci (nothing is there now)
+    left as it is: /var/lib/dpkg/tmp.ci/postinst (nothing is there now)
+    taken away: /var/lib/dpkg/updates/0000
+    taken away: /var/lib/dpkg/updates/0001
+    taken away: /var/lib/dpkg/updates/0002
+    taken away: /var/lib/dpkg/updates/0003
+    taken away: /var/lib/dpkg/updates/0004
+    taken away: /var/lib/dpkg/updates/tmp.i
+    Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+    not tried here: a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs
+  This is what the go-back does if nothing changes before you run it. To do it: sk back m502
+  To do it and be told where it does not do what this said: sk back m502 --as-tried p1.eNqVj1luwjAYhO_i5xDvsZ3beC0RzqLYgVaIuzcBWlFRCOTJynwz_8wR9F38AnU3xViAAdRHALd966HzezhiDHWZPzOoQQcKAKc0wrTVo4dptxm19Zvs06K6x2rpht3HpvOH5yG_GDSxN--wLx74yQ01YVYYHLBwiEjFzeLZ6xHGxsAlCzZd6P8ejM15ZqgR8daaYCnVQRKlXvTe1lvBW8fT1KZLU0QCQxpXWCtihX3d_sbBoU-56a77lOGKC64IlZXwWt_5U9Z5uraTnFWGykCwZBTRB-zDKle5j-4cJxwLmihUESHm6_KOz-1Q2ubfqIsEb6bcM9Pg9DwYovlbA_AaQNYAugawp8Ay6DL1VIB5DxaKMyIQpyWinBRgmv9VGBVgPz9O34a1NAk
+R1 the preview's promise: given
+---- R1 sudo sk back m502 --as-tried ... (the loop still running) (rc 0, 5 lines; all)
+  Put back 8 files (1.5 MB) and 2 folders in under 0.1 s.
+  Cleared away 9 files that were not there yet.
+  To take this back:  sk back m1611   (how things are now is bookmark m1651)
+  Bookmark saved: m1651  (use it with: sk back m1651)
+  Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+R1 go-back took 0.1 s
+LOOP R1: 29 dpkg runs, 28 exit 0, 1 not
+  09:44:32-09:44:33 dpkg -i exit 2: dpkg: unrecoverable fatal error, aborting:
+R1 dpkg runs overlapping the go-back's start..+60 s: 5
+DB R1 after the go-back and the loop's end: status 334259 bytes, 337 packages (337 'install ok installed'), libc6: install ok installed, sk-race-test: install ok installed, dpkg --audit rc 0 (clean)
+==== R2: which go-backs reach /var/lib/dpkg (the loop's lines in the diary)
+bookmark m1978 at 09:44:39Z
+LOOP R2: 15 dpkg runs, 15 exit 0, 0 not
+R2 root, whole disk `sudo sk back m1978 --dry-run`: 15 plan rows, 10 under /var/lib/dpkg/
+R2 root, `sudo sk back m1978 --only /home/dev --dry-run`: 1 plan rows, 0 under /var/lib/dpkg/, rows: ['/home/dev/r11/b.txt']
+R2 as dev (no sudo), whole disk `sk back m1978 --dry-run`: 0 plan rows, 0 under /var/lib/dpkg/; rows: []; say: None
+---- R2 as dev `sk back m1978 --dry-run` (rc 0, 6 lines; all)
+  A go-back to m1978 would do this (tried just now; nothing was written):
+    10 changes by others were left alone (sudo includes them): /var/lib/dpkg/status-new, /var/lib/dpkg/status, /var/lib/dpkg/status-old, /var/lib/dpkg/tmp.ci, /var/lib/dpkg/info/sk-race-test.md5sums-new, and 5 more.
+    Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+    not tried here: a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs
+  This is what the go-back does if nothing changes before you run it. To do it: sk back m1978
+  To do it and be told where it does not do what this said: sk back m1978 --as-tried p1.eNqrVsrPy6lUssorzcnRUSpQsqqu1VEqUbIyNLc0NTEyNzC31DM3NzTWUSpVsjIyMzPQUSoDStYCALtEDnU
+DB R2 (nothing gone back): status 334259 bytes, 337 packages (337 'install ok installed'), libc6: install ok installed, sk-race-test: install ok installed, dpkg --audit rc 0 (clean)
+==== R3: the locks held from outside across a whole-disk go-back (a stand-in for the engine taking them)
+bookmark m2810 at 09:44:55Z
+R3 both locks taken after waiting 0.55 s for the running dpkg
+R3 preview: 22 plan rows, 17 under /var/lib/dpkg/
+---- R3 sudo sk back m2810 --dry-run (locks held) (rc 0, 27 lines; the first 12 and every line that is not a place)
+  A go-back to m2810 would do this (tried just now; nothing was written):
+    folder made again: /usr/share/sk-race-test
+    left as it is: /usr/share/sk-race-test.dpkg-new (nothing is there now)
+    left as it is: /usr/share/sk-race-test.dpkg-new/blob (nothing is there now)
+    left as it is: /usr/share/sk-race-test.dpkg-new/blob.dpkg-new (nothing is there now)
+    already as it was: /usr/share/sk-race-test/blob (SHA-256 24c7b1f17d02895b; it already holds those bytes)
+    already as it was: /var/lib/dpkg/info/sk-race-test.list (SHA-256 02eccbfc33af8299; it already holds those bytes)
+    left as it is: /var/lib/dpkg/info/sk-race-test.list-new (nothing is there now)
+    already as it was: /var/lib/dpkg/info/sk-race-test.md5sums (SHA-256 202f40a161a92c7c; it already holds those bytes)
+    left as it is: /var/lib/dpkg/info/sk-race-test.md5sums-new (nothing is there now)
+    already as it was: /var/lib/dpkg/info/sk-race-test.postinst (SHA-256 9b59575923867eaa; it already holds those bytes)
+    put back: /var/lib/dpkg/status (SHA-256 7d4fa29062773868)
+    Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+    not tried here: a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs
+  This is what the go-back does if nothing changes before you run it. To do it: sk back m2810
+  To do it and be told where it does not do what this said: sk back m2810 --as-tried p1.eNqVkl1ugzAQhO_iZxKv1za2uY1_W1QCCEOqKsrdSyCVUqWhiV93vp2ZlU-ka5svUrVT0xSkJ9WJ0CkPNL_bIdL8sRusj7sx5pFUJJDi0XQf-o-3XRs_Z1n7hIy6pnOvaJ80-NmbKhReOZaYCoDaSHdhjnagTe3oZRet29T9NmzqpWaqAKP3LnnObdJozJPsbbx_5Icg83TIa1LAJMCyklmDXvnn8RcM-y6PdXvtZ5w0UkmDXJcqWnvH59GO05pOBZEsGihRqVmuH2gfRrmOuyasZbUUpeM6IdOCA7_Tj4d-7-s_V60jelPlXjP1wc6FKcxvMZy_ADDJE6Dkhnu-RbCFsOhT8k7KGLUrndoicP0vgB60ARTA0aSwRfCXCbESQkSIZZQQQ0h-k5Cbp7mcsV52-qQCopIB49zYIzkXZD4rU0YKVGDknoEWBZlIxYUoC3Kch-dvmxtR-g
+---- R3 sudo sk back m2810 --as-tried ... (locks held) (rc 0, 6 lines; all)
+  Put back 15 files (1.5 MB) and 2 folders in under 0.1 s.
+  Cleared away 7 files that were not there yet.
+  Moved 1 thing back to where it was.
+  To take this back:  sk back m3447   (how things are now is bookmark m3483)
+  Bookmark saved: m3483  (use it with: sk back m3483)
+  Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+R3 go-back took 0.1 s
+DB R3 after the go-back, locks still held: status 334103 bytes, 336 packages (336 'install ok installed'), libc6: install ok installed, sk-race-test: not in status, dpkg --audit rc 0 'Another process has locked the database for writing, and might currently be\nmodifying it, some of the following problems might just be due to that.\n\nThe following packages are only half configured, probably due to problems\nconfiguring them the first time.  The configuration should be retried using\ndpkg --configure <package> or the configure menu option in dselect:\n sk-race-test         lab package'
+R3 locks let go 4.0 s after taking them
+LOOP R3: 36 dpkg runs, 19 exit 0, 17 not
+  09:45:07-09:45:07 dpkg -r exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:08-09:45:08 dpkg -i exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:08-09:45:08 dpkg -r exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:08-09:45:08 dpkg -i exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:08-09:45:08 dpkg -r exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:08-09:45:08 dpkg -i exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:09-09:45:09 dpkg -r exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:09-09:45:09 dpkg -i exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:09-09:45:09 dpkg -r exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:09-09:45:09 dpkg -i exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:09-09:45:09 dpkg -r exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:10-09:45:10 dpkg -i exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:10-09:45:10 dpkg -r exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:10-09:45:10 dpkg -i exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:10-09:45:10 dpkg -r exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:10-09:45:10 dpkg -i exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+  09:45:11-09:45:11 dpkg -r exit 2: dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1257
+DB R3 after the loop's end: status 334103 bytes, 336 packages (336 'install ok installed'), libc6: install ok installed, sk-race-test: not in status, dpkg --audit rc 0 (clean)
+vm-race exit 0
+2026-11-23T09:45:15Z

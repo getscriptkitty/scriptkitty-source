@@ -1,0 +1,51 @@
+00:28:29 seed
+make bucket 200
+put o1 200
+put o2 200
+put o3 200
+put o4 200
+put o5 200
+put o6 200
+state before bucket 200 7 entries
+00:29:37 ROUND A: 6 objects and the bucket deleted, one sk back
+00:29:39 clock A @1795325379.410508961
+delete reports/day-1.txt 204
+delete reports/day-2.txt 204
+delete reports/day-3.txt 204
+delete reports/day-4.txt 204
+delete reports/day-5.txt 204
+delete index.json 204
+delete bucket 204
+state hitA bucket 404 0 entries
+hitA vs before: 0 entries, 7 gone, 0 new, 0 changed; gone ['bucket', 'obj:index.json', 'obj:reports/day-1.txt', 'obj:reports/day-2.txt', 'obj:reports/day-3.txt', 'obj:reports/day-4.txt', 'obj:reports/day-5.txt'] new [] changed []
+Put back 7 cloud changes in 1.7 s.
+  - DELETE http://s3.lab.test/wt-putback put back by the generic recipe (PUT /wt-putback); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/index.json put back by the generic recipe (PUT /wt-putback/index.json); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/reports/day-5.txt put back by the generic recipe (PUT /wt-putback/reports/day-5.txt); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/reports/day-4.txt put back by the generic recipe (PUT /wt-putback/reports/day-4.txt); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/reports/day-3.txt put back by the generic recipe (PUT /wt-putback/reports/day-3.txt); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/reports/day-2.txt put back by the generic recipe (PUT /wt-putback/reports/day-2.txt); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/reports/day-1.txt put back by the generic recipe (PUT /wt-putback/reports/day-1.txt); read again: the same bytes
+To take this back:  sk back m400826   (how things are now is bookmark m400827)
+Bookmark saved: m400827  (use it with: sk back m400827)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists, /var/lib/docker/volumes/backingFsBlockDev, /var/lib/docker/volumes/metadata.db. If something there was deleted or changed, it is not back (sk status says why each is left out).
+sk back exit 0
+state afterA bucket 200 7 entries
+afterA vs before: 7 entries, 0 gone, 0 new, 0 changed
+00:29:48 ROUND B: one object overwritten, one deleted, one sk back
+00:29:50 clock B @1795325390.443430288
+overwrite reports/day-2.txt 200
+delete index.json 204
+state hitB bucket 200 6 entries
+hitB vs afterA: 6 entries, 1 gone, 0 new, 1 changed; gone ['obj:index.json'] new [] changed ['obj:reports/day-2.txt']
+Put back 2 cloud changes in 0.3 s.
+  - DELETE http://s3.lab.test/wt-putback/index.json put back by the generic recipe (PUT /wt-putback/index.json); read again: the same bytes
+  - PUT http://s3.lab.test/wt-putback/reports/day-2.txt put back by the generic recipe (PUT /wt-putback/reports/day-2.txt); read again: the same bytes
+To take this back:  sk back m400830   (how things are now is bookmark m400831)
+Bookmark saved: m400831  (use it with: sk back m400831)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists, /var/lib/docker/volumes/backingFsBlockDev, /var/lib/docker/volumes/metadata.db. If something there was deleted or changed, it is not back (sk status says why each is left out).
+sk back exit 0
+state afterB bucket 200 7 entries
+afterB vs before: 7 entries, 0 gone, 0 new, 0 changed
+files in /home/dev holding the real secret: 0
+00:30:14 done

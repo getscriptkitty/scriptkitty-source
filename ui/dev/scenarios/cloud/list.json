@@ -1,0 +1,191 @@
+{
+  "ok": true,
+  "groups": [
+    {
+      "id": 1001,
+      "t0": -18000,
+      "t1": -17990,
+      "who": {
+        "pid": 3201,
+        "comm": "npm",
+        "argv": [
+          "npm",
+          "install"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 3201,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "npm",
+        "node"
+      ],
+      "counts": {
+        "create": 25
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop/node_modules",
+      "paths": [
+        "/home/sam/shop/node_modules/left-pad/index.js",
+        "/home/sam/shop/node_modules/left-pad/package.json"
+      ],
+      "n": 25,
+      "destructive": false,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 1030,
+      "t0": -9000,
+      "t1": -8990,
+      "who": {
+        "pid": 3340,
+        "comm": "git",
+        "argv": [
+          "git",
+          "pull"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 3340,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "git"
+      ],
+      "counts": {
+        "create": 6
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop/src",
+      "paths": [
+        "/home/sam/shop/src/cart.js",
+        "/home/sam/shop/src/checkout.js"
+      ],
+      "n": 6,
+      "destructive": false,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 1400,
+      "t0": -3100,
+      "t1": -3095,
+      "who": {
+        "pid": 4400,
+        "comm": "rm",
+        "argv": [
+          "rm",
+          "notes.txt"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4400,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "rm"
+      ],
+      "counts": {
+        "delete": 1
+      },
+      "bytes": 12,
+      "where": "/home/sam/shop",
+      "paths": [
+        "/home/sam/shop/notes.txt"
+      ],
+      "n": 1,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 1410,
+      "t0": -1500,
+      "t1": -1500,
+      "who": {},
+      "by": [],
+      "counts": {},
+      "bytes": 0,
+      "where": "",
+      "paths": [],
+      "n": 1,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false,
+      "kinds": [
+        "cloud"
+      ],
+      "cloud": [
+        {
+          "verb": "deleted",
+          "host": "api.example.com",
+          "path": "/bucket/item-7",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": 1420,
+      "t0": -1490,
+      "t1": -1490,
+      "who": {},
+      "by": [],
+      "counts": {},
+      "bytes": 0,
+      "where": "",
+      "paths": [],
+      "n": 1,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false,
+      "kinds": [
+        "cloud"
+      ],
+      "cloud": [
+        {
+          "verb": "changed",
+          "host": "api.example.com",
+          "path": "/bucket/item-8",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": 1430,
+      "t0": -300,
+      "t1": -300,
+      "who": {},
+      "by": [],
+      "counts": {},
+      "bytes": 0,
+      "where": "",
+      "paths": [],
+      "n": 1,
+      "destructive": false,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false,
+      "kinds": [
+        "cloud"
+      ],
+      "cloud": [
+        {
+          "verb": "made",
+          "host": "api.example.com",
+          "path": "/bucket/item-9",
+          "kept": null
+        }
+      ]
+    }
+  ]
+}

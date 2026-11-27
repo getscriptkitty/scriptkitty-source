@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What it cannot undo · ScriptKitty</title>
+<meta name="description" content="What ScriptKitty cannot undo, what it does not cover, the cases that failed on the examiner's last judged build, and where it gets in the way.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html">The first minute</a>
+    <a href="morning-after.html">The morning after</a>
+    <a href="how-it-works.html">How it keeps things</a>
+    <a href="clouds.html">Clouds</a>
+    <a href="limits.html" aria-current="page">What it cannot undo</a>
+    <a href="install.html">Install</a>
+  </nav>
+</div></header>
+<main><div class="wrap">
+<div class="pagehead"><div><span class="kicker">Limits</span><h1>What it cannot undo</h1><p class="lead">This page exists so that nobody learns a limit from a loss. It lists what ScriptKitty cannot bring back, what it does not cover, and where it has failed a test. Nothing here is softened.</p></div><img class="px" src="img/cat-up.png" alt=""></div>
+<section class="row"><div class="rh"></div><div class="rb">
+<p>ScriptKitty is in testing on Linux, Windows and macOS and has run only in throwaway test machines. Until it leaves testing, put it on a machine you can lose.</p>
+</div></section>
+<section class="row" id="shared"><div class="rh"><h2>On a computer other people log in to</h2></div><div class="rb">
+<p>Not safe yet on a computer that other people log in to. On Linux, the worst holes are now closed: another account can no longer use ScriptKitty to read, change or take over your files, to learn whether a file it can't read exists or what it holds, or to stall the service with a request that never ends. A go-back preview aimed at another person's folder no longer shows the names of files deleted in it; it gives only a count. On Windows, one of these is now closed and tested on a real two-account machine: another account can no longer use ScriptKitty to learn whether a file in your folder exists or what it holds. The same fix is in the Mac version, checked by tests but not yet on a shared Mac, and the Mac service now also drops a request that never ends. The deleted-names preview never had a Windows or Mac form: on a real two-account Windows machine another account's preview showed none of the owner's deleted file names, and the Mac version gives the same answer by tests and by reading the code, not yet on a shared Mac. The other attacks have not been tested on macOS or Windows yet, so treat ScriptKitty as unsafe on a shared Mac or Windows computer too.</p>
+</div></section>
+<section class="row" id="flood"><div class="rh"><h2>On any computer: a flood of renames</h2></div><div class="rb">
+<p>A program that renames files as fast as it can for about a minute used to make ScriptKitty use more and more memory. On a Linux test machine with 2 GB, it reached 1.6 GB, the system shut down other programs to make room, and the machine had to be restarted. Since 27 November ScriptKitty writes a flood like that down as a few lines instead of one per rename. On the same 2 GB Linux machine, the first version of this fix stayed at about 134 MB and nothing was shut down; the final version was measured only in a test program, where its memory stayed flat. If ScriptKitty is stopped in the middle of a flood (a crash, a power cut, a full disk), a go-back over that stretch says so and ends with an error, instead of reporting success. Not yet measured on Windows or a Mac.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Gone for good</h2></div><div class="rb">
+<p>These are gone and are never coming back.</p>
+<ul>
+  <li>Anything already sent out: a mail sent, a message posted, a payment made, data uploaded somewhere we do not see. <span class="tag t-no">not undoable</span></li>
+  <li>The memory of a running program. <span class="tag t-no">not undoable</span></li>
+  <li>Raw writes to a device, such as <code>dd</code> onto a disk or <code>mkfs</code>. <span class="tag t-no">not undoable</span></li>
+  <li>Docker images. A removed image does not come back, and a container made from it waits until the image is there again.</li>
+  <li>PostgreSQL tables that keep no change log (UNLOGGED).</li>
+  <li>A whole PostgreSQL cluster that was dropped. This is not built.</li>
+  <li>MySQL, MariaDB, Redis, MongoDB and other databases are not covered yet. SQLite is a file and is kept like one.</li>
+  <li>An agent with root or sudo that sets out to remove ScriptKitty's store.</li>
+</ul>
+</div></section>
+<section class="row"><div class="rh"><h2>Not covered unless you ask</h2></div><div class="rb">
+<p>USB sticks, SD cards and disks mounted by hand are not covered until you say so with <code>sudo sk keep DISK</code>.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Not covered at all</h2></div><div class="rb">
+<p>Memory disks are not covered, which means /tmp on most systems. FAT, exFAT, NTFS, network disks and ZFS are not covered either.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Left out on purpose</h2></div><div class="rb">
+<p>/var/log, /var/cache and package lists are left out on purpose. You can bring a folder back in. <code>sk status</code> lists every place that is left out.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Cases the examiner ran that do not come back</h2></div><div class="rb">
+<p>A separate examiner scripts wrecks in its own sandbox VM and compares every byte, path, size, owner and mode before and after. Its wrecks are scripts and not agents. Seven of its cases are known not to come back, and in each one the go-back says so and names what it left. Three are in the list above: Docker images, tables with no change log and a dropped cluster. These are the other four.</p>
+<ul>
+  <li>Files changed in place while the service was stopped. A big file on ext4 shares its bytes with its second name.</li>
+  <li>A project inside a nested btrfs subvolume, deleted together with the subvolume.</li>
+  <li>A file a program keeps writing through one open handle, taken back to a clock time in the middle of the writing. It is left as it is, and ScriptKitty says so. A bookmark avoids this.</li>
+  <li>A very big file emptied by path, when the copy cannot finish in the time the system allows.</li>
+</ul>
+</div></section>
+<section class="row"><div class="rh"><h2>Found by the break test on 26 Nov</h2></div><div class="rb">
+<p>We tried to break the go-back on Linux with 14 new cases, 30 runs, each compared byte for byte with how things were. 10 of the cases came back whole in every run. Three of the other four lost data, and they are not fixed yet.</p>
+<ul>
+  <li>A file put back after a delete, then changed in place, does not go back to the bookmark's bytes on a second go-back to the same bookmark. The go-back says it worked. (4 of 4 runs.)</li>
+  <li>A file renamed over while another program still holds it open comes back with what that program wrote after the rename. The go-back says a program still has an old copy open, but not that the file came back with that program's later writes. (6 of 6 runs.)</li>
+  <li>A go-back to a clock time run right after a big burst of changes left 8 small files missing and did not name them. Runs of this case have not agreed with each other, with or without a wait first.</li>
+</ul>
+<p>Separately, some go-backs list files that did come back exact under "a later change was not caught in time", and end with an error code.</p>
+<p>One more failure is fixed: a go-back to a time ahead of a clock that had been moved back said "Put nothing back" and ended without an error. It now refuses and says why.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>On Windows</h2></div><div class="rb">
+<p>A break test on Windows the same day, 11 cases on build 0.2.724, passed 4. These are the known problems there.</p>
+<ul>
+  <li>After a very large folder delete, about 20,000 files, ScriptKitty can be minutes behind. The go-back then waits up to five minutes and, if it is still behind, puts nothing back and says why, instead of reporting success. Run after it caught up, the go-back put back all 20,001 files in one test, and in another all but 15, each of them named.</li>
+  <li>A go-back now names, or counts by folder, the files it could not put back, read from the bookmark's own shadow copy, and ends with an error. When it could not look, because the copy is gone (Windows deletes old copies when its space for them runs out), the copy was never made, or a folder in it can't be read, it says NOT CHECKED and ends with an error instead of saying nothing was left behind. Files ScriptKitty had written down as made after the copy, before the bookmark was set or before the time gone back to, are named from its own notes, since no copy holds them. Two gaps are left. The first: a go-back to a clock time, not a bookmark, reads the copy only in the folders it puts something back in, so a file in the copy that was lost with no change written down, in a folder nothing else in that go-back touched, can go unnamed. A go-back to a bookmark reads every folder. The same holds on a Mac for its snapshot. The second, on Windows and on a Mac: a file ScriptKitty never wrote down as made, because its service was stopped or had not heard of the file yet, is not named if it was made after the newest copy and then lost with no change written down. No copy holds it and ScriptKitty has no note of it, so the go-back cannot know it was there. This holds for a go-back to a bookmark set in the window and to a clock time. On a Mac the gap is wider, because there ScriptKitty's notes carry the moment it wrote a change down, not the moment the change was made: a file it wrote down only after the bookmark or the time counts as made after it, and lost, it is not named either. A Mac tells ScriptKitty about a change about 0.2 seconds after it is made, so every bookmark on a Mac waits until ScriptKitty has written down what it heard up to a second after the press (a bookmark set in the window, which every go-back from the window sets first) or a second after its snapshot (<code>sudo sk mark</code>, and the bookmark a go-back or an undo sets first so it can be taken back), for up to 45 seconds; if ScriptKitty is still behind then, the bookmark is taken anyway and says so. A change ScriptKitty writes down during that wait counts as made before the bookmark, so a file edited in that second or two is not taken back by a go-back to it. What that leaves on a Mac: a file the Mac tells ScriptKitty about more than about a second late, and nothing says so when that happens; and a go-back to a clock time, which does not wait like this, so a file saved just before that time and lost can go unnamed.</li>
+  <li>On a full disk the go-back names what it could not put back, but leaves its own temporary files (named <code>.sk-back-…</code>) behind.</li>
+  <li>Read-only and hidden flags, deny rules and a protected folder's permissions do not come back, and a file whose permissions were only reset can come back unreadable to its owner.</li>
+  <li>A folder swapped for a junction stays a junction, a deleted junction is not put back or named, and two hard-linked names come back as two separate files.</li>
+  <li>Names ending in a dot or a space come back without it, files named <code>nul</code> or <code>aux.txt</code> do not come back, and very long paths come back but are reported as not put back.</li>
+  <li>A file held open by another program and renamed over comes back with that program's later writes; here the go-back does name it.</li>
+</ul>
+</div></section>
+<section class="row"><div class="rh"><h2>The last build the examiner judged</h2></div><div class="rb">
+<p>On build a3f09c7 the examiner ran 19 cases: 13 passed and 6 failed. All six are at the edges of two hard spots.</p>
+<ul>
+  <li>A file a program was still making, or still held open, around the moment asked for.</li>
+  <li>A disk with little or no room left for a copy.</li>
+</ul>
+<p>Four of the six have been fixed since, and the examiner has not judged those fixes yet.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Where it gets in the way of ordinary work</h2></div><div class="rb">
+<p>These are not refusals. ScriptKitty never blocks a change. On ext4 a file over 4 KB (a new file once it passes 64 KB) carries a second name, so its link count reads 2, and two things follow. On btrfs, and on xfs made with shared blocks, no file carries one.</p>
+<ul>
+  <li>logrotate skips such a log unless its rule says <code>allowhardlink</code>.</li>
+  <li>A lock made by counting a file's names can fail. It worked in 1,200 of 1,300 tries.</li>
+</ul>
+<p>The way big files are kept on ext4 is being rebuilt so that no file carries a second name there either.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>When a disk fills up</h2></div><div class="rb">
+<p>Deleting files on a covered disk does not give the room back while ScriptKitty holds them. On a disk with no room left for a copy, a change to a file still goes through, with no copy kept; a go-back over that moment cannot put that file back, and it says so. <code>sudo sk free PATH</code> lets go of what is kept for a file or folder, and <code>sudo sk free --disk MOUNT</code> lets go of everything kept on one disk, oldest first, after it shows what that costs. On a nearly full disk <code>sk status</code> says how much of deleted files is held there and names that command. In one test-VM run on a full disk, <code>sudo sk free --disk</code> gave the room back; <code>sudo sk free PATH</code> has not been measured there. ScriptKitty's own copies take room, so on a nearly full disk a program can be told "No space left on device" for a write that would have fitted without it.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Other limits</h2></div><div class="rb">
+<p>A few more limits do not fit the groups above.</p>
+<ul>
+  <li>A go-back to a clock time is fuzzy by milliseconds. Use a bookmark when it matters.</li>
+  <li>A go-back of the whole disk on Linux, run as root, waits up to 60 seconds for a package install that is already running, and says so. If it is still running after that, everything goes back except /var/lib/dpkg and /var/lib/apt, and the reply says which were left. Run the same go-back again when the install has finished.</li>
+  <li>While the service is down nothing is kept, and the gap is a line in the diary.</li>
+  <li>A disk the service covers answers "target is busy" to umount until you run <code>sudo sk letgo DISK</code>.</li>
+  <li>An ordinary user can undo only what they could have changed by hand. Sudo includes everyone's changes.</li>
+</ul>
+</div></section>
+<section class="row"><div class="rh"><h2>On a Mac</h2></div><div class="rb">
+<p>The Mac version has run on macOS 15 in GitHub's cloud only, not yet on a person's own Mac.</p>
+<ul>
+  <li>A very large folder delete is not fully recorded on a Mac either. On the Mac in GitHub's cloud, after 20,000 small files were deleted at once, a go-back brought back about 2,000 of them and reported success, with 18,000 still missing and none of them named, even when ScriptKitty had caught up before the bookmark. Since 27 November a Mac go-back waits for the service to write those deletes down (up to five minutes) and, if it is still behind, puts nothing back and says how far behind it is, instead of reporting success; this is checked on a stand-in for the Mac's file events, not yet rerun on a real Mac. The deletes themselves are still not all written down.</li>
+  <li>A bookmark taken while ScriptKitty is still catching up on many new files can miss them: if they are deleted later, the go-back does not put them back and says nothing. The Mac has no way yet to wait until it has caught up.</li>
+  <li>On a full disk, <code>sudo</code> itself fails, so <code>sudo sk back</code> cannot start; it prints nothing and ends with an error code. Whether the files come back once there is room again has not been measured.</li>
+  <li>The installer is not signed yet, so macOS first says it was “Not Opened”. The <a href="install.html">install page</a> says Apple's way past (Open Anyway), which has not been seen working on a Mac yet. The one line in Terminal that the install page starts with does not meet that screen, because macOS only questions files that a browser marked as downloaded.</li>
+  <li>The Mac in GitHub's cloud would not let ScriptKitty take a disk snapshot, so in the runs there, edits made inside a file did not come back; deleted and replaced files did. Whether your Mac takes snapshots has not been measured. ScriptKitty now also keeps a copy of each file on the Mac's own disk (an APFS clone, which should take almost no room until the file changes; how much room it took was not settled in our runs), so an edit inside a file can come back without a snapshot. On the Mac in GitHub's cloud, with no snapshot, edits made inside files came back from these copies with the same SHA-256 as before the edit (four runs). It has not been tried on a person's own Mac. A file over 1 GB gets a copy only while the disk has as much free room as the file (an app that wrote all of it over would need that much to keep the old one); when it has not, that change says the file's size and the free room there was. None are made while the disk is nearly full. If edits inside files cannot be undone on your Mac, the window and <code>sudo sk status</code> say so.</li>
+  <li>ScriptKitty asks for Full Disk Access so that macOS does not keep it out of Documents, Desktop, Downloads and iCloud Drive. On the Mac in GitHub's cloud, a file deleted in Documents came back both before and after the grant, so there it made no difference; whether it does on your Mac has not been measured. Pressing through those steps by hand has not been tried on a Mac yet.</li>
+  <li>Full Disk Access is given to ScriptKitty's own small launcher, which does nothing but start ScriptKitty's service, not to the Python ScriptKitty brings with it. On the Mac in GitHub's cloud the service ran under the launcher and deleted files in Documents and in ~/Library/Safari came back with the grant on the launcher only. But there, any program could read what Full Disk Access guards (Mail, Messages, Safari) even with no grant at all, so two things have not been seen: that the launcher's grant is what lets the service in, and that the Python started some other way is kept out. Whether the launcher shows as ScriptKitty on the Full Disk Access page has not been seen either.</li>
+  <li>After <code>sudo sk uninstall</code>, ScriptKitty may still be listed under Full Disk Access (on GitHub's Mac, macOS's own reset command did not take it off). Select it there and press −; the uninstall says so.</li>
+  <li>The window opens in Google Chrome if you have it, and otherwise in your default browser.</li>
+  <li>A go-back to a bookmark leaves files made after the bookmark as they are and names each one ("made after that time; left as it is"). One made after the bookmark and gone since is not named, because it was not there when the bookmark was set. Since 27 November the Mac writes the bookmark down only after its snapshot is taken, as Windows does, and before writing it <code>sudo sk mark</code> waits until ScriptKitty has written down what it heard up to a second after the snapshot (up to 45 seconds; if it is still behind then, the bookmark is taken anyway and says so). So a file made while <code>sudo sk mark</code> is still taking its snapshot, which ScriptKitty wrote down before the bookmark, counts as there at the bookmark: lost with no change written down, it is named and the go-back ends with an error. One the Mac told ScriptKitty about more than about a second after the snapshot, or whose making ScriptKitty never wrote down, is not named (the second gap above). A file deleted in those same seconds, with no change written down, may be named as not put back although it was already gone when the bookmark was set. Checked by tests, not yet on a Mac.</li>
+  <li>A go-back leaves the files in your ~/Library (macOS's and apps' own) as they are and says how many; <code>sudo sk back mN --library</code> includes them.</li>
+  <li><code>sudo sk uninstall</code> leaves the diary and the kept old versions until you delete them.</li>
+</ul>
+</div></section>
+<section class="row"><div class="rh"></div><div class="rb"><p class="next">Next: <a href="how-it-works.html">how it keeps things</a>, or <a href="clouds.html">clouds</a>.</p></div></section>
+</div></main>
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

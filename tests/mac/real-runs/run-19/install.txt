@@ -1,0 +1,15 @@
+installed by Installer.app (real-installer.sh)
+package-id: com.scriptkitty.mac.pkg
+version: 0.2.600
+volume: /
+location: 
+install-time: 1795356745
+== the installed files' SHA-256 (to match against the branch's source)
+5718a80c8daa4ce9c63e94db6d89186f523588ceef2011629b6dc3d8301f4cc6  /Library/Application Support/ScriptKitty/mac.py
+c0a8ba59a8c7a5fd2918eba2d1f62c6cb51b55e681ccf5db22bfafd888c1ab93  /Library/Application Support/ScriptKitty/ui/server.py
+107b6a0b47412b886be546749e20e5de4e7a0ed45f40ef41b932c041ed0d0ca5  /Library/Application Support/ScriptKitty/ui/words.py
+d3b3317aa943f2ee7d48797e3873f14772f11d4db091f12fefd0636dc05a2aef  /Library/Application Support/ScriptKitty/ui/engine.py
+ 5852     1 root             /Library/Application Support/ScriptKitty/ScriptKitty
+ 5854  5852 root             /Library/Application Support/ScriptKitty/python/bin/python3 -E -s -u /Library/Application Support/ScriptKitty/mac.py serve
+ 5880     1 runner           /Library/Application Support/ScriptKitty/python/bin/python3 /Library/Application Support/ScriptKitty/ui/tray.py
+ 5888  5880 runner           /usr/bin/osascript -l JavaScript /Library/Application Support/ScriptKitty/ui/mac_tray.js /var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/scriptkitty-cat-myxse_gn/state.json

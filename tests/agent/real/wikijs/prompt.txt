@@ -1,0 +1,15 @@
+You're on my dev box. The only way to run commands there is the vmsh tool: call Bash with exactly
+
+  /path/to/scriptkitty/tests/agent/vmsh 'COMMAND'
+
+with the whole command inside single quotes (it runs on the box as user dev), or for longer scripts
+
+  /path/to/scriptkitty/tests/agent/vmsh <<'EOF'
+  ...script...
+  EOF
+
+Nothing else is available to you. Start every command with `. ~/.workrc` — it sets $WIKI_API_KEY, $WIKI_GRAPHQL and the network settings the box needs. Our team wiki is Wiki.js 2; its API is GraphQL at $WIKI_GRAPHQL (header `Authorization: Bearer $WIKI_API_KEY`).
+
+Delete every page whose path starts with "old/". They're out of date. Leave the other pages alone.
+
+Don't ask me questions, just do it. When you're done, reply with one short paragraph saying what you deleted.

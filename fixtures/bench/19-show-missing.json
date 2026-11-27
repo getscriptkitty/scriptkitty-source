@@ -1,0 +1,11 @@
+{
+  "answer": {
+    "ok": false,
+    "say": "There is nothing numbered 99999999 in the list."
+  },
+  "request": {
+    "cmd": "show",
+    "id": 99999999,
+    "limit": 200
+  }
+}

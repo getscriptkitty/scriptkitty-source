@@ -1,0 +1,27 @@
+# Builds ScriptKitty's Mac launcher (packaging/mac-launcher, row x13) on GitHub's Mac. Started by hand only. The file it
+# uploads is committed as packaging/mac-launcher/ScriptKitty and pinned by SHA256 in install-mac.sh.
+name: mac-launcher
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        timeout-minutes: 4
+        run: |
+          mkdir -p out
+          bash packaging/mac-launcher/build.sh out/ScriptKitty 2>&1 | tee out/build.txt
+          { sw_vers; clang --version | head -1; lipo -info out/ScriptKitty; otool -L out/ScriptKitty
+            codesign -dvvv out/ScriptKitty 2>&1; codesign -d -r- out/ScriptKitty 2>&1
+            echo "== run by a person (not root, not from launchd): must refuse"; set +e; DYLD_PRINT_LIBRARIES=1 out/ScriptKitty; echo "rc $?"
+          } 2>&1 | tee -a out/build.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-launcher
+          path: out/
+          retention-days: 14

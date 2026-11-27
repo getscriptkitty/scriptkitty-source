@@ -1,0 +1,25 @@
+sk-lin-fresh
+2026-11-23T08:12:56Z
+6.12.101+deb13-cloud-amd64
+13.6
+0dbd3a045f31e4ebbaf287b22277697978e72c5fbd9c1c56b4549dbf50d64c02  /opt/sk-e2e.tgz
+---- sudo ./install.sh (from /opt/sk-e2e)
+Copying files...
+Starting ScriptKitty...
+
+ScriptKitty is on and keeping old versions on: /
+See what changed:   sk list
+Undo something:     sk undo NUMBER   (or go back in time: sk back 10m)
+Remove it:          sudo ./install.sh --uninstall
+install.sh exit 0
+---- installed program files against the tarball's skd/
+installed *.py: all 9 the same as the tarball's skd/*.py
+8d6e3bcbe64987fab432340d47d155342dfba460868424bf3d8b83333a590149  adapters.py
+c74beebb85d48eabdedb253bda319cc03d72a1779ef6707f3c37b9be44663981  cli.py
+cfc30687fd0aba9ade6c47d08715b1a4bdac53b49f197c1a89dd66ea4fb6bbe9  daemon.py
+2a97419cafb8261f2e9d69f4f4f9fc5383eb6c410082eede8e87ff39a00fca51  pgtrash.py
+5f7c2b4465c462cb3574635c2178e863e058ede59f9a90e007b62bcab2b69bc9  /opt/sk-e2e/install.sh
+#!/bin/sh
+exec python3 -B /usr/local/lib/scriptkitty/cli.py "$@"
+active
+uid=1001(dev) gid=1001(dev) groups=1001(dev)

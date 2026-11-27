@@ -1,0 +1,3 @@
+The cloud engine is running.
+Set up. The proxy's password is kept in /var/db/scriptkitty/cloud/config.json, readable only by root; it is not printed here.
+The lines that point an agent at the cloud engine, with that password, are printed by: sudo sk cloud env (or sudo sk cloud setup --show)

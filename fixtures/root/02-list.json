@@ -1,0 +1,617 @@
+{
+  "answer": {
+    "groups": [
+      {
+        "by": [
+          "install",
+          "install"
+        ],
+        "by_sk": false,
+        "bytes": 2674,
+        "counts": {
+          "create": 2,
+          "delete": 2
+        },
+        "destructive": true,
+        "id": 3,
+        "lost": 0,
+        "n": 4,
+        "paths": [
+          "/usr/local/sbin/sk-reset",
+          "/usr/local/sbin/sk-reset",
+          "/etc/systemd/system/scriptkitty.service",
+          "/etc/systemd/system/scriptkitty.service"
+        ],
+        "t0": 1794503582.3187,
+        "t1": 1794503582.3206,
+        "undone": false,
+        "where": "/",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [],
+        "by_sk": false,
+        "bytes": 102779,
+        "counts": {
+          "create": 2,
+          "delete": 2
+        },
+        "destructive": true,
+        "id": 7,
+        "lost": 0,
+        "n": 4,
+        "off": true,
+        "paths": [
+          "/usr/local/lib/scriptkitty/__pycache__/sysx.cpython-313.pyc",
+          "/usr/local/lib/scriptkitty/__pycache__/adapters.cpython-313.pyc",
+          "/usr/local/lib/scriptkitty/__pycache__/sysx.cpython-313.pyc",
+          "/usr/local/lib/scriptkitty/__pycache__/adapters.cpython-313.pyc"
+        ],
+        "t0": 1794503582.914,
+        "t1": 1794503582.922,
+        "undone": false,
+        "where": "/usr/local/lib/scriptkitty/__pycache__",
+        "who": {}
+      },
+      {
+        "by": [
+          "bash",
+          "head",
+          "head",
+          "mkdir",
+          "rm"
+        ],
+        "by_sk": false,
+        "bytes": 20496,
+        "counts": {
+          "change": 1,
+          "create": 4,
+          "delete": 1,
+          "mkdir": 1
+        },
+        "destructive": true,
+        "id": 22,
+        "lost": 0,
+        "n": 7,
+        "paths": [
+          "/srv/hj/note.txt",
+          "/srv/hj/mid.bin",
+          "/srv/hj/big.bin",
+          "/srv/hj/big.bin",
+          "/srv/hj/newdir",
+          "/srv/hj/newdir/in.txt",
+          "/srv/hj/old.txt"
+        ],
+        "t0": 1794503716.0534,
+        "t1": 1794503716.0605,
+        "undone": false,
+        "where": "/srv/hj",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "rm"
+        ],
+        "by_sk": false,
+        "bytes": 16,
+        "counts": {
+          "delete": 1,
+          "rmdir": 1
+        },
+        "destructive": true,
+        "id": 37,
+        "lost": 0,
+        "n": 2,
+        "paths": [
+          "/srv/hj/old.txt",
+          "/srv/hj"
+        ],
+        "t0": 1794503720.3615,
+        "t1": 1794503720.3615,
+        "undone": false,
+        "where": "/srv/hj",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "bash",
+          "bash",
+          "bash",
+          "mkdir",
+          "rm"
+        ],
+        "by_sk": false,
+        "bytes": 16,
+        "counts": {
+          "create": 4,
+          "delete": 1,
+          "mkdir": 1
+        },
+        "destructive": true,
+        "id": 42,
+        "lost": 0,
+        "n": 6,
+        "paths": [
+          "/srv/hj/note.txt",
+          "/srv/hj/mid.bin",
+          "/srv/hj/big.bin",
+          "/srv/hj/newdir",
+          "/srv/hj/newdir/in.txt",
+          "/srv/hj/old.txt"
+        ],
+        "t0": 1794503811.6039,
+        "t1": 1794503811.6113,
+        "undone": false,
+        "where": "/srv/hj",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "rm",
+          "mkdir",
+          "bash"
+        ],
+        "by_sk": false,
+        "bytes": 220048,
+        "counts": {
+          "create": 1,
+          "delete": 4,
+          "mkdir": 1,
+          "rmdir": 2
+        },
+        "destructive": true,
+        "id": 63,
+        "lost": 0,
+        "n": 8,
+        "paths": [
+          "/srv/hj/note.txt",
+          "/srv/hj/newdir/in.txt",
+          "/srv/hj/newdir",
+          "/srv/hj/mid.bin",
+          "/srv/hj/big.bin",
+          "/srv/hj",
+          "/srv/hj",
+          "/srv/hj/old.txt"
+        ],
+        "t0": 1794503816.984,
+        "t1": 1794503816.9857,
+        "undone": false,
+        "where": "/srv/hj",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "bash",
+          "head",
+          "head",
+          "mkdir",
+          "rm"
+        ],
+        "by_sk": false,
+        "bytes": 32784,
+        "counts": {
+          "change": 1,
+          "create": 4,
+          "delete": 1,
+          "mkdir": 1
+        },
+        "destructive": true,
+        "id": 72,
+        "lost": 0,
+        "n": 7,
+        "paths": [
+          "/srv/hj/note.txt",
+          "/srv/hj/mid.bin",
+          "/srv/hj/big.bin",
+          "/srv/hj/big.bin",
+          "/srv/hj/newdir",
+          "/srv/hj/newdir/in.txt",
+          "/srv/hj/old.txt"
+        ],
+        "t0": 1794503822.0921,
+        "t1": 1794503822.1023,
+        "undone": true,
+        "where": "/srv/hj",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "rm",
+          "mkdir",
+          "bash"
+        ],
+        "by_sk": false,
+        "bytes": 16,
+        "counts": {
+          "create": 1,
+          "delete": 1,
+          "mkdir": 1,
+          "rmdir": 1
+        },
+        "destructive": true,
+        "id": 88,
+        "lost": 0,
+        "n": 4,
+        "paths": [
+          "/srv/hj/old.txt",
+          "/srv/hj",
+          "/srv/hj",
+          "/srv/hj/old.txt"
+        ],
+        "t0": 1794503826.3482,
+        "t1": 1794503826.3506,
+        "undone": false,
+        "where": "/srv/hj",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "bash",
+          "bash",
+          "bash",
+          "mkdir",
+          "rm"
+        ],
+        "by_sk": false,
+        "bytes": 24592,
+        "counts": {
+          "change": 1,
+          "create": 4,
+          "delete": 1,
+          "mkdir": 1
+        },
+        "destructive": true,
+        "id": 93,
+        "lost": 0,
+        "n": 7,
+        "paths": [
+          "/srv/hj/note.txt",
+          "/srv/hj/mid.bin",
+          "/srv/hj/big.bin",
+          "/srv/hj/big.bin",
+          "/srv/hj/newdir",
+          "/srv/hj/newdir/in.txt",
+          "/srv/hj/old.txt"
+        ],
+        "t0": 1794503831.4884,
+        "t1": 1794503831.4979,
+        "undone": false,
+        "where": "/srv/hj",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "rm"
+        ],
+        "by_sk": false,
+        "bytes": 220048,
+        "counts": {
+          "delete": 4,
+          "rmdir": 2
+        },
+        "destructive": true,
+        "id": 116,
+        "lost": 0,
+        "n": 6,
+        "paths": [
+          "/srv/hj/note.txt",
+          "/srv/hj/newdir/in.txt",
+          "/srv/hj/newdir",
+          "/srv/hj/mid.bin",
+          "/srv/hj/big.bin",
+          "/srv/hj"
+        ],
+        "t0": 1794503839.7446,
+        "t1": 1794503839.7518,
+        "undone": false,
+        "where": "/srv/hj",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "python3",
+          "mkdir",
+          "bash",
+          "head",
+          "bash"
+        ],
+        "by_sk": false,
+        "bytes": 16384,
+        "counts": {
+          "change": 1,
+          "create": 5,
+          "mkdir": 2,
+          "rename": 1
+        },
+        "destructive": true,
+        "id": 122,
+        "lost": 0,
+        "n": 9,
+        "paths": [
+          "/usr/local/lib/scriptkitty/__pycache__/cli.cpython-313.pyc.140571034394544",
+          "/usr/local/lib/scriptkitty/__pycache__/cli.cpython-313.pyc.140571034394544",
+          "/home/bench/fx-project",
+          "/home/bench/fx-project/src",
+          "/home/bench/fx-project/notes.txt",
+          "/home/bench/fx-project/src/app.py",
+          "/home/bench/fx-project/data.bin",
+          "/home/bench/fx-project/data.bin",
+          "/etc/sk-fx.conf"
+        ],
+        "t0": 1794505375.9874,
+        "t1": 1794505376.2598,
+        "undone": false,
+        "where": "/",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "rm"
+        ],
+        "by_sk": false,
+        "bytes": 29,
+        "counts": {
+          "delete": 1
+        },
+        "destructive": true,
+        "id": 132,
+        "lost": 0,
+        "n": 1,
+        "paths": [
+          "/home/bench/fx-project/notes.txt"
+        ],
+        "t0": 1794505381.3795,
+        "t1": 1794505381.3795,
+        "undone": false,
+        "where": "/home/bench/fx-project/notes.txt",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "bash"
+        ],
+        "by_sk": false,
+        "bytes": 30,
+        "counts": {
+          "change": 1
+        },
+        "destructive": true,
+        "id": 133,
+        "lost": 0,
+        "n": 1,
+        "paths": [
+          "/home/bench/fx-project/src/app.py"
+        ],
+        "t0": 1794505386.3876,
+        "t1": 1794505386.3876,
+        "undone": false,
+        "where": "/home/bench/fx-project/src/app.py",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "bash"
+        ],
+        "by_sk": false,
+        "bytes": 13,
+        "counts": {
+          "change": 1
+        },
+        "destructive": true,
+        "id": 135,
+        "lost": 0,
+        "n": 1,
+        "paths": [
+          "/etc/sk-fx.conf"
+        ],
+        "t0": 1794505396.3999,
+        "t1": 1794505396.3999,
+        "undone": false,
+        "where": "/etc/sk-fx.conf",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "rm"
+        ],
+        "by_sk": false,
+        "bytes": 307272,
+        "counts": {
+          "delete": 4,
+          "rmdir": 2
+        },
+        "destructive": true,
+        "id": 144,
+        "lost": 0,
+        "n": 6,
+        "paths": [
+          "/home/bench/fx-project/notes.txt",
+          "/home/bench/fx-project/src/app.py",
+          "/home/bench/fx-project/src",
+          "/home/bench/fx-project/data.bin",
+          "/home/bench/fx-project",
+          "/etc/sk-fx.conf"
+        ],
+        "t0": 1794505402.564,
+        "t1": 1794505402.5669,
+        "undone": false,
+        "where": "/",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      }
+    ],
+    "ok": true
+  },
+  "request": {
+    "all": false,
+    "cmd": "list",
+    "limit": 30
+  }
+}

@@ -1,0 +1,129 @@
+{
+  "ok": true,
+  "summary": {
+    "id": 1305,
+    "t0": -22000,
+    "t1": -21990,
+    "who": {
+      "pid": 4400,
+      "comm": "sed",
+      "argv": [
+        "sed",
+        "-i",
+        "s/http:/https:/",
+        "src/app.js",
+        "src/routes.js",
+        "src/cart.js"
+      ],
+      "uid": 1000,
+      "sid": 3900,
+      "pgid": 4400,
+      "tty": "pts/1",
+      "cgroup": "/user.slice/user-1000.slice/session-3.scope",
+      "agent_markers": [
+        "CLAUDECODE"
+      ],
+      "parents": [
+        {
+          "pid": 4100,
+          "comm": "claude",
+          "argv": [
+            "claude"
+          ]
+        }
+      ]
+    },
+    "by": [
+      "sed"
+    ],
+    "counts": {
+      "change": 3
+    },
+    "bytes": 21000,
+    "where": "/home/sam/shop/src",
+    "paths": [
+      "/home/sam/shop/src/app.js",
+      "/home/sam/shop/src/routes.js",
+      "/home/sam/shop/src/cart.js"
+    ],
+    "n": 3,
+    "destructive": true,
+    "lost": 0,
+    "undone": false,
+    "by_sk": false
+  },
+  "entries": [
+    {
+      "n": 1305,
+      "t": -22000.0,
+      "op": "change",
+      "path": "/home/sam/shop/src/app.js",
+      "size": 7400,
+      "bs": 7390,
+      "how": "copy"
+    },
+    {
+      "n": 1306,
+      "t": -21999.5,
+      "op": "change",
+      "path": "/home/sam/shop/src/app.js",
+      "size": 7410,
+      "bs": 7400,
+      "how": "copy"
+    },
+    {
+      "n": 1307,
+      "t": -21999.0,
+      "op": "change",
+      "path": "/home/sam/shop/src/routes.js",
+      "size": 5200,
+      "bs": 5190,
+      "how": "copy"
+    },
+    {
+      "n": 1308,
+      "t": -21998.5,
+      "op": "change",
+      "path": "/home/sam/shop/src/routes.js",
+      "size": 5210,
+      "bs": 5200,
+      "how": "copy"
+    },
+    {
+      "n": 1309,
+      "t": -21998.0,
+      "op": "change",
+      "path": "/home/sam/shop/src/cart.js",
+      "size": 6100,
+      "bs": 6090,
+      "how": "copy"
+    },
+    {
+      "n": 1310,
+      "t": -21997.5,
+      "op": "change",
+      "path": "/home/sam/shop/src/cart.js",
+      "size": 6110,
+      "bs": 6100,
+      "how": "copy"
+    },
+    {
+      "n": 1311,
+      "t": -21997.0,
+      "op": "change",
+      "path": "/home/sam/shop/src/app.js",
+      "size": 7420,
+      "bs": 7410,
+      "how": "copy"
+    },
+    {
+      "n": 1312,
+      "t": -21996.5,
+      "op": "change",
+      "path": "/home/sam/shop/src/cart.js",
+      "size": 6120,
+      "bs": 6110,
+      "how": "copy"
+    }
+  ]
+}

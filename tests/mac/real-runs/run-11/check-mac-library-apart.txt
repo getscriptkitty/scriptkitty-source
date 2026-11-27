@@ -1,0 +1,5 @@
+ok    the person's delete is a group of its own, with no ~/Library file in it
+ok    the ~/Library writes are the room's quiet background (macOS), not a moment
+ok    a ~/Library-free group is unchanged (two of the person's own files a second apart stay one group)
+ok    CONTROL: before the split, the person's delete shared its group with ~/Library files
+4 ok, 0 FAIL

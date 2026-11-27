@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "held": [
+    {
+      "id": 3,
+      "t": -40,
+      "path": "/home/sam/shop/data/orders.sqlite",
+      "size": 734003200,
+      "by": "python3",
+      "pid": 6001,
+      "why": "there is no room on this disk to keep a copy first"
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+RESULT after: the deleted ~/Documents file came back, same SHA-256 (undo rc 0)

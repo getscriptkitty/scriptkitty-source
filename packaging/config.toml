@@ -1,0 +1,27 @@
+# ScriptKitty settings. Every line below is an example and is switched off.
+# To change something: remove the "#" at the start of its line, save, then run:
+#   sudo systemctl restart scriptkitty
+
+# How many hours old copies are kept before they are cleaned up. (You can also use: sk keep 3d)
+# keep_hours = 24
+
+# New files up to this many bytes get a real, separate copy the moment they are saved.
+# Bigger ones are tracked with no copy until something is about to change them.
+# small_file_bytes = 65536
+
+# How long a folder listing may wait for ScriptKitty to catch up, in seconds.
+# gate_wait_seconds = 5
+
+# ScriptKitty starts cleaning up old copies when a disk has less free room than this percent.
+# min_free_percent = 5
+
+# Hide the folder where old copies are kept, so nothing can wander into it by accident.
+# hide_store = true
+
+# The computer's own disks are protected already ("sk status" lists any disk that is not, with
+# the command that starts keeping it). Use this only for a folder that sits inside a place
+# ScriptKitty leaves alone by default (it lists those under "sk status").
+# protect = ["/var/cache/my-project"]
+
+# Paths that are never kept (for example, big files you can easily get again).
+# exclude = ["/home/me/Downloads", "/var/cache"]

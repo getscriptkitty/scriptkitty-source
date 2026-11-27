@@ -1,0 +1,6 @@
+Mac runs of 22 Nov, all on GitHub's macos-15 (15.8.2, arm64, SIP off), private repo getscriptkitty/scriptkitty, workflow mac-real.yml on branch night-macrun.
+run 14  44992870511  job mac-m4 (wayin.txt, m4-mac.txt, shot-wayin-*), job mac-m1 (inplace*.txt, cloud*.txt, m1-*), job mac-x5 (results-x5.txt, x5-probes.txt, shot-x5-*, results.txt and the undo files, x5-*)
+run 15  44993437821  jobs mac-m1 and mac-x5 again (real-undo.sh's stale expectation fixed; the cloud agent's read of a real host)
+run 16  44993982705  job mac-m1: the real-host read now prints the engine's own 502 words (SSLCertVerificationError)
+run 17  44994991972  job mac-m1 with Apple's list of roots added to the cloud engine: the read of example.com answers
+Files that every job writes under the same name are prefixed m1-, x5-, m4-. Screenshots were reduced to 64 colours to keep them small; read after reducing.

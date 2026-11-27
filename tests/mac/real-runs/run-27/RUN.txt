@@ -1,0 +1,79 @@
+Mac run 27 of 23 Nov 05:20 UTC.
+- The one run of this lane: the merged main build (94c90fe), end to end on GitHub's hosted Mac, as a person uses it.
+- Machine: GitHub's macos-15 (15.8.2 24H232, arm64), console user runner (mac.txt).
+- Repo: the private repo getscriptkitty/scriptkitty, workflow mac-real.yml, branch w30-run27 at bf8c52c
+  (= main 94c90fe + the job mac-run27 and the scripts tests/mac/real/real-run27.sh and window-undo.py; no product file changed).
+- Dispatched with tails=run27 (m4, m1 and x5 false).
+
+run 27  45117043627
+- build-pkg (Linux) built the .pkg 0.2.663 from bf8c52c; the Mac job served its install-mac.sh (sha256 025faedf...) to itself.
+- ONE Mac job, mac-run27: 1:59. Every step that ran: success. Its timeout was 4 minutes, so that even at worst 20.7 Mac
+  minutes were left.
+
+Billing API (remaining = (2000 - Linux - 10 x Mac) / 10):
+- Before: 169 Mac + 51 Linux (25.9 Mac minutes left). Every netAmount 0.
+- After (05:28 UTC): 171 Mac + 53 Linux (23.7 Mac minutes left). Every netAmount 0.
+- This run cost 2 Mac minutes and 2 Linux minutes.
+- No second run: run 27's only miss of my own script was a bare `sudo sk` (below), and a second run would have left under 20 at
+  worst (a 4-minute job billed 4 or 5 Mac minutes: 23.7 - 4 - 0.2 = 19.5).
+
+Matched to the thing under test (install.txt): the installed SHA-256, each equal to the same file in 94c90fe (and bf8c52c):
+  mac.py 019228fb0b95ee63..., ui/server.py b28f6df55751d43f..., ui/words.py e56f134998ea4bc0... (with e9bc32c's made_as),
+  ui/moments.py c9d73072a4f93c1f..., ui/web/room.js e86f29a9bae27e38..., ui/mac_tray.js 650d3337db9daee7...,
+  ScriptKitty (the launcher) c216d21a7c32733d....
+  fda-pane.sh e9be6dfe25ba4a19... is written by install-mac.sh itself: not matched to a source file.
+
+Steps, as a person does them (run27.txt):
+1. Before the install: ~/sk27 with del1.txt del2.txt over.txt inplace.txt mode.txt keep.txt dir/x.txt dir/y.txt, each written down
+   with its mode and SHA-256 (05:21:19).
+2. The one-liner from site/install.html, `curl -fsSL .../install-mac.sh | sudo bash`, served from the Mac itself: rc 0 in 6 s; it said
+   "The cat is in your menu bar." and "Installed to /Library/Application Support/ScriptKitty and started."
+3. The cat: osascript ui/mac_tray.js running as runner, the tray agent running; shot-menubar.png READ: the cat is in the menu bar
+   (with an amber badge; what the badge said at that moment is not known).
+4. The first look was done 27 s later; the 8 files were then the same as when made.
+5. The wreck at 05:22:01: del1 and del2 deleted, over.txt overwritten by a rename, inplace.txt edited in place, dir/ removed, mode.txt
+   chmod 600.
+6. `sudo sk`: MY SCRIPT'S MISS. Bare `sudo sk` prints the help (rc 2) and lists nothing; the list is `sudo sk list`, which was not
+   run. So whether `sudo sk list` named the wreck on that Mac is not known. (The window's own list, step 7, did name it.)
+   tests/mac/real/real-run27.sh now asks `sudo sk list` (and logs bare `sudo sk`) for a next run.
+7. The person's own undo of one line through the window's api (window-undo.py, as runner, on the window's own address):
+   the line was group 69 (inplace, over, del1, del2, dir/x, dir/y); the window said "Put back 6 files in 0.8 s."; all 6 files
+   SAME SHA-256 and mode as before the wreck. The reply also carried the step "To take this back: sudo sk back m116".
+   Then del1.txt chmod 600 (05:22:12).
+8. The room in Chrome as an --app window: a click on the thread brought the "Go back to here" sign at [171, 99, 67, 14], a click on
+   it the preview.
+   SHOT 1 shot-room-preview.png READ: "Go back to 03:09? I tried a go-back to 03:09 just now, changing nothing. It would leave 2
+   files put back, 1 file whose bytes stay and whose settings are put back and 6 places as they are now. I keep a bookmark
+   first, so you can take it back." [Go back] [Not now].
+   - the settings words: PRESENT ("whose bytes stay and whose settings are put back"; which file: not known, del1.txt the only one chmodded after the undo).
+   - count words with 1: "1 file whose" (no 1 with a plural anywhere on either card).
+   - no "There is more I can't show here" on the preview.
+   inplace.txt was written again at 05:22:25, after the preview; then Go back was clicked.
+   SHOT 2 shot-room-goback.png READ: "Put back 9 files in 0.1 s. This is not just what the preview said, in 1 place: inplace.txt
+   changed at 05:22:25, after the preview; the go-back put it back as the preview said, so that later change was undone too.
+   There is more I can't show here. The notebook has it." [Take it back] [Open the notebook] [OK].
+9. The judge, every file against before the wreck: 7 of 8 the same in SHA-256 and mode. mode.txt: SHA-256 the same, mode 600
+   against 644. The Mac engine keeps no mode in its index (dev, ino, size, mtime_ns), so a chmod alone is not a change it sees: the
+   known Mac limit, as the Pi replay predicted before the run. del1.txt, chmodded after its undo, came back at 644; why that chmod was seen and mode.txt's was not is not known for sure (the
+   undo had made del1.txt a new file, so it may have had a new kept version: not shown).
+10. `sudo sk uninstall`: rc 0. Gone: the service, the cat's agent, /usr/local/bin/sk, the program folder, both plists, every
+   ScriptKitty, cat and room process. LEFT: /var/run/scriptkitty.sock (srw-rw-rw- root daemon). Left on purpose and named with the
+   command to remove them: /var/db/scriptkitty and /System/Volumes/Data/.scriptkitty (26.7 MB).
+
+What broke, and the fixes (each with its Pi check and a control that fails on the parent 94c90fe):
+- The made_as fix e9bc32c HELD for what it fixed (no also_said), but the go-back answer STILL ended with "There is more I can't
+  show here". The cause, shown on the Pi with the real engine, words.py and room.js's own saidMore() under node: the Mac service put
+  "To take this back: sudo sk back mN" in `steps` of every window undo and go-back (the undo reply in step 7 shows it on the Mac),
+  and saidMore() counts any step. Fix: skd/mac.py sends that bookmark as `before` (the Linux engine's key, which the window shows as
+  its own [Take it back]) and keeps steps only for places it could not keep. Check tests/mac/check-mac-room-more.py (3 ok; the
+  parent 1 ok 2 FAIL): tests/mac/room-more-control-20261123.txt.
+  Not known: whether something else in the Mac's go-back reply (a ~/Library "left") also counted; the raw reply was not logged.
+  room-shots.py now logs the keys saidMore() counts for a next run.
+- The uninstall left the service's socket. Fix: install-mac.sh's uninstall.sh removes /var/run/scriptkitty.sock. Check
+  tests/mac/check-mac-uninstall-leaves-nothing-extra.sh (10 ok; the parent 9 ok 1 FAIL):
+  tests/mac/uninstall-sock-control-20261123.txt.
+- Neither fix has run on a real Mac.
+
+Not measured: `sudo sk list` (above); which 2 files the preview counted as put back and which 9 the answer put back; the page's own
+captures page-room-*.png and shot-room-start.png were not read; a hand on the mouse (DevTools mouse events at the drawn boxes);
+the Full Disk Access grant by hand (not part of this run).

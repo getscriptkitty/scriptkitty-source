@@ -1,0 +1,7 @@
+== room (2026-11-22T23:58:29Z): the wreck: a.txt deleted, b.txt edited in place
+23:58:35 the running window's address (the cat's own server, as runner): http://127.0.0.1:49170/<its secret path>
+23:58:35 Chrome started as: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=/private/tmp/sk-room-prof --remote-debugging-port=0 --no-first-run --no-default-browser-check --window-position=60,60 --window-size=1100,800 --app=http://127.0.0.1:49170/<its secret path>
+23:58:39 the room is drawn: data-room=[240, 135], knots=228
+23:58:40 shot-room-start.png taken
+23:59:16 after 29 ArrowLeft: the sign NOT shown
+23:59:16 shot-room-nosign.png taken

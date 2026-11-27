@@ -1,0 +1,2 @@
+Nothing on /Volumes/SKNOOWN can be undone: its top folder belongs to a person, so someone other than an administrator could change what ScriptKitty keeps there. To cover it, give the top folder to an administrator; everyone can still add files there: sudo chown root:wheel /Volumes/SKNOOWN && sudo chmod 1777 /Volumes/SKNOOWN
+drwxr-xr-x  2 runner  staff  64 Nov 21 18:10 /Volumes/SKNOOWN

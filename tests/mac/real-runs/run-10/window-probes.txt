@@ -1,0 +1,16 @@
+== the cat's menu: Open ScriptKitty
+osascript, osascript
+(rc 0 after at most 20s: osascript -e tell application "System Events" to get name of every process whose name contains "osascript" or name contains "ython")
+86:121: execution error: System Events got an error: Can’t get menu bar 2 of process 1 whose name = "osascript". Invalid index. (-1719)
+(rc 1 after at most 25s: osascript -e tell application "System Events" to tell (first process whose name is "osascript") to click menu bar item 1 of menu bar 2)
+(rc 0 after at most 10s: screencapture -x /private/tmp/sk-out/shot-cat-menu.png)
+86:163: execution error: System Events got an error: Can’t get menu bar 2 of process 1 whose name = "osascript". Invalid index. (-1719)
+(rc 1 after at most 15s: osascript -e tell application "System Events" to tell (first process whose name is "osascript") to click menu item "Open ScriptKitty" of menu 1 of menu bar item 1 of menu bar 2)
+(rc 0 after at most 10s: screencapture -x /private/tmp/sk-out/shot-window-from-menu.png)
+== without Chrome
+Chrome moved aside
+(rc 0 after at most 20s: sk window)
+(rc 0 after at most 10s: screencapture -x /private/tmp/sk-out/shot-window-nochrome.png)
+(rc 137 after at most 15s: osascript -e tell application "Safari" to get URL of document 1)
+(rc 0 after at most 10s: killall Safari)
+Chrome put back

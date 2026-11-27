@@ -1,0 +1,97 @@
+# The hand rehearsal on a real Mac: the same ten minutes a person gets on Linux and Windows, on GitHub's hosted macOS.
+# Started by hand only (workflow_dispatch). Builds the .pkg on Linux as the Pi does, installs it, lets tools/pretend-agent
+# wreck ~/ScriptKitty-try, shows what `sk` says, puts it back with `sk back 1m` (the person's own first, then with sudo as a refusal says), checks every
+# file, opens the window for a screenshot, and uninstalls. Gatekeeper's "Not Opened" (row m4) is not met here: installer(8)
+# from a shell does not ask. Results: the artifact "mac-try".
+name: mac-try
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-real          # one Mac at a time, shared with mac-real
+  cancel-in-progress: false
+jobs:
+  build-pkg:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 20
+    steps:
+      - name: build tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git ca-certificates curl xar cpio gzip file python3 libxml2-dev build-essential >/dev/null
+          git config --global --add safe.directory '*'
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: build the .pkg
+        run: bash packaging/mac-pkg/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-try
+          path: dist/ScriptKitty-*.pkg
+          retention-days: 3
+  mac:
+    needs: build-pkg
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      OUT: /private/tmp/sk-out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg-try
+          path: dist
+      - name: install the .pkg
+        timeout-minutes: 6
+        run: |
+          mkdir -p "$OUT"; { sw_vers; uname -m; } > "$OUT/mac.txt"
+          for d in "$HOME/hostedtoolcache" "$HOME/Library/Android" "$HOME/.rustup" "$HOME/.cargo" "$HOME/.ghcup" "$HOME/.dotnet"; do sudo rm -rf "$d"; done
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>/dev/null || true
+          PKG=$(ls dist/ScriptKitty-*.pkg); echo "$PKG $(shasum -a 256 "$PKG" | cut -c1-64)" | tee "$OUT/install.txt"
+          sudo installer -pkg "$PKG" -target / 2>&1 | tee -a "$OUT/install.txt"
+          sleep 20; sk status 2>&1 | head -8 | tee -a "$OUT/install.txt" || true
+      - name: the try, as the person (no sudo)
+        timeout-minutes: 8
+        run: |
+          set +e     # Actions' bash stops at the first non-zero exit; a refused or failing step is a finding here (run 44953772395)
+          P=tools/pretend-agent/pretend-agent.sh
+          {
+            echo '$ sk'; sk; echo "exit=$?"
+            echo '$ sh pretend-agent.sh setup'; sh $P setup
+            sleep 60
+            echo '$ sh pretend-agent.sh wreck'; sh $P wreck
+            sleep 15
+            echo '$ sk'; sk; echo "exit=$?"
+            echo '$ sh pretend-agent.sh check (before the put-back: must fail)'; sh $P check; echo "exit=$?"
+          } 2>&1 | tee "$OUT/try.txt"
+          sk window > "$OUT/window.txt" 2>&1 || true; sleep 25
+          screencapture -x "$OUT/shot-room-after-wreck.png" & SC=$!; sleep 8; kill -9 $SC 2>/dev/null || true
+          # the wreck was about 45 s ago and the setup about 105 s ago: one minute back lands between them
+          {
+            echo '$ sk list (the last lines)'; sk list 2>&1 | tail -12
+            echo '$ sudo sk list (the last lines)'; sudo sk list 2>&1 | tail -12
+            echo '$ sk back 1m'; sk back 1m; rc=$?; echo "exit=$rc"
+            if [ $rc -ne 0 ]; then echo '$ sudo sk back 1m (the person was refused)'; sudo sk back 1m; echo "exit=$?"; fi
+            echo '$ sh pretend-agent.sh check'; sh $P check; echo "exit=$?"
+          } 2>&1 | tee -a "$OUT/try.txt"
+          screencapture -x "$OUT/shot-room-after-undo.png" & SC=$!; sleep 8; kill -9 $SC 2>/dev/null || true
+          grep -q "All 6 files are back, each exactly as it was." "$OUT/try.txt" && echo "TRY PASS" | tee -a "$OUT/try.txt"
+      - name: uninstall
+        if: always()
+        timeout-minutes: 6
+        run: |
+          sudo sk uninstall 2>&1 | tee "$OUT/uninstall.txt"
+          [ ! -e /usr/local/bin/sk ] && echo "sk command gone" | tee -a "$OUT/uninstall.txt"
+          sh tools/pretend-agent/pretend-agent.sh check 2>&1 | tail -1 | tee -a "$OUT/uninstall.txt"
+      - name: gather
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-try
+          path: out/
+          retention-days: 14

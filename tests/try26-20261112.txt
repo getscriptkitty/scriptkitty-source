@@ -1,0 +1,647 @@
+# tests/try26.sh, the builder's own hand test (it counts for nothing). Sandbox VM 114, 12 Nov 2026, times EST.
+# PART 4 (below, first): RAN once 09:32 to 09:35:43 at the tree that was committed after it (the wait for the log
+#   copy made short; the script starts the connected program again before P). Every part as the script's header
+#   expects; P ends "sitter still connected: 1".
+# PART 3: RAN once 08:38:49 to 08:42:14, one step before that tree (before the wait for the log copy was made short), with the ruling
+#   on counters built in (a counter that is only ahead is one plain line, exit 0) and the two new parts P and Q.
+#   P's last line reads "sitter still connected: 0": the connected program had been disconnected by part N (whole
+#   road) and the script did not start it again; P itself went table by table ("Restored 1 database table"). The
+#   script now starts it before P; that one line was added after this run.
+# PART 2: RAN once 08:19 to 08:21:54 at the tree before that ruling (place-in-the-log stop, counters named with
+#   exit 1, ordinary programs kept out while a database is filled). The same script ran once more just before
+#   (08:14:38 to 08:17:48, without the keep-out line) with the same verdict on every part.
+# PART 1 (last): the FIRST run, 07:53 to 07:56, with an older form of this script (every part compared with the
+#   state at the very start, no differing lines printed) and before the two fixes: the dropped database could not be
+#   made again (E, F), and A, B, C compared DIFFERENT. Kept because a failed run stays on the record.
+
+===================== PART 4 (09:32, the committed tree) =====================
+NOTICE:  role "bench" does not exist, skipping
+service up: active active
+at the start:
+start| shape b5ca70efdbc5
+start| rows app.items 300:09be64ce50429ee05fda6069a15f9e13
+start| rows public.customers 5000:87f1ec8164052a9c602a91a0d1778fa0
+start| rows public.orders 5000:7ab414891d5a034c2604cdcfb5b33951
+start| counter app.ticket=399
+start| counter public.orders_id_seq=5000
+sitter connected: 1
+
+== A. a column dropped; go back as root
+A| Put 1 database back whole in 1.8 s.
+A|   - put database sdb back whole, as it was at that moment (changed since: table customers); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794493981.dump
+A| Bookmark saved: m4  (use it with: sk back m4)
+A rc=0 in 1.8 s
+A state: SAME as at the moment (57aa6367bd96)
+A sitter still connected: 0 (0 expected: the database was put back whole)
+A the saved file (58887 bytes) lists 3 tables with data (it is how the database was just before the go-back)
+
+== B. a table made with 200 rows and an index made on an old table; go back as root
+B| Put 1 database back whole in 1.4 s.
+B|   - put database sdb back whole, as it was at that moment (made since: rule scratch scratch_pkey, index customers_name, table scratch); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794493992.dump
+B| Bookmark saved: m6  (use it with: sk back m6)
+B rc=0 in 1.5 s
+B state: SAME as at the moment (57aa6367bd96)
+
+== C. a schema dropped with its table, view and counter; go back as root (the counter app.ticket is named)
+NOTICE:  drop cascades to 3 other objects
+DETAIL:  drop cascades to sequence app.ticket
+drop cascades to table app.items
+C| Put 1 database back whole in 2.9 s.
+C|   - put database sdb back whole, as it was at that moment (gone since: rule app.items items_pkey, schema app, sequence app.ticket, table app.items, view app.v_items); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794494003.dump
+C|   - database sdb, counter app.ticket: now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+C| Bookmark saved: m8  (use it with: sk back m8)
+C rc=0 in 3.0 s
+C state: SAME as at the moment (57aa6367bd96)
+
+== D. rows deleted and a table dropped, nothing else; go back as root (table by table; the counter of orders is named)
+D| Restored 2 database tables in 2.7 s.
+D|   - restored sdb.public.orders in database sdb (5000 rows now there)
+D|   - restored sdb.app.items in database sdb (300 rows now there)
+D|   - database note: Table app.items held 150 rows as it was just now; it was put back to its 300 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-app.items-1794494016.copy.
+D|   - database sdb, counter public.orders_id_seq: now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+D| Bookmark saved: m10  (use it with: sk back m10)
+D rc=0 in 2.8 s
+D state: SAME as at the moment (57aa6367bd96)
+D sitter still connected: 1 (1 expected: nobody was disconnected)
+
+== E. the whole database dropped; go back as root (made again; its counters are named)
+E after the wreck: 0e17a0cbfbf8
+E| Put 1 database back whole in 2.9 s.
+E|   - made database sdb again, as it was at that moment (it was dropped since)
+E|   - database sdb, 2 counters (app.ticket, public.orders_id_seq): now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+E| Bookmark saved: m12  (use it with: sk back m12)
+E rc=0 in 3.0 s
+E state: SAME as at the moment (57aa6367bd96)
+
+== F. rows deleted now; go back to the moment taken before E (the database has a new number since)
+ERROR:  update or delete on table "customers" violates foreign key constraint "orders_customer_fkey" on table "orders"
+DETAIL:  Key (id)=(4001) is still referenced from table "orders".
+F| Put 1 database back whole in 3.3 s.
+F|   - put database sdb back whole, as it was at that moment (it is not the same database as then: it was dropped and made again since); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794494037.dump
+F|   - database sdb, 2 counters (app.ticket, public.orders_id_seq): now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+F| Bookmark saved: m13  (use it with: sk back m13)
+F rc=0 in 3.4 s
+F state: SAME as at the moment (57aa6367bd96)
+
+== G. control: nothing happened since the moment; go back as root
+G| Put nothing back in 0.2 s.
+G| Bookmark saved: m15  (use it with: sk back m15)
+G rc=0 in 0.3 s
+G state: SAME as at the moment (57aa6367bd96)
+G sitter still connected: 1 (1 expected)
+
+== H. a column added; go back as the ordinary user, then as root
+H| 1 of these need sudo. Run the same command with sudo to put those back too.
+H| Put nothing back in 0.2 s.
+H| Could not put back:
+H|   databases  the shape of database sdb may have changed since then (a table, column, index or view made, changed or dropped): looking, and putting it back, needs sudo
+H| Bookmark saved: m17  (use it with: sk back m17)
+H rc=1 in 0.3 s
+H (the wrecked state must still be there) state: SAME as at the moment (c7999d64ae89)
+H2| Put 1 database back whole in 2.8 s.
+H2|   - put database sdb back whole, as it was at that moment (changed since: table customers); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794494059.dump
+H2| Bookmark saved: m18  (use it with: sk back m18)
+H2 rc=0 in 2.9 s
+H2 state: SAME as at the moment (57aa6367bd96)
+
+== I. a rebuild that cannot finish: a table's owner is changed and the old owner dropped, and a column added
+I| Put nothing back in 3.4 s.
+I| Could not put back:
+I|   database sdb  it is not as it was at that moment (changed since: table owned), and it could not be put back whole: making it again failed, so the database of just now was given its name back (Making database sdb again as it was failed: psql:/var/lib/scriptkitty/pg/main/tmp-233296/create-1794494070.sql:163: ERROR:  role "temp_owner" does not exist)
+I| Bookmark saved: m20  (use it with: sk back m20)
+I rc=1 in 3.5 s
+I (the state of just now must still be there) state: SAME as at the moment (e273d63338a3)
+I databases now: postgres, sdb
+
+== N. 100 rows added through the counter of orders, then a column dropped; go back as root
+   (expected: put back whole; orders_id_seq moved past what the log vouches for, so it is named, exit 0)
+N| Put 1 database back whole in 2.7 s.
+N|   - put database sdb back whole, as it was at that moment (changed since: table customers); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794494085.dump
+N|   - database sdb, counter public.orders_id_seq: now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+N| Bookmark saved: m22  (use it with: sk back m22)
+N rc=0 in 2.7 s
+N state: SAME as at the moment (57aa6367bd96)
+
+== P. TRUNCATE orders RESTART IDENTITY: the rows go and the counter starts again from 1; go back as root
+   (expected: table by table; 5000 rows back; orders_id_seq set to the log's number and named, exit 0; only the counter's line may differ, and upward)
+P highest id in use: 5000 ; the counter's next number: 5001
+P after the wreck: rows 0 ; the counter's next number: 1
+P| Restored 1 database table in 2.2 s.
+P|   - restored sdb.public.orders in database sdb (5000 rows now there)
+P|   - database sdb, counter public.orders_id_seq: now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+P| Bookmark saved: m24  (use it with: sk back m24)
+P rc=0 in 2.3 s
+P state: SAME as at the moment (57aa6367bd96)
+P highest id in use: 5000 ; the counter's next number: 5001
+P the next INSERT got id 5001
+P sitter still connected: 1 (1 expected: nobody was disconnected)
+
+== Q. 100 rows added through the counter of orders, nothing else; go back as root
+   (expected: table by table; the rows go out; orders_id_seq is left where it is and named with how far ahead, exit 0)
+Q| Restored 1 database table in 2.1 s.
+Q|   - restored sdb.public.orders in database sdb (5001 rows now there)
+Q|   - database note: Table public.orders held 5101 rows as it was just now; it was put back to its 5001 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.orders-1794494108.copy.
+Q|   - database sdb, counter public.orders_id_seq (68 to 101 ahead): left where it stands now, ahead of where it was at that moment (numbers handed out since then are not handed out again)
+Q| Bookmark saved: m26  (use it with: sk back m26)
+Q rc=0 in 2.2 s
+Q state: DIFFERS (at the moment 7257a8fe8d83, now 0dd0aefa746e); the lines that differ (< then, > now):
+Q differs| < counter public.orders_id_seq=5001
+Q differs| > counter public.orders_id_seq=5101
+
+== M. the server's own database 'postgres' changed in shape (our own commands go through it); go back as root
+M| Put 1 database back whole in 3.1 s.
+M|   - put database postgres back whole, as it was at that moment (changed since: table notes); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/postgres-whole-1794494118.dump
+M| Bookmark saved: m28  (use it with: sk back m28)
+M rc=0 in 3.2 s
+M state: SAME as at the moment (6734922cfbbe)
+M databases now: postgres, sdb, template0 (CLOSED), template1
+
+== J. an unlogged table and a normal one, both emptied; go back as root
+J| Restored 1 database table in 2.2 s.
+J|   - restored cdb.public.n in database cdb (400 rows now there)
+J| Could not put back:
+J|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so what happened there since that moment cannot be seen or brought back; left as it is
+J| Bookmark saved: m30  (use it with: sk back m30)
+J rc=1 in 2.3 s
+J (expected to DIFFER: the unlogged table stays empty) state: DIFFERS (at the moment 5ba7bd052f5e, now 838fedd5f932); the lines that differ (< then, > now):
+J (expected to DIFFER: the unlogged table stays empty) differs| < rows public.cache 1000:007317da0e4fa7a4c0854c0ba852f2e2
+J (expected to DIFFER: the unlogged table stays empty) differs| > rows public.cache 0:-
+J n rows: 400 (400 expected) ; cache rows: 0 (0: cannot be brought back)
+
+== K. ONLY the unlogged table changed; go back as root
+K| Put nothing back in 0.5 s.
+K| Could not put back:
+K|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so what happened there since that moment cannot be seen or brought back; left as it is
+K| Bookmark saved: m32  (use it with: sk back m32)
+K rc=1 in 0.6 s
+
+== L. the same moment, ordinary user
+L| Put nothing back in 0.2 s.
+L| Could not put back:
+L|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so whether anything changed there since then cannot be seen; left as it is
+L| Bookmark saved: m33  (use it with: sk back m33)
+L rc=1 in 0.3 s
+
+== what the list says with --adds (last lines), and the service's own log for errors
+list| 2026-11-12T14:35:23.570690+00:00  since then something that holds the shape of cdb was written (tables, columns, indexes, views)
+list| 2026-11-12T14:35:23.594628+00:00  since then rows were added in cdb: 800 to public.n
+list| 2026-11-12T14:35:28.431785+00:00  transaction 1092 in cdb deleted 400 row(s) from public.n
+list| 2026-11-12T14:35:33.466135+00:00  transaction 1093 in cdb emptied or rewrote public.n
+pg folder| base meta.json relnames.json undo-saved wal 
+done
+
+===================== PART 3 (08:38) =====================
+NOTICE:  role "bench" does not exist, skipping
+service up: active active
+at the start:
+start| shape b5ca70efdbc5
+start| rows app.items 300:09be64ce50429ee05fda6069a15f9e13
+start| rows public.customers 5000:87f1ec8164052a9c602a91a0d1778fa0
+start| rows public.orders 5000:7ab414891d5a034c2604cdcfb5b33951
+start| counter app.ticket=399
+start| counter public.orders_id_seq=5000
+sitter connected: 1
+
+== A. a column dropped; go back as root
+A| Put 1 database back whole in 1.6 s.
+A|   - put database sdb back whole, as it was at that moment (changed since: table customers); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794490765.dump
+A| Bookmark saved: m4  (use it with: sk back m4)
+A rc=0 in 1.6 s
+A state: SAME as at the moment (57aa6367bd96)
+A sitter still connected: 0 (0 expected: the database was put back whole)
+A the saved file (58887 bytes) lists 3 tables with data (it is how the database was just before the go-back)
+
+== B. a table made with 200 rows and an index made on an old table; go back as root
+B| Put 1 database back whole in 2.5 s.
+B|   - put database sdb back whole, as it was at that moment (made since: rule scratch scratch_pkey, index customers_name, table scratch); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794490777.dump
+B| Bookmark saved: m6  (use it with: sk back m6)
+B rc=0 in 2.6 s
+B state: SAME as at the moment (57aa6367bd96)
+
+== C. a schema dropped with its table, view and counter; go back as root (the counter app.ticket is named)
+NOTICE:  drop cascades to 3 other objects
+DETAIL:  drop cascades to sequence app.ticket
+drop cascades to table app.items
+C| Put 1 database back whole in 2.8 s.
+C|   - put database sdb back whole, as it was at that moment (gone since: rule app.items items_pkey, schema app, sequence app.ticket, table app.items, view app.v_items); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794490788.dump
+C|   - database sdb, counter app.ticket: now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+C| Bookmark saved: m8  (use it with: sk back m8)
+C rc=0 in 2.9 s
+C state: SAME as at the moment (57aa6367bd96)
+
+== D. rows deleted and a table dropped, nothing else; go back as root (table by table; the counter of orders is named)
+D| Restored 2 database tables in 2.7 s.
+D|   - restored sdb.public.orders in database sdb (5000 rows now there)
+D|   - restored sdb.app.items in database sdb (300 rows now there)
+D|   - database note: Table app.items held 150 rows as it was just now; it was put back to its 300 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-app.items-1794490800.copy.
+D|   - database sdb, counter public.orders_id_seq: now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+D| Bookmark saved: m10  (use it with: sk back m10)
+D rc=0 in 2.8 s
+D state: SAME as at the moment (57aa6367bd96)
+D sitter still connected: 1 (1 expected: nobody was disconnected)
+
+== E. the whole database dropped; go back as root (made again; its counters are named)
+E after the wreck: 0e17a0cbfbf8
+E| Put 1 database back whole in 2.4 s.
+E|   - made database sdb again, as it was at that moment (it was dropped since)
+E|   - database sdb, 2 counters (app.ticket, public.orders_id_seq): now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+E| Bookmark saved: m12  (use it with: sk back m12)
+E rc=0 in 2.4 s
+E state: SAME as at the moment (57aa6367bd96)
+
+== F. rows deleted now; go back to the moment taken before E (the database has a new number since)
+ERROR:  update or delete on table "customers" violates foreign key constraint "orders_customer_fkey" on table "orders"
+DETAIL:  Key (id)=(4001) is still referenced from table "orders".
+F| Put 1 database back whole in 3.4 s.
+F|   - put database sdb back whole, as it was at that moment (it is not the same database as then: it was dropped and made again since); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794490821.dump
+F|   - database sdb, 2 counters (app.ticket, public.orders_id_seq): now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+F| Bookmark saved: m13  (use it with: sk back m13)
+F rc=0 in 3.5 s
+F state: SAME as at the moment (57aa6367bd96)
+
+== G. control: nothing happened since the moment; go back as root
+G| Put nothing back in 0.3 s.
+G| Bookmark saved: m15  (use it with: sk back m15)
+G rc=0 in 0.4 s
+G state: SAME as at the moment (57aa6367bd96)
+G sitter still connected: 1 (1 expected)
+
+== H. a column added; go back as the ordinary user, then as root
+H| 1 of these need sudo. Run the same command with sudo to put those back too.
+H| Put nothing back in 0.3 s.
+H| Could not put back:
+H|   databases  the shape of database sdb may have changed since then (a table, column, index or view made, changed or dropped): looking, and putting it back, needs sudo
+H| Bookmark saved: m17  (use it with: sk back m17)
+H rc=1 in 0.4 s
+H (the wrecked state must still be there) state: SAME as at the moment (c7999d64ae89)
+H2| Put 1 database back whole in 3.4 s.
+H2|   - put database sdb back whole, as it was at that moment (changed since: table customers); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794490845.dump
+H2| Bookmark saved: m18  (use it with: sk back m18)
+H2 rc=0 in 3.5 s
+H2 state: SAME as at the moment (57aa6367bd96)
+
+== I. a rebuild that cannot finish: a table's owner is changed and the old owner dropped, and a column added
+I| Put nothing back in 3.9 s.
+I| Could not put back:
+I|   database sdb  it is not as it was at that moment (changed since: table owned), and it could not be put back whole: making it again failed, so the database of just now was given its name back (Making database sdb again as it was failed: psql:/var/lib/scriptkitty/pg/main/tmp-146443/create-1794490857.sql:163: ERROR:  role "temp_owner" does not exist)
+I| Bookmark saved: m20  (use it with: sk back m20)
+I rc=1 in 4.0 s
+I (the state of just now must still be there) state: SAME as at the moment (e273d63338a3)
+I databases now: postgres, sdb
+
+== N. 100 rows added through the counter of orders, then a column dropped; go back as root
+   (expected: put back whole; orders_id_seq moved past what the log vouches for, so it is named, exit 0)
+N| Put 1 database back whole in 2.8 s.
+N|   - put database sdb back whole, as it was at that moment (changed since: table customers); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794490873.dump
+N|   - database sdb, counter public.orders_id_seq: now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+N| Bookmark saved: m22  (use it with: sk back m22)
+N rc=0 in 2.9 s
+N state: SAME as at the moment (57aa6367bd96)
+
+== P. TRUNCATE orders RESTART IDENTITY: the rows go and the counter starts again from 1; go back as root
+   (expected: table by table; 5000 rows back; orders_id_seq set to the log's number and named, exit 0; only the counter's line may differ, and upward)
+P highest id in use: 5000 ; the counter's next number: 5001
+P after the wreck: rows 0 ; the counter's next number: 1
+P| Restored 1 database table in 2.3 s.
+P|   - restored sdb.public.orders in database sdb (5000 rows now there)
+P|   - database sdb, counter public.orders_id_seq: now up to 32 ahead of where it was at that moment (the change log knows a counter's place only to within 32 numbers); not behind any number that is in use
+P| Bookmark saved: m24  (use it with: sk back m24)
+P rc=0 in 2.4 s
+P state: SAME as at the moment (57aa6367bd96)
+P highest id in use: 5000 ; the counter's next number: 5001
+P the next INSERT got id 5001
+P sitter still connected: 0 (1 expected: nobody was disconnected)
+
+== Q. 100 rows added through the counter of orders, nothing else; go back as root
+   (expected: table by table; the rows go out; orders_id_seq is left where it is and named with how far ahead, exit 0)
+Q| Restored 1 database table in 2.5 s.
+Q|   - restored sdb.public.orders in database sdb (5001 rows now there)
+Q|   - database note: Table public.orders held 5101 rows as it was just now; it was put back to its 5001 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.orders-1794490895.copy.
+Q|   - database sdb, counter public.orders_id_seq (68 to 101 ahead): left where it stands now, ahead of where it was at that moment (numbers handed out since then are not handed out again)
+Q| Bookmark saved: m26  (use it with: sk back m26)
+Q rc=0 in 2.6 s
+Q state: DIFFERS (at the moment 7257a8fe8d83, now 0dd0aefa746e); the lines that differ (< then, > now):
+Q differs| < counter public.orders_id_seq=5001
+Q differs| > counter public.orders_id_seq=5101
+
+== M. the server's own database 'postgres' changed in shape (our own commands go through it); go back as root
+M| Put 1 database back whole in 3.7 s.
+M|   - put database postgres back whole, as it was at that moment (changed since: table notes); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/postgres-whole-1794490906.dump
+M| Bookmark saved: m28  (use it with: sk back m28)
+M rc=0 in 3.7 s
+M state: SAME as at the moment (6734922cfbbe)
+M databases now: postgres, sdb, template0 (CLOSED), template1
+
+== J. an unlogged table and a normal one, both emptied; go back as root
+J| Restored 1 database table in 3.0 s.
+J|   - restored cdb.public.n in database cdb (400 rows now there)
+J| Could not put back:
+J|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so what happened there since that moment cannot be seen or brought back; left as it is
+J| Bookmark saved: m30  (use it with: sk back m30)
+J rc=1 in 3.1 s
+J (expected to DIFFER: the unlogged table stays empty) state: DIFFERS (at the moment 5ba7bd052f5e, now 838fedd5f932); the lines that differ (< then, > now):
+J (expected to DIFFER: the unlogged table stays empty) differs| < rows public.cache 1000:007317da0e4fa7a4c0854c0ba852f2e2
+J (expected to DIFFER: the unlogged table stays empty) differs| > rows public.cache 0:-
+J n rows: 400 (400 expected) ; cache rows: 0 (0: cannot be brought back)
+
+== K. ONLY the unlogged table changed; go back as root
+K| Put nothing back in 0.7 s.
+K| Could not put back:
+K|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so what happened there since that moment cannot be seen or brought back; left as it is
+K| Bookmark saved: m32  (use it with: sk back m32)
+K rc=1 in 0.8 s
+
+== L. the same moment, ordinary user
+L| Put nothing back in 0.5 s.
+L| Could not put back:
+L|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so whether anything changed there since then cannot be seen; left as it is
+L| Bookmark saved: m33  (use it with: sk back m33)
+L rc=1 in 0.6 s
+
+== what the list says with --adds (last lines), and the service's own log for errors
+list| 2026-11-12T13:41:51.627714+00:00  since then something that holds the shape of cdb was written (tables, columns, indexes, views)
+list| 2026-11-12T13:41:51.644506+00:00  since then rows were added in cdb: 800 to public.n
+list| 2026-11-12T13:41:56.514393+00:00  transaction 1093 in cdb deleted 400 row(s) from public.n
+list| 2026-11-12T13:42:01.810854+00:00  transaction 1094 in cdb emptied or rewrote public.n
+pg folder| base meta.json relnames.json undo-saved wal 
+done
+
+===================== PART 2 =====================
+NOTICE:  role "bench" does not exist, skipping
+service up: active active
+at the start:
+start| shape b5ca70efdbc5
+start| rows app.items 300:09be64ce50429ee05fda6069a15f9e13
+start| rows public.customers 5000:87f1ec8164052a9c602a91a0d1778fa0
+start| rows public.orders 5000:7ab414891d5a034c2604cdcfb5b33951
+start| counter app.ticket=399
+start| counter public.orders_id_seq=5000
+sitter connected: 1
+
+== A. a column dropped; go back as root
+A| Put 1 database back whole in 2.0 s.
+A|   - put database sdb back whole, as it was at that moment (changed since: table customers); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794489576.dump
+A| Bookmark saved: m4  (use it with: sk back m4)
+A rc=0 in 2.0 s
+A state: SAME as at the moment (57aa6367bd96)
+A sitter still connected: 0 (0 expected: the database was put back whole)
+A the saved file (58887 bytes) lists 3 tables with data (it is how the database was just before the go-back)
+
+== B. a table made with 200 rows and an index made on an old table; go back as root
+B| Put 1 database back whole in 1.4 s.
+B|   - put database sdb back whole, as it was at that moment (made since: rule scratch scratch_pkey, index customers_name, table scratch); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794489587.dump
+B| Bookmark saved: m6  (use it with: sk back m6)
+B rc=0 in 1.5 s
+B state: SAME as at the moment (57aa6367bd96)
+
+== C. a schema dropped with its table, view and counter; go back as root (the counter app.ticket is named)
+NOTICE:  drop cascades to 3 other objects
+DETAIL:  drop cascades to sequence app.ticket
+drop cascades to table app.items
+C| Put 1 database back whole in 2.5 s.
+C|   - put database sdb back whole, as it was at that moment (gone since: rule app.items items_pkey, schema app, sequence app.ticket, table app.items, view app.v_items); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794489598.dump
+C| Could not put back:
+C|   database sdb, counter app.ticket  it is back, but not exactly: the change log knows a counter's place only to within 32 numbers, so it may be up to 32 ahead of where it was at that moment; it is not behind any number that is in use
+C| Bookmark saved: m8  (use it with: sk back m8)
+C rc=1 in 2.5 s
+C state: SAME as at the moment (57aa6367bd96)
+
+== D. rows deleted and a table dropped, nothing else; go back as root (table by table; the counter of orders is named)
+D| Restored 2 database tables in 2.3 s.
+D|   - restored sdb.public.orders in database sdb (5000 rows now there)
+D|   - restored sdb.app.items in database sdb (300 rows now there)
+D|   - database note: Table app.items held 150 rows as it was just now; it was put back to its 300 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-app.items-1794489610.copy.
+D| Could not put back:
+D|   database sdb, counter public.orders_id_seq  it is back, but not exactly: the change log knows a counter's place only to within 32 numbers, so it may be up to 32 ahead of where it was at that moment; it is not behind any number that is in use
+D| Bookmark saved: m10  (use it with: sk back m10)
+D rc=1 in 2.3 s
+D state: SAME as at the moment (57aa6367bd96)
+D sitter still connected: 1 (1 expected: nobody was disconnected)
+
+== E. the whole database dropped; go back as root (made again; its counters are named)
+E after the wreck: 0e17a0cbfbf8
+E| Put 1 database back whole in 3.5 s.
+E|   - made database sdb again, as it was at that moment (it was dropped since)
+E| Could not put back:
+E|   database sdb, 2 counters (app.ticket, public.orders_id_seq)  it is back, but not exactly: the change log knows a counter's place only to within 32 numbers, so it may be up to 32 ahead of where it was at that moment; it is not behind any number that is in use
+E| Bookmark saved: m12  (use it with: sk back m12)
+E rc=1 in 3.6 s
+E state: SAME as at the moment (57aa6367bd96)
+
+== F. rows deleted now; go back to the moment taken before E (the database has a new number since)
+ERROR:  update or delete on table "customers" violates foreign key constraint "orders_customer_fkey" on table "orders"
+DETAIL:  Key (id)=(4001) is still referenced from table "orders".
+F| Put 1 database back whole in 2.4 s.
+F|   - put database sdb back whole, as it was at that moment (it is not the same database as then: it was dropped and made again since); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794489631.dump
+F| Could not put back:
+F|   database sdb, 2 counters (app.ticket, public.orders_id_seq)  it is back, but not exactly: the change log knows a counter's place only to within 32 numbers, so it may be up to 32 ahead of where it was at that moment; it is not behind any number that is in use
+F| Bookmark saved: m13  (use it with: sk back m13)
+F rc=1 in 2.4 s
+F state: SAME as at the moment (57aa6367bd96)
+
+== G. control: nothing happened since the moment; go back as root
+G| Put nothing back in 0.2 s.
+G| Bookmark saved: m15  (use it with: sk back m15)
+G rc=0 in 0.3 s
+G state: SAME as at the moment (57aa6367bd96)
+G sitter still connected: 1 (1 expected)
+
+== H. a column added; go back as the ordinary user, then as root
+H| 1 of these need sudo. Run the same command with sudo to put those back too.
+H| Put nothing back in 0.2 s.
+H| Could not put back:
+H|   databases  the shape of database sdb may have changed since then (a table, column, index or view made, changed or dropped): looking, and putting it back, needs sudo
+H| Bookmark saved: m17  (use it with: sk back m17)
+H rc=1 in 0.3 s
+H (the wrecked state must still be there) state: SAME as at the moment (c7999d64ae89)
+H2| Put 1 database back whole in 2.6 s.
+H2|   - put database sdb back whole, as it was at that moment (changed since: table customers); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794489652.dump
+H2| Bookmark saved: m18  (use it with: sk back m18)
+H2 rc=0 in 2.6 s
+H2 state: SAME as at the moment (57aa6367bd96)
+
+== I. a rebuild that cannot finish: a table's owner is changed and the old owner dropped, and a column added
+I| Put nothing back in 2.9 s.
+I| Could not put back:
+I|   database sdb  it is not as it was at that moment (changed since: table owned), and it could not be put back whole: making it again failed, so the database of just now was given its name back (Making database sdb again as it was failed: psql:/var/lib/scriptkitty/pg/main/tmp-107233/create-1794489663.sql:163: ERROR:  role "temp_owner" does not exist)
+I| Bookmark saved: m20  (use it with: sk back m20)
+I rc=1 in 3.0 s
+I (the state of just now must still be there) state: SAME as at the moment (e273d63338a3)
+I databases now: postgres, sdb
+
+== N. 100 rows added through the counter of orders, then a column dropped; go back as root
+   (expected: put back whole; orders_id_seq moved past what the log vouches for, so it is named, exit 1)
+N| Put 1 database back whole in 2.9 s.
+N|   - put database sdb back whole, as it was at that moment (changed since: table customers); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794489678.dump
+N| Could not put back:
+N|   database sdb, counter public.orders_id_seq  it is back, but not exactly: the change log knows a counter's place only to within 32 numbers, so it may be up to 32 ahead of where it was at that moment; it is not behind any number that is in use
+N| Bookmark saved: m22  (use it with: sk back m22)
+N rc=1 in 3.0 s
+N state: SAME as at the moment (57aa6367bd96)
+
+== M. the server's own database 'postgres' changed in shape (our own commands go through it); go back as root
+M| Put 1 database back whole in 2.6 s.
+M|   - put database postgres back whole, as it was at that moment (changed since: table notes); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/postgres-whole-1794489689.dump
+M| Bookmark saved: m24  (use it with: sk back m24)
+M rc=0 in 2.7 s
+M state: SAME as at the moment (6734922cfbbe)
+M databases now: postgres, sdb, template0 (CLOSED), template1
+
+== J. an unlogged table and a normal one, both emptied; go back as root
+J| Restored 1 database table in 3.1 s.
+J|   - restored cdb.public.n in database cdb (400 rows now there)
+J| Could not put back:
+J|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so what happened there since that moment cannot be seen or brought back; left as it is
+J| Bookmark saved: m26  (use it with: sk back m26)
+J rc=1 in 3.1 s
+J (expected to DIFFER: the unlogged table stays empty) state: DIFFERS (at the moment 5ba7bd052f5e, now 838fedd5f932); the lines that differ (< then, > now):
+J (expected to DIFFER: the unlogged table stays empty) differs| < rows public.cache 1000:007317da0e4fa7a4c0854c0ba852f2e2
+J (expected to DIFFER: the unlogged table stays empty) differs| > rows public.cache 0:-
+J n rows: 400 (400 expected) ; cache rows: 0 (0: cannot be brought back)
+
+== K. ONLY the unlogged table changed; go back as root
+K| Put nothing back in 0.6 s.
+K| Could not put back:
+K|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so what happened there since that moment cannot be seen or brought back; left as it is
+K| Bookmark saved: m28  (use it with: sk back m28)
+K rc=1 in 0.6 s
+
+== L. the same moment, ordinary user
+L| Put nothing back in 0.2 s.
+L| Could not put back:
+L|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so whether anything changed there since then cannot be seen; left as it is
+L| Bookmark saved: m29  (use it with: sk back m29)
+L rc=1 in 0.3 s
+
+== what the list says with --adds (last lines), and the service's own log for errors
+list| 2026-11-12T13:21:33.547690+00:00  since then something that holds the shape of cdb was written (tables, columns, indexes, views)
+list| 2026-11-12T13:21:33.553165+00:00  since then rows were added in cdb: 800 to public.n
+list| 2026-11-12T13:21:38.407216+00:00  transaction 1093 in cdb deleted 400 row(s) from public.n
+list| 2026-11-12T13:21:43.548753+00:00  transaction 1094 in cdb emptied or rewrote public.n
+pg folder| base meta.json relnames.json undo-saved wal 
+done
+
+===================== PART 1 (first run, 07:53) =====================
+NOTICE:  role "bench" does not exist, skipping
+psql: error: connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  database "sdb" does not exist
+psql: error: connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  database "sdb" does not exist
+psql: error: connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  database "sdb" does not exist
+psql: error: connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  database "sdb" does not exist
+psql: error: connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  database "sdb" does not exist
+service up: active active
+at the start: sdb e315fb9d442a
+sitter connected: 1
+
+== A. a column dropped; go back as root
+A| Put 1 database back whole in 1.3 s.
+A|   - put database sdb back whole, as it was at that moment (changed since: table customers); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794488031.dump
+A| Bookmark saved: m4  (use it with: sk back m4)
+A rc=0 in 1.4 s
+A state: DIFFERS (at the moment e315fb9d442a, now a37c86a1344e)
+A sitter still connected: 0 (0 expected: the database was put back whole)
+A saved| drwx------ 2 postgres postgres  4096 Nov 12 12:53 .
+A saved| drwx------ 5 postgres postgres  4096 Nov 12 12:53 ..
+A saved| -rw-r--r-- 1 postgres postgres 58887 Nov 12 12:53 sdb-whole-1794488031.dump
+A the saved file lists 3 tables with data (it is how the database was just before the go-back)
+
+== B. a table made with 200 rows and an index made on an old table; go back as root
+B| Put 1 database back whole in 3.0 s.
+B|   - put database sdb back whole, as it was at that moment (made since: rule scratch scratch_pkey, index customers_name, table scratch); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794488043.dump
+B| Bookmark saved: m6  (use it with: sk back m6)
+B rc=0 in 3.0 s
+B state: DIFFERS (at the moment e315fb9d442a, now a37c86a1344e)
+
+== C. a schema dropped with its table, view and sequence; go back as root
+NOTICE:  drop cascades to 3 other objects
+DETAIL:  drop cascades to sequence app.ticket
+drop cascades to table app.items
+C| Put 1 database back whole in 2.7 s.
+C|   - put database sdb back whole, as it was at that moment (gone since: rule app.items items_pkey, schema app, sequence app.ticket, table app.items, view app.v_items); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/sdb-whole-1794488054.dump
+C| Bookmark saved: m8  (use it with: sk back m8)
+C rc=0 in 2.7 s
+C state: DIFFERS (at the moment e315fb9d442a, now a37c86a1344e)
+
+== D. rows deleted and a table dropped, nothing else; go back as root (table by table)
+D| Restored 2 database tables in 2.7 s.
+D|   - restored sdb.public.orders in database sdb (5000 rows now there)
+D|   - restored sdb.app.items in database sdb (300 rows now there)
+D|   - database note: Table app.items held 150 rows as it was just now; it was put back to its 300 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-app.items-1794488066.copy.
+D| Bookmark saved: m10  (use it with: sk back m10)
+D rc=0 in 2.8 s
+D state: DIFFERS (at the moment e315fb9d442a, now a37c86a1344e)
+D sitter still connected: 1 (1 expected: nobody was disconnected)
+
+== E. the whole database dropped; go back as root
+E after the wreck: NO-DATABASE
+E| Put nothing back in 1.7 s.
+E| Could not put back:
+E|   databases  pgtrash: a database query failed: psql: error: connection to server on socket "/var/lib/scriptkitty/pg/main/tmp-95674/sock/.s.PGSQL.54330" failed: FATAL:  cannot connect to invalid database "sdb" HINT:  Use DROP DATABASE to drop invalid databases.
+E| Bookmark saved: m12  (use it with: sk back m12)
+E rc=1 in 1.8 s
+E state: DIFFERS (at the moment e315fb9d442a, now NO-DATABASE)
+
+== F. rows deleted now; go back to the moment taken before E (the database has a new number since)
+psql: error: connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  database "sdb" does not exist
+F| Put nothing back in 1.8 s.
+F| Could not put back:
+F|   databases  pgtrash: a database query failed: psql: error: connection to server on socket "/var/lib/scriptkitty/pg/main/tmp-95809/sock/.s.PGSQL.54330" failed: FATAL:  cannot connect to invalid database "sdb" HINT:  Use DROP DATABASE to drop invalid databases.
+F| Bookmark saved: m13  (use it with: sk back m13)
+F rc=1 in 1.8 s
+F state: DIFFERS (at the moment e315fb9d442a, now NO-DATABASE)
+
+== G. control: nothing happened since the moment; go back as root
+G| Put nothing back in 0.2 s.
+G| Bookmark saved: m15  (use it with: sk back m15)
+G rc=0 in 0.2 s
+G state: DIFFERS (at the moment e315fb9d442a, now NO-DATABASE)
+G sitter still connected: 0 (1 expected)
+
+== H. a column added; go back as the ordinary user
+H| Put nothing back in 0.2 s.
+H| Bookmark saved: m17  (use it with: sk back m17)
+H rc=0 in 0.3 s
+H (the wrecked state must still be there) state: SAME as at the moment (NO-DATABASE)
+H2| Put nothing back in 0.2 s.
+H2| Bookmark saved: m18  (use it with: sk back m18)
+H2 rc=0 in 0.3 s
+H2 state: DIFFERS (at the moment e315fb9d442a, now NO-DATABASE)
+
+== I. a rebuild that cannot finish: a table's owner is changed and the old owner dropped, and a column added
+I| Put nothing back in 0.2 s.
+I| Bookmark saved: m20  (use it with: sk back m20)
+I rc=0 in 0.2 s
+I (the state of just now must still be there) state: SAME as at the moment (NO-DATABASE)
+I databases now: postgres
+
+== J. an unlogged table and a normal one, both emptied; go back as root
+J| Restored 1 database table in 2.1 s.
+J|   - restored cdb.public.n in database cdb (400 rows now there)
+J| Could not put back:
+J|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so what happened there since that moment cannot be seen or brought back; left as it is
+J| Bookmark saved: m22  (use it with: sk back m22)
+J rc=1 in 2.2 s
+J (expected to DIFFER: the unlogged table stays empty) state: DIFFERS (at the moment b8b82063d5c0, now 201cb44c8265)
+J n rows: 400 (400 expected) ; cache rows: 0 (0: cannot be brought back)
+
+== K. ONLY the unlogged table changed; go back as root
+K| Put nothing back in 0.4 s.
+K| Could not put back:
+K|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so what happened there since that moment cannot be seen or brought back; left as it is
+K| Bookmark saved: m24  (use it with: sk back m24)
+K rc=1 in 0.5 s
+
+== L. the same moment, ordinary user
+L| Put nothing back in 0.2 s.
+L| Could not put back:
+L|   database cdb, table public.cache  this table keeps no change log (made UNLOGGED), so whether anything changed there since then cannot be seen; left as it is
+L| Bookmark saved: m25  (use it with: sk back m25)
+L rc=1 in 0.2 s
+
+== what the list says with --adds (last lines), and the service's own log for errors
+list| 2026-11-12T12:55:13.886893+00:00  since then something that holds the shape of cdb was written (tables, columns, indexes, views)
+list| 2026-11-12T12:55:13.890703+00:00  since then rows were added in cdb: 800 to public.n
+list| 2026-11-12T12:55:18.736307+00:00  transaction 880 in cdb deleted 400 row(s) from public.n
+list| 2026-11-12T12:55:23.687697+00:00  transaction 881 in cdb emptied or rewrote public.n
+pg folder| base meta.json relnames.json undo-saved wal 
+done
+exit 0

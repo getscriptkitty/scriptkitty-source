@@ -1,0 +1,5 @@
+removed /Users/runner/hostedtoolcache: 5.5G
+removed /Users/runner/Library/Android:  14G
+removed /Users/runner/.rustup: 471M
+removed /Users/runner/.dotnet: 7.1G
+Chrome: first-open question cleared

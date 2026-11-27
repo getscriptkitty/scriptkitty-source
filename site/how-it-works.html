@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it keeps things · ScriptKitty</title>
+<meta name="description" content="How ScriptKitty holds an old copy of a file before it is deleted or changed, what it costs, and what happens when the disk is full.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html">The first minute</a>
+    <a href="morning-after.html">The morning after</a>
+    <a href="how-it-works.html" aria-current="page">How it keeps things</a>
+    <a href="clouds.html">Clouds</a>
+    <a href="limits.html">What it cannot undo</a>
+    <a href="install.html">Install</a>
+  </nav>
+</div></header>
+<main><div class="wrap">
+<div class="pagehead"><div><span class="kicker">How it works</span><h1>How it keeps things</h1><p class="lead">Before a file in a covered place is deleted or changed, ScriptKitty already holds an old copy of it or a second name for it. This page explains how, for an engineer who wants to check the reasoning before trusting it.</p></div><img class="px" src="img/cat-asleep.png" alt=""></div>
+<section class="row"><div class="rh"></div><div class="rb">
+<p>A small background service follows every change to the files on the machine's own disks, its Docker containers and volumes, its systemd units and a local PostgreSQL. It needs nothing from the agent: no plugin, no approvals, no prompts. It does not read command text and uses no model. It follows what the kernel does, so a delete looks the same whether it came from a shell, a script or Docker.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>A question at every open</h2></div><div class="rb">
+<p>Linux lets a program be asked before a file is opened. The service asks the kernel to wait at every open on whole disks, using fanotify. An open for writing waits while a before-picture is taken if the file has none, and then it goes on.</p>
+
+<p><svg role="img" aria-label="Four boxes in a column joined by arrows. A program opens a file for writing. The kernel asks the service. A before-picture is taken if the file has none. The open goes on." viewBox="0 0 320 266" width="320" height="266">
+  <rect x="10" y="6" width="300" height="44" rx="4" fill="none" stroke="#8A2A78" stroke-width="2"/>
+  <text x="160" y="33" text-anchor="middle" font-family="Lato, sans-serif" font-size="14" fill="#1B1530">A program opens a file for writing</text>
+  <line x1="160" y1="50" x2="160" y2="70" stroke="#8A2A78" stroke-width="2"/>
+  <polygon points="154,64 166,64 160,74" fill="#8A2A78"/>
+  <rect x="10" y="76" width="300" height="44" rx="4" fill="none" stroke="#8A2A78" stroke-width="2"/>
+  <text x="160" y="103" text-anchor="middle" font-family="Lato, sans-serif" font-size="14" fill="#1B1530">The kernel asks the service (fanotify)</text>
+  <line x1="160" y1="120" x2="160" y2="140" stroke="#8A2A78" stroke-width="2"/>
+  <polygon points="154,134 166,134 160,144" fill="#8A2A78"/>
+  <rect x="10" y="146" width="300" height="44" rx="4" fill="none" stroke="#8A2A78" stroke-width="2"/>
+  <text x="160" y="173" text-anchor="middle" font-family="Lato, sans-serif" font-size="14" fill="#1B1530">Before-picture taken if the file has none</text>
+  <line x1="160" y1="190" x2="160" y2="210" stroke="#8A2A78" stroke-width="2"/>
+  <polygon points="154,204 166,204 160,214" fill="#8A2A78"/>
+  <rect x="10" y="216" width="300" height="44" rx="4" fill="none" stroke="#8A2A78" stroke-width="2"/>
+  <text x="160" y="243" text-anchor="middle" font-family="Lato, sans-serif" font-size="14" fill="#1B1530">The open goes on</text>
+</svg></p>
+
+<p>Reads are never held and never written down.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Why deletes are made harmless in advance</h2></div><div class="rb">
+<p>The kernel offers no such question before a delete or a rename. So deletes are made harmless in advance: by the time one arrives, the file already holds an old copy or a second name.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Three ways a file is held</h2></div><div class="rb">
+<p>How a file is held depends on its size and on the disk it sits on.</p>
+<div class="scroll">
+<table>
+  <thead>
+    <tr><th>Kind of file</th><th>How it is held</th><th>What an undo does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Small files, 4 KB or less</td><td>A real copy, packed into the store.</td><td>Brings the copy back.</td></tr>
+    <tr><td>Bigger files on ext4 (over 4 KB; a new file once it passes 64 KB), and on xfs made without shared blocks</td><td>A second name (a hard link) in a hidden store on the same disk. It costs no room and no copying.</td><td>For a delete, gives the very same file its name back, in one call at any size. A changed file is copied back.</td></tr>
+    <tr><td>Files on btrfs, and on xfs made with shared blocks (reflink)</td><td>A free clone, which shares blocks until one side changes.</td><td>For a changed file, puts the clone back.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>The store is on the same disk as the file, outside every user folder, and only root can read it.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>The diary</h2></div><div class="rb">
+<p>ScriptKitty writes a diary of what appeared, vanished, moved or changed, and when. Each line also says which program did it, with its parents.</p>
+<p>The <code>sk</code> command reads the diary and puts things back. One change goes back with <code>sk undo 12</code>. Everything as it was at a clock time or a bookmark goes back with <code>sk back 10m</code>, <code>sk back 14:32</code> or <code>sk back m1234</code>, and <code>sk mark</code> saves a bookmark. An ordinary user can undo only what they could have changed by hand, while sudo includes everyone's changes.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Keep time and room</h2></div><div class="rb">
+<p>The default keep time is 24 hours of fine-grained history, and <code>sudo sk keep 3d</code> changes it. When the keep time passes, old copies are let go.</p>
+<p><code>sk space</code> shows how much room the copies take. <code>sudo sk free PATH</code> lets go of the copies held for one file.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>When the disk is full</h2></div><div class="rb">
+<p>On a nearly full disk ScriptKitty gives way. The program's write goes through with no copy, and the file and the moment are named in <code>sk status</code>. It never refuses a change because the disk is full. Its own copies take room, so a full disk can come earlier than it would without it.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>What it costs on ext4</h2></div><div class="rb">
+<p>The first write-open of a big file on ext4 after each save waits for a copy of it. That wait is the cost of ext4. On btrfs, and on xfs made with shared blocks, the clone is free.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Docker, systemd and PostgreSQL</h2></div><div class="rb">
+<p>Docker containers and volumes, and systemd units, come back through recorded steps.</p>
+<p>A local PostgreSQL has its own trash can. The database's own change log is kept, and tables are put back from it. That covers deleted, overwritten, emptied and dropped tables, added rows taken out, a changed shape and a dropped database. How the database was just now is saved to a file first, and the reply names that file and the command that loads it. Some database cases are not covered, and <a href="limits.html">the limits page</a> lists them.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>A go-back can be taken back</h2></div><div class="rb">
+<p>A go-back is itself written down. It ends with a bookmark of how things were just before it, and <code>sk back</code> to that bookmark takes the go-back back. On a full disk, or in the cases listed on <a href="limits.html">what it cannot undo</a>, it may not come back exactly, and the go-back names what it could not.</p>
+
+<div class="note">
+<p>Where it has run. The Linux build is in testing and has run only in throwaway test VMs. It needs a kernel with fanotify permission events (it has run on 6.12 only), root for the service, and Python 3 with only its standard library. The disks are ext4, xfs and btrfs.</p>
+</div>
+</div></section>
+<section class="row"><div class="rh"></div><div class="rb"><p class="next">Next: <a href="clouds.html">clouds</a>, or <a href="limits.html">what it cannot undo</a>.</p></div></section>
+</div></main>
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

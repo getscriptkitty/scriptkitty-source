@@ -1,0 +1,130 @@
+2026-11-23T09:45:59Z
+vm-race sha256 faf66ae58133e2715532879455536736afe5bb82ec015cd5dd111d84e2aec40c
+DB at the start: status 334103 bytes, 336 packages (336 'install ok installed'), libc6: install ok installed, sk-race-big: not in status, dpkg --audit rc 0 (clean)
+==== R4.1: a dpkg loop of the 4,000-file package from before the bookmark through a whole-disk go-back
+bookmark m23868 at 09:46:02Z
+R4.1 preview (JSON): 12138 plan rows, 16 under /var/lib/dpkg/, 4040 under /usr/share/sk-race-big/
+---- R4.1 sudo sk back m23868 --dry-run (the loop still running) (rc 0, 55 lines; the first 6 and every line that is not a place)
+  A go-back to m23868 would do this (tried just now; nothing was written):
+    folder made again: /usr/share/sk-race-big
+    left as it is: /usr/share/sk-race-big.dpkg-new (nothing is there now)
+    left as it is: /usr/share/sk-race-big.dpkg-new/d0 (nothing is there now)
+    left as it is: /usr/share/sk-race-big.dpkg-new/d0.dpkg-new (nothing is there now)
+    left as it is: /usr/share/sk-race-big.dpkg-new/d0.dpkg-new/f0 (nothing is there now)
+    and 12084 more (--all lists them)
+    Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+    not tried here: a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs
+  This is what the go-back does if nothing changes before you run it. To do it: sk back m23868
+R4.1 the preview's promise: NONE (the go-back below runs with --as-tried x, as run 4 did)
+---- R4.1 sudo sk back m23868 --as-tried ... (the loop still running) (rc 0, 8 lines; all)
+  Put back 4,007 files (1.8 MB) and 41 folders in 4.6 s.
+  Cleared away 1 file that was not there yet.
+  
+  These programs still have an old copy open and may need a restart:
+    sk-race-big.pos (program number 2286)  /var/lib/dpkg/info/sk-race-big.postinst
+  To take this back:  sk back m141488   (how things are now is bookmark m169547)
+  Bookmark saved: m169547  (use it with: sk back m169547)
+  Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+  stderr: Not checked against the preview: that preview was not of this go-back (another time or folder), or could not be read, so the go-back was not checked against it
+R4.1 go-back took 6.4 s (09:46:35-09:46:41)
+DB R4.1 right after the go-back, the loop still running: status 334270 bytes, 337 packages (337 'install ok installed'), libc6: install ok installed, sk-race-big: install ok installed, dpkg --audit rc 0 (clean)
+LOOP R4.1: 21 dpkg runs, 21 exit 0, 0 not
+R4.1 dpkg runs that overlapped the go-back: ['dpkg -r 09:46:31-09:46:35 exit 0', 'dpkg -i 09:46:35-09:46:41 exit 0']
+DB R4.1 after the loop's end: status 334270 bytes, 337 packages (337 'install ok installed'), libc6: install ok installed, sk-race-big: install ok installed, dpkg --audit rc 0 (clean)
+R4.1 dpkg --verify sk-race-big: rc 0, 0 lines
+R4.1 dpkg --configure -a: rc 0 
+DB R4.1 after dpkg --configure -a: status 334270 bytes, 337 packages (337 'install ok installed'), libc6: install ok installed, sk-race-big: install ok installed, dpkg --audit rc 0 (clean)
+==== R4.2: a dpkg loop of the 4,000-file package from before the bookmark through a whole-disk go-back
+bookmark m226043 at 09:46:54Z
+R4.2 preview (JSON): 4058 plan rows, 17 under /var/lib/dpkg/, 4040 under /usr/share/sk-race-big/
+---- R4.2 sudo sk back m226043 --dry-run (the loop still running) (rc 0, 56 lines; the first 6 and every line that is not a place)
+  A go-back to m226043 would do this (tried just now; nothing was written):
+    folder made again: /usr/share/sk-race-big
+    left as it is: /usr/share/sk-race-big.dpkg-new (nothing is there now)
+    left as it is: /usr/share/sk-race-big.dpkg-new/d0 (nothing is there now)
+    left as it is: /usr/share/sk-race-big.dpkg-new/d0.dpkg-new (nothing is there now)
+    left as it is: /usr/share/sk-race-big.dpkg-new/d0.dpkg-new/f0 (nothing is there now)
+    and 12092 more (--all lists them)
+    would NOT be put back: /var/lib/dpkg/updates/0002: something else is there now
+    Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+    not tried here: a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs
+  This is what the go-back does if nothing changes before you run it. To do it: sk back m226043
+R4.2 the preview's promise: NONE (the go-back below runs with --as-tried x, as run 4 did)
+---- R4.2 sudo sk back m226043 --as-tried ... (the loop still running) (rc 1, 6 lines; all)
+  Put back 4,016 files (1.8 MB) and 42 folders in 2.5 s.
+  Cleared away 4,047 files that were not there yet.
+  Moved 1 thing back to where it was.
+  To take this back:  sk back m339576   (how things are now is bookmark m347763)
+  Bookmark saved: m347763  (use it with: sk back m347763)
+  Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+  stderr: Could not put back:
+  stderr:   /var/lib/dpkg/updates/0005  something else is there now
+  stderr: Not checked against the preview: that preview was not of this go-back (another time or folder), or could not be read, so the go-back was not checked against it
+R4.2 go-back took 5.6 s (09:47:33-09:47:39)
+DB R4.2 right after the go-back, the loop still running: status 334103 bytes, 336 packages (336 'install ok installed'), libc6: install ok installed, sk-race-big: not in status, dpkg --audit rc 0 (clean)
+LOOP R4.2: 19 dpkg runs, 19 exit 0, 0 not
+R4.2 dpkg runs that overlapped the go-back: ['dpkg -i 09:47:19-09:47:37 exit 0', 'dpkg -r 09:47:38-09:47:38 exit 0', 'dpkg -i 09:47:38-09:47:42 exit 0']
+DB R4.2 after the loop's end: status 334270 bytes, 337 packages (337 'install ok installed'), libc6: install ok installed, sk-race-big: install ok installed, dpkg --audit rc 0 (clean)
+R4.2 dpkg --verify sk-race-big: rc 0, 0 lines
+R4.2 dpkg --configure -a: rc 0 
+DB R4.2 after dpkg --configure -a: status 334270 bytes, 337 packages (337 'install ok installed'), libc6: install ok installed, sk-race-big: install ok installed, dpkg --audit rc 0 (clean)
+==== R4.3: a dpkg loop of the 4,000-file package from before the bookmark through a whole-disk go-back
+bookmark m416356 at 09:47:53Z
+R4.3 preview (JSON): 4049 plan rows, 8 under /var/lib/dpkg/, 4040 under /usr/share/sk-race-big/
+---- R4.3 sudo sk back m416356 --dry-run (the loop still running) (rc 0, 74 lines; the first 6 and every line that is not a place)
+  A go-back to m416356 would do this (tried just now; nothing was written):
+    folder made again: /usr/share/sk-race-big
+    left as it is: /usr/share/sk-race-big.dpkg-new (nothing is there now)
+    left as it is: /usr/share/sk-race-big.dpkg-new/d0 (nothing is there now)
+    left as it is: /usr/share/sk-race-big.dpkg-new/d0.dpkg-new (nothing is there now)
+    left as it is: /usr/share/sk-race-big.dpkg-new/d0.dpkg-new/f0 (nothing is there now)
+    and 12084 more (--all lists them)
+    would NOT be put back: /var/lib/dpkg/updates/tmp.i: a different thing is there now
+    would NOT be put back: /var/lib/dpkg/updates/tmp.i: it is not where it was moved to any more
+    would NOT be put back: /var/lib/dpkg/updates/tmp.i: a different thing is there now
+    would NOT be put back: /var/lib/dpkg/updates/tmp.i: it is not where it was moved to any more
+    would NOT be put back: /var/lib/dpkg/updates/tmp.i: a different thing is there now
+    would NOT be put back: /var/lib/dpkg/updates/tmp.i: it is not where it was moved to any more
+    would NOT be put back: /var/lib/dpkg/updates/tmp.i: a different thing is there now
+    would NOT be put back: /var/lib/dpkg/updates/tmp.i: it is not where it was moved to any more
+    would NOT be put back: /var/lib/dpkg/updates/tmp.i: a different thing is there now
+    would NOT be put back: /var/lib/dpkg/status-new: a different thing is there now
+    would NOT be put back: /var/lib/dpkg/status-old: a different thing is there now
+    would NOT be put back: /var/lib/dpkg/status-new: a different thing is there now
+    would NOT be put back: /var/lib/dpkg/status-old: a different thing is there now
+    would NOT be put back: /var/lib/dpkg/status: something else is there now
+    would NOT be put back: /var/lib/dpkg/status-old: something else is there now
+    would NOT be put back: /var/lib/dpkg/updates/0001: something else is there now
+    would NOT be put back: /var/lib/dpkg/updates/0000: something else is there now
+    would NOT be put back: /var/lib/dpkg/status: something else is there now
+    would NOT be put back: /var/lib/dpkg/status-old: something else is there now
+    Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+    not tried here: a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs
+  This is what the go-back does if nothing changes before you run it. To do it: sk back m416356
+R4.3 the preview's promise: NONE (the go-back below runs with --as-tried x, as run 4 did)
+---- R4.3 sudo sk back m416356 --as-tried ... (the loop still running) (rc 1, 8 lines; all)
+  Put back 4,013 files (1.8 MB) and 41 folders in 6.1 s.
+  Cleared away 1 file that was not there yet.
+  
+  These programs still have an old copy open and may need a restart:
+    sk-race-big.pos (program number 2779)  /var/lib/dpkg/info/sk-race-big.postinst
+  To take this back:  sk back m550193   (how things are now is bookmark m578280)
+  Bookmark saved: m578280  (use it with: sk back m578280)
+  Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+  stderr: Could not put back:
+  stderr:   /var/lib/dpkg/updates/tmp.i  something else is at the old place now
+  stderr:   /var/lib/dpkg/updates/tmp.i  a different file is there now
+  stderr: Not checked against the preview: that preview was not of this go-back (another time or folder), or could not be read, so the go-back was not checked against it
+R4.3 go-back took 11.7 s (09:48:43-09:48:55)
+DB R4.3 right after the go-back, the loop still running: status 334270 bytes, 337 packages (337 'install ok installed'), libc6: install ok installed, sk-race-big: install ok installed, dpkg --audit rc 0 (clean)
+LOOP R4.3: 25 dpkg runs, 25 exit 0, 0 not
+R4.3 dpkg runs that overlapped the go-back: ['dpkg -r 09:48:36-09:48:44 exit 0', 'dpkg -i 09:48:44-09:48:55 exit 0']
+DB R4.3 after the loop's end: status 334270 bytes, 337 packages (337 'install ok installed'), libc6: install ok installed, sk-race-big: install ok installed, dpkg --audit rc 0 (clean)
+R4.3 dpkg --verify sk-race-big: rc 0, 0 lines
+R4.3 dpkg --configure -a: rc 0 
+DB R4.3 after dpkg --configure -a: status 334270 bytes, 337 packages (337 'install ok installed'), libc6: install ok installed, sk-race-big: install ok installed, dpkg --audit rc 0 (clean)
+purge sk-race-big: rc 0 (Reading database ... 28030 files and directories currently installed.)
+Removing sk-race-big (1.0) ...
+DB at the end: status 334103 bytes, 336 packages (336 'install ok installed'), libc6: install ok installed, sk-race-big: not in status, dpkg --audit rc 0 (clean)
+vm-race2 exit 0
+2026-11-23T09:49:03Z

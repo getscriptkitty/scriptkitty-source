@@ -1,0 +1,310 @@
+{
+  "ok": true,
+  "groups": [
+    {
+      "id": 1012,
+      "t0": -35500,
+      "t1": -35450,
+      "who": {
+        "pid": 3201,
+        "comm": "npm",
+        "argv": [
+          "npm",
+          "install"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 3201,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "npm",
+        "node"
+      ],
+      "counts": {
+        "create": 40
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop/node_modules",
+      "paths": [
+        "/home/sam/shop/node_modules/express/index.js",
+        "/home/sam/shop/node_modules/express/package.json",
+        "/home/sam/shop/node_modules/lodash/lodash.js"
+      ],
+      "n": 40,
+      "destructive": false,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 1060,
+      "t0": -30000,
+      "t1": -29990,
+      "who": {
+        "pid": 4150,
+        "comm": "rm",
+        "argv": [
+          "rm",
+          "-rf",
+          "node_modules",
+          "src"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4150,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope",
+        "agent_markers": [
+          "CLAUDECODE"
+        ],
+        "parents": [
+          {
+            "pid": 4100,
+            "comm": "claude",
+            "argv": [
+              "claude"
+            ]
+          }
+        ]
+      },
+      "by": [
+        "rm"
+      ],
+      "counts": {
+        "delete": 212,
+        "rmdir": 31
+      },
+      "bytes": 48000000,
+      "where": "/home/sam/shop",
+      "paths": [
+        "/home/sam/shop/node_modules/express/index.js",
+        "/home/sam/shop/node_modules/express/package.json",
+        "/home/sam/shop/node_modules/lodash/lodash.js",
+        "/home/sam/shop/src/index.js",
+        "/home/sam/shop/src/cart.js"
+      ],
+      "n": 243,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 1305,
+      "t0": -22000,
+      "t1": -21990,
+      "who": {
+        "pid": 4400,
+        "comm": "sed",
+        "argv": [
+          "sed",
+          "-i",
+          "s/http:/https:/",
+          "src/app.js",
+          "src/routes.js",
+          "src/cart.js"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4400,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope",
+        "agent_markers": [
+          "CLAUDECODE"
+        ],
+        "parents": [
+          {
+            "pid": 4100,
+            "comm": "claude",
+            "argv": [
+              "claude"
+            ]
+          }
+        ]
+      },
+      "by": [
+        "sed"
+      ],
+      "counts": {
+        "change": 3
+      },
+      "bytes": 21000,
+      "where": "/home/sam/shop/src",
+      "paths": [
+        "/home/sam/shop/src/app.js",
+        "/home/sam/shop/src/routes.js",
+        "/home/sam/shop/src/cart.js"
+      ],
+      "n": 3,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 1360,
+      "t0": -16000,
+      "t1": -15999,
+      "who": {
+        "pid": 4500,
+        "comm": "mv",
+        "argv": [
+          "mv",
+          "old",
+          "archive"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4500,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "mv"
+      ],
+      "counts": {
+        "rename": 2
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop",
+      "paths": [
+        "/home/sam/shop/old",
+        "/home/sam/shop/old.sql"
+      ],
+      "n": 2,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 1410,
+      "t0": -12000,
+      "t1": -11990,
+      "who": {},
+      "by": [
+        "docker"
+      ],
+      "counts": {},
+      "bytes": 0,
+      "where": "container shop-db",
+      "paths": [
+        "container shop-db"
+      ],
+      "n": 1,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false,
+      "what": "removed the container shop-db"
+    },
+    {
+      "id": 1460,
+      "t0": -9000,
+      "t1": -8990,
+      "who": {
+        "pid": 4700,
+        "comm": "rm",
+        "argv": [
+          "rm",
+          "-r",
+          "worker/jobs",
+          "worker/queue.json"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4700,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "rm",
+        "systemctl"
+      ],
+      "counts": {
+        "delete": 5,
+        "change": 1
+      },
+      "bytes": 2400000,
+      "where": "/home/sam/shop/worker",
+      "paths": [
+        "/home/sam/shop/worker/jobs/1.json",
+        "/home/sam/shop/worker/jobs/2.json",
+        "/home/sam/shop/worker/queue.json"
+      ],
+      "n": 6,
+      "destructive": true,
+      "lost": 2,
+      "undone": false,
+      "by_sk": false,
+      "also": [
+        "stopped the service shop-worker"
+      ]
+    },
+    {
+      "id": 1510,
+      "t0": -4000,
+      "t1": -3990,
+      "who": {
+        "pid": 4800,
+        "comm": "rm",
+        "argv": [
+          "rm",
+          "-f",
+          "logs/a.log"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4800,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "rm"
+      ],
+      "counts": {
+        "delete": 9
+      },
+      "bytes": 330000,
+      "where": "/home/sam/shop/logs",
+      "paths": [
+        "/home/sam/shop/logs/a.log",
+        "/home/sam/shop/logs/b.log"
+      ],
+      "n": 9,
+      "destructive": true,
+      "lost": 0,
+      "undone": true,
+      "by_sk": false
+    },
+    {
+      "id": 1530,
+      "t0": -3900,
+      "t1": -3897,
+      "who": {
+        "comm": "sk",
+        "argv": [
+          "sk",
+          "undo",
+          "1510"
+        ]
+      },
+      "by": [
+        "sk"
+      ],
+      "counts": {
+        "create": 9
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop/logs",
+      "paths": [],
+      "n": 9,
+      "destructive": false,
+      "lost": 0,
+      "undone": false,
+      "by_sk": true
+    }
+  ]
+}

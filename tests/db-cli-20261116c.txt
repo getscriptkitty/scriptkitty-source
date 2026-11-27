@@ -1,0 +1,270 @@
+VM 114 (sk-sandbox), 16 Nov 2026, second pass on put-back content (branch bld-gaps off main 174e92c; the md5 of the rows in key order, pgtrash._swap_one before the commit). Synced with sbx sync, installed with install.sh, run as root through sbx; the script is tests/dblines/vm-db-cli.sh, steps 1 to 4 as in tests/db-cli-20261116b.txt, new: step 5 (one value changed, same count, undo by number), step 6 (refill corrupted on its way in by an ALWAYS trigger on the table, so no hook in the program; then healed with sk back), step 7 (table over the size limit: HASH_MAX_ROWS lowered to 700 in the installed copy for this step only, put back to 2000000 after it). A FIRST RUN of this script (same day) failed in every undo with 'unsupported format character I': an unescaped %I in the SQL that reads the primary key (pgtrash._copy_hash). That run is not kept; the Pi check _copy_hash now runs that code path. Note on step 7: the line the script calls 'the customers delete' (number 32) was the step 6 line; its undo still put customers back to 1000 rows and said too big to check. the Proxmox host had about 10 GB available with the VM running; VM 114 stopped at the end.
+
+install rc=0
+service up: active active
+== sk list once before the damage (the service learns the names of the tables)
+  3  20 s ago  removed 2 folders     -  init  ...ystemd-private-820a2d2beddf4515b4ebe4a9be437438-man-db.service-d5XSVQ
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m
+== state s0 (start)
+customers 1000 md5 4b4b35b881e84992d5d010383bbb0dc9
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+== bookmark
+bookmark m5
+== damaged
+customers 600 md5 03acbb5f934dcedcc0d68cf2ece4cf7c
+orders ERROR:  relation "orders" does not exist
+items 500 md5 51cca99d795031d5dd591a4eebcc45b7
+===== RAW: sk, sk list =====
+== $ sk
+=^..^=  ScriptKitty is keeping old versions.
+Can go back to 03:10 | 63,282 files
+
+Latest changes
+  3  31 s ago  removed 2 folders
+   init in ...private-820a2d2beddf4515b4ebe4a9be437438-man-db.service-d5XSVQ
+  6  just now  deleted 400 rows from customers in sdb
+   database user, not recorded in sdb
+  7  just now  changed 100 rows in items in sdb
+   database user, not recorded in sdb
+  8  just now  dropped the table orders in sdb
+   database user, not recorded in sdb
+
+Full picture and every limit: sk status
+Undo: sk undo NUMBER   Back: sk back 10m
+rc=0
+== $ sk list
+No.  When      What happened                           Size  Who                          Where
+  3  31 s ago  removed 2 folders                          -  init                         ...438-man-db.service-d5XSVQ
+  6  just now  deleted 400 rows from customers in sdb     -  database user, not recorded  sdb
+  7  just now  changed 100 rows in items in sdb           -  database user, not recorded  sdb
+  8  just now  dropped the table orders in sdb            -  database user, not recorded  sdb
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m
+rc=0
+== $ sk list --json (database parts)
+6 deleted 400 rows from customers in sdb | sdb | {'comm': 'database user, not recorded'}
+7 changed 100 rows in items in sdb | sdb | {'comm': 'database user, not recorded'}
+8 dropped the table orders in sdb | sdb | {'comm': 'database user, not recorded'}
+== $ sk list --all
+3
+== $ sk show (the DROP line)
+database line numbers: 6 7 8
+#8  just now  dropped the table orders in sdb
+    by database user, not recorded
+    in sdb
+
+  database         dropped the table orders in sdb  (transaction 747)
+===== RAW: step 3, undo by number =====
+== $ sudo sk undo 8   (the DROP TABLE line)
+rc=0
+Restored 1 database table in 0.8 s.
+  - restored sdb.public.orders in database sdb (1000 rows now there)
+  - database note: Only transaction 747 is undone, and it touched this table: public.orders goes back whole, as it was just before it. No other table is touched.
+  - database note: Nothing else changed these tables after it, so nothing later goes with them.
+To take this back:  sk back m9   (how things are now is bookmark m10)
+Bookmark saved: m10  (use it with: sk back m10)
+== state after undoing only the DROP line
+customers 600 md5 03acbb5f934dcedcc0d68cf2ece4cf7c
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 51cca99d795031d5dd591a4eebcc45b7
+== $ sudo sk undo 6   (the DELETE line)
+rc=0
+Restored 1 database table in 1.7 s.
+  - restored sdb.public.customers in database sdb (1000 rows now there)
+  - database note: Only transaction 745 is undone, and it touched this table: public.customers goes back whole, as it was just before it. No other table is touched.
+  - database note: Nothing else changed these tables after it, so nothing later goes with them.
+  - database note: Table public.customers held 600 rows as it was just now; it was put back to its 1000 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.customers-1794816652.copy (to see those rows again, this makes a table beside it and loads them: sudo -u postgres psql -v ON_ERROR_STOP=1 -d sdb -c 'create table sk_1794816652_public_customers (like publi
+  - database note: Programs reading or writing this table waited while it was put back (0.0 seconds), and what they were saving is in it now.
+To take this back:  sk back m11   (how things are now is bookmark m12)
+Bookmark saved: m12  (use it with: sk back m12)
+== state after the DROP and DELETE lines (items must still be the damaged one)
+customers 1000 md5 4b4b35b881e84992d5d010383bbb0dc9
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 51cca99d795031d5dd591a4eebcc45b7
+== $ sudo sk undo 7   (the UPDATE line)
+rc=0
+Restored 1 database table in 0.9 s.
+  - restored sdb.public.items in database sdb (500 rows now there)
+  - database note: Only transaction 746 is undone, and it touched this table: public.items goes back whole, as it was just before it. No other table is touched.
+  - database note: Nothing else changed these tables after it, so nothing later goes with them.
+  - database note: Table public.items held 500 rows as it was just now; it was put back to its 500 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.items-1794816653.copy (to see those rows again, this makes a table beside it and loads them: sudo -u postgres psql -v ON_ERROR_STOP=1 -d sdb -c 'create table sk_1794816653_public_items (like public.items)' -c 
+  - database note: Programs reading or writing this table waited while it was put back (0.2 seconds), and what they were saving is in it now.
+To take this back:  sk back m13   (how things are now is bookmark m14)
+Bookmark saved: m14  (use it with: sk back m14)
+== state after all three
+customers 1000 md5 4b4b35b881e84992d5d010383bbb0dc9
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+== $ sk list (after the undos: the three lines marked undone, no line for the put-back itself)
+  6  18 s ago  deleted 400 rows from customers i... (undone)     -  database user, not recorded  sdb
+  7  16 s ago  changed 100 rows in items in sdb (undone)         -  database user, not recorded  sdb
+  8  13 s ago  dropped the table orders in sdb (undone)          -  database user, not recorded  sdb
+== $ sk undo 8 again
+rc=2
+== $ sk undo 99999 (no such number)
+rc=2
+== $ sk show 99999
+rc=2
+== $ sk undo 99999 as an ordinary user
+rc=2
+== $ sk list as an ordinary user
+Nothing has changed yet.
+3 database changes not shown: database changes are root's, because the diary does not say who made them. sudo sk list shows them.
+rc=0
+== $ sk undo 7 as an ordinary user (already undone)
+rc=2
+===== RAW: step 4, damage again, sk back m5 =====
+== damaged again
+customers 300 md5 9af59a0321f8cd3382b7692524219ee5
+orders ERROR:  relation "orders" does not exist
+items 500 md5 ac337d4f47e98d6bf9e2341410e3a7db
+== the other (file) lines of the diary before the go-back
+No.  When      What happened                                  Size  Who                          Where
+  2  55 s ago  added 1 file                                      -  init                         ...ptkitty-pg.service
+  3  49 s ago  removed 2 folders                                 -  init                         ...-db.service-d5XSVQ
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m
+== $ sudo sk back m5
+rc=0
+Restored 3 database tables in 1.9 s.
+  - restored sdb.public.customers in database sdb (1000 rows now there)
+  - restored sdb.public.items in database sdb (500 rows now there)
+  - restored sdb.public.orders in database sdb (1000 rows now there)
+  - database note: Table public.customers held 300 rows as it was just now; it was put back to its 1000 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.customers-1794816668.copy (to see those rows again, this makes a table beside it and
+  - database note: Table public.items held 500 rows as it was just now; it was put back to its 500 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.items-1794816668.copy (to see those rows again, this makes a table beside it and loads th
+  - database note: Programs reading or writing these tables waited while they were put back (0.0 seconds), and what they were saving is in them now.
+To take this back:  sk back m24   (how things are now is bookmark m25)
+Bookmark saved: m25  (use it with: sk back m25)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists, /var/lib/docker/volumes/
+== state after sk back
+customers 1000 md5 4b4b35b881e84992d5d010383bbb0dc9
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+== $ sk list (after sk back: the go-back's own writes must not be listed as lines)
+  6  33 s ago   deleted 400 rows from customers in sdb     -  database user, not recorded  sdb
+  7  31 s ago   changed 100 rows in items in sdb           -  database user, not recorded  sdb
+  8  29 s ago   dropped the table orders in sdb            -  database user, not recorded  sdb
+ 21  14 s ago   deleted 700 rows from customers in sdb     -  database user, not recorded  sdb
+ 22  12 s ago   dropped the table orders in sdb            -  database user, not recorded  sdb
+ 23  10 s ago   changed 500 rows in items in sdb           -  database user, not recorded  sdb
+===== RAW: step 5 (16 Nov, second pass): ONE value changed, the count the same; undo by number must give ok with the same CONTENT =====
+customers 1000 md5 4b4b35b881e84992d5d010383bbb0dc9
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+== changed (same count, other values)
+customers 1000 md5 677c7728689454469c7cd24c3027407d
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+the new database line: 27
+#27  just now  changed 20 rows in customers in sdb
+    by database user, not recorded
+    in sdb
+== $ sudo sk undo 27
+rc=0
+Restored 1 database table in 0.7 s.
+  - restored sdb.public.customers in database sdb (1000 rows now there)
+  - database note: Only transaction 760 is undone, and it touched this table: public.customers goes back whole, as it was just before it. No other table is touched.
+  - database note: Nothing else changed these tables after it, so nothing later goes with them.
+  - database note: Table public.customers held 1000 rows as it was just now; it was put back to its 1000 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.customers-1794816678.copy (to see those rows again, this makes a table beside it an
+  - database note: Programs reading or writing this table waited while it was put back (0.0 seconds), and what they were saving is in it now.
+To take this back:  sk back m28   (how things are now is bookmark m29)
+Bookmark saved: m29  (use it with: sk back m29)
+== state after undo 27
+customers 1000 md5 4b4b35b881e84992d5d010383bbb0dc9
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+===== RAW: step 6: the refill is corrupted on its way in (an ALWAYS trigger on the table: it fires even for a put-back, which runs with triggers off) =====
+bookmark m30
+customers 1000 md5 4b4b35b881e84992d5d010383bbb0dc9
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+the new database line: 32
+== $ sudo sk undo 32   (the refill goes through the trigger)
+rc=1
+Put nothing back in 2.0 s.
+  - database note: Only transaction 765 is undone, and it touched this table: public.customers goes back whole, as it was just before it. No other table is touched.
+  - database note: Nothing else changed these tables after it, so nothing later goes with them.
+  - database note: Table public.customers held 1000 rows as it was just now; it was put back to its 1000 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.customers-1794816689.copy (to see those rows again, this makes a table beside it and loads them: sudo -u postgres psql -v ON_ERROR_STOP=1 -d sdb -c 'create table sk_1794816689_public_customers (like public.customers)' -c '\copy sk_1794816689_public_customers from /var/lib/scriptkitt
+  - database note: Programs reading or writing this table waited while it was put back (0.0 seconds), and what they were saving is in it now.
+Could not put back:
+  database sdb, table public.customers  customers in sdb came back different from the copy: it holds the same 1000 rows, but their values are not the copy's
+To take this back:  sk back m33   (how things are now is bookmark m34)
+Bookmark saved: m34  (use it with: sk back m34)
+== state after that (count unchanged; one row differs from the copy)
+customers 1000 md5 c5e801259c81d4f5053ff7072cce9f40
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+== the corrupted row
+7|CORRUPT
+== $ sudo sk back m30   (heals it; the trigger is gone from the table now)
+rc=0
+Restored 1 database table in 2.4 s.
+  - restored sdb.public.customers in database sdb (1000 rows now there)
+  - database note: Table public.customers held 1000 rows as it was just now; it was put back to its 1000 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.customers-1794816692.copy (to see those rows again, this makes a table beside it an
+  - database note: Programs reading or writing this table waited while it was put back (0.0 seconds), and what they were saving is in it now.
+To take this back:  sk back m35   (how things are now is bookmark m36)
+Bookmark saved: m36  (use it with: sk back m36)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists, /var/lib/docker/volumes/
+== state after sk back m30
+customers 1000 md5 4b4b35b881e84992d5d010383bbb0dc9
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+===== RAW: step 7: a table past the size limit is put back and SAID not to have had its rows checked (the limit is lowered to 700 rows in the installed copy, only for this step) =====
+2840:HASH_MAX_ROWS = 700
+customers 1000 md5 4b4b35b881e84992d5d010383bbb0dc9
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+== $ sudo sk undo 40   (the newest line: the items delete, 500 rows is under the limit)
+rc=0
+Restored 1 database table in 1.7 s.
+  - restored sdb.public.items in database sdb (500 rows now there)
+  - database note: Only transaction 782 is undone, and it touched this table: public.items goes back whole, as it was just before it. No other table is touched.
+  - database note: Nothing else changed these tables after it, so nothing later goes with them.
+  - database note: Table public.items held 400 rows as it was just now; it was put back to its 500 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.items-1794816700.copy (to see those rows again, t
+  - database note: Programs reading or writing this table waited while it was put back (0.0 seconds), and what they were saving is in it now.
+To take this back:  sk back m41   (how things are now is bookmark m42)
+== $ sudo sk undo 32   (the customers delete: the copy has 1000 rows, over the limit of 700)
+rc=0
+Restored 1 database table in 1.8 s.
+  - restored sdb.public.customers in database sdb (1000 rows now there)
+  - database note: Only transaction 765 is undone, and it touched this table: public.customers goes back whole, as it was just before it. No other table is touched.
+  - database note: These tables were changed again after it, and going back whole takes that with it (a copy of each as it was just now is saved, see below): public.customers: transaction 766 (table file replaced or dropped)
+  - database note: Table public.customers held 900 rows as it was just now; it was put back to its 1000 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.customers-1794816702.copy (to see those rows again, this makes a table beside it and loads them: sudo -u
+  - database note: customers in sdb: put back; too big to check its rows (1,000 rows, 0 MB; the limit is 700 rows and 1024 MB)
+  - database note: Programs reading or writing this table waited while it was put back (0.1 seconds), and what they were saving is in it now.
+To take this back:  sk back m43   (how things are now is bookmark m44)
+== state after both
+customers 1000 md5 4b4b35b881e84992d5d010383bbb0dc9
+orders 1000 md5 5015e4a88d6be9764119ecf0ec0cf70c
+items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+2840:HASH_MAX_ROWS = 2000000
+===== VERDICT =====
+after DROP line undo: orders only:
+< customers 1000 md5 4b4b35b881e84992d5d010383bbb0dc9
+> customers 600 md5 03acbb5f934dcedcc0d68cf2ece4cf7c
+< items 500 md5 0c03c614f7ef34efb6423ba73c15240a
+> items 500 md5 51cca99d795031d5dd591a4eebcc45b7
+step3 DROP-line: orders SAME; items untouched-by-it: yes; customers untouched-by-it: yes
+step3 DELETE-line: customers SAME; items still damaged: yes
+step3 all three undone: ALL SAME as s0
+control: damaged differs from s0 (the compare can fail)
+step4 sk back: ALL SAME as s0
+control: damaged again differs from s0
+step5 same-count change: customers differs while the count is the same: control ok, damaged md5 differs
+  count before 1000, count changed 1000 (the old count-only rule sees no difference there)
+step5 undo by number: rc ok, content SAME as before the change (rows and md5)
+step6: after the corrupted refill customers is not the copy (count 1000 = 1000, md5 differs)
+step6: the reply named it: customers in sdb came back different from the copy: it holds the same 1000 rows, but their values are not the copy's
+step6: the reply does not say Restored
+step6 heal: sk back m30 ALL SAME as before the damage
+step7: customers said: put back; too big to check its rows
+step7: items (under the limit) was checked, no 'not checked' words
+step7: both tables SAME as before their deletes
+NOTICE:  database "sdb" does not exist, skipping
+Number 8 was already undone.
+There is nothing numbered 99999 in the list.
+There is nothing numbered 99999 in the list.
+There is nothing numbered 99999 in the list.
+Number 7 was already undone.

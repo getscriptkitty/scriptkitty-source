@@ -1,0 +1,18 @@
+ScriptKitty is stopped and removed, and its cat is gone from the menu bar.
+Left in place on purpose, because they hold deleted data: the diary and the kept old versions. Removing them would free at most 26.7 MB:
+  /var/db/scriptkitty  (under 0.1 MB)
+  /System/Volumes/Data/.scriptkitty  (26.6 MB)
+To remove them when sure: sudo rm -rf /var/db/scriptkitty /System/Volumes/Data/.scriptkitty
+If ScriptKitty is still listed in System Settings > Privacy & Security > Full Disk Access, select it there and press -.
+(rc 0)
+service gone
+the cat's agent gone
+gone: /usr/local/bin/sk
+gone: /Library/Application Support/ScriptKitty
+gone: /Library/LaunchDaemons/com.scriptkitty.mac.plist
+gone: /Library/LaunchAgents/com.scriptkitty.tray.plist
+LEFT: /var/run/scriptkitty.sock (srw-rw-rw-  1 root  daemon  0 Nov 23 05:21 /var/run/scriptkitty.sock)
+no ScriptKitty, cat or room Chrome process left
+== left on purpose (the diary and the kept old versions):
+drwx------  4 root  wheel  128 Nov 23 05:22 /System/Volumes/Data/.scriptkitty
+drwx------  5 root  wheel  160 Nov 23 05:21 /var/db/scriptkitty

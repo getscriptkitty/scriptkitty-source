@@ -1,0 +1,11 @@
+1 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; it was left as it is. To put it back as well: sudo sk back m46 --library
+put back: /Users/runner/sk-inplace/docs/n1.md (from the kept link)
+put back: /Users/runner/sk-inplace/docs/n2.md (from the kept link)
+put back: /Users/runner/sk-inplace/docs/n3.md (from the kept link)
+put back: /Users/runner/sk-inplace/src/f1.txt (from the kept link)
+put back: /Users/runner/sk-inplace/src/f2.txt (from the kept link)
+put back: /Users/runner/sk-inplace/src/f3.txt (from a kept copy)
+put back: /Users/runner/sk-inplace/src/f4.txt (from a kept copy)
+put back: /Users/runner/sk-inplace/src/f5.txt (from the kept link)
+made after that time; left as it is: /Users/runner/sk-inplace/src/new.txt
+8 put back, 1 left, 0 could not be put back. To take this back: sudo sk back m58

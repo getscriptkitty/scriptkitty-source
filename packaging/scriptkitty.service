@@ -1,0 +1,18 @@
+[Unit]
+Description=ScriptKitty, the undo button (keeps old copies of what gets deleted or changed)
+After=local-fs.target
+# never give up starting it: a machine without its undo button should not stay that way quietly
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -B -u /usr/local/lib/scriptkitty/daemon.py
+Restart=always
+RestartSec=1
+KillMode=control-group
+OOMScoreAdjust=-900
+LimitNOFILE=1048576
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

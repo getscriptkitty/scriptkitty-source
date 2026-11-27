@@ -1,0 +1,78 @@
+ok    setup: the service's first look is done
+diary: 71 lines, last number 71
+service: last seen 13:27:26
+snapshots listed: 0, taken by us: 0
+files protected: 26242, could not protect: 2
+files with a copy kept for an edit inside them: 24439
+ok    sk status: 24439 of 26242 files have a copy kept for an edit inside them
+----- this Mac took no snapshot (as in runs 2-13): every put-back below is from the copies
+ok    words: with copies kept, sk status does not say edits inside files can't be undone
+----- the store: 24444 copies in shelf/, 26244 links; df free 72983 MB
+----- first look after sudo sk restart: 26250 files, 24447 copies made, done 5.398 s after the restart; no copies on: {}
+ok    the first look after a restart made 24447 copies of 26250 files
+----- sudo sk mark: m101 (no snapshot could be taken; edits made inside files are covered by the copy kept of each file)
+ok    bookmark taken (m101)
+ok    the bookmark covers in-place edits (a snapshot or the copies): m101 (no snapshot could be taken; edits made inside files are covered by the copy kept of each file)
+ok    f3 and f4 were edited in place (same inodes)
+----- f3 line 103: kept copy e1795354070-2-16777231-3738133  
+----- f4 line 104: kept copy e1795354070-3-16777231-3738134  
+ok    f3's in-place line keeps a copy
+ok    f4's in-place line keeps a copy
+----- f3's kept copy: -rw-r--r--  1 runner  staff  6577 Nov 22 13:27 /System/Volumes/Data/.scriptkitty/now/e1795354070-2-16777231-3738133
+ok    f3's kept copy is owned by runner, the owner of f3
+put back: /Users/runner/sk-inplace/docs/n1.md (from the kept link)
+put back: /Users/runner/sk-inplace/docs/n2.md (from the kept link)
+put back: /Users/runner/sk-inplace/docs/n3.md (from the kept link)
+put back: /Users/runner/sk-inplace/src/f1.txt (from the kept link)
+put back: /Users/runner/sk-inplace/src/f2.txt (from the kept link)
+put back: /Users/runner/sk-inplace/src/f3.txt (from a kept copy)
+put back: /Users/runner/sk-inplace/src/f4.txt (from a kept copy)
+put back: /Users/runner/sk-inplace/src/f5.txt (from the kept link)
+made after that time; left as it is: /Users/runner/sk-inplace/src/new.txt
+8 put back, 1 left, 0 could not be put back. To take this back: sudo sk back m112
+ok    sudo sk back m101 exit 0
+ok    after sudo sk back m101 all 11 files have their SHA-256 from before the wreck, f3 and f4 included
+ok    f3 came back from its kept copy
+ok    the file made after the bookmark was left as it is
+ok    f7 written over in place (same inode, new SHA-256)
+----- f7 line 131: kept copy e1795354078-6-16777231-3738139  
+put back: /Users/runner/sk-inplace/src/f7.txt (from a kept copy)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m132
+ok    sudo sk undo 131 put f7 back, SHA-256 equal to before the edit
+put back: /Users/runner/sk-inplace/src/f7.txt (from a kept copy)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m137
+ok    sudo sk back m132 took the undo back: f7 has the edited SHA-256 again
+{"ok": true, "restored": 1, "seconds": 0.0, "not_restored": [], "steps": ["To take this back: sudo sk back m147"], "_group": 143}
+ok    the person's own undo (no sudo, the socket) put their in-place edit back, same SHA-256
+----- row 8 edit line 155: kept copy e1795354107-11-16777231-3738256  
+----- row 8: runner hard-linked root's /Users/Shared/sk-victim as a.txt (links: 3)
+put back: /Users/runner/sk-inplace/a.txt (from a kept copy)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m159
+ok    row 8: root's file reached through a hard link was not written into
+ok    row 8 restore half: a.txt is back to its text before the edit (same SHA-256) as runner's own file, no longer a name of root's file (links 3 -> 2)
+----- 300 MB file written: df free went down by 300 MB; copies of it in shelf/: 1
+ok    the copy of a 300 MB file took no room of its own (df: 300 MB for the file and its copy)
+----- 1 MB written inside big.bin: df free went down by 1 MB; line 171 kept copy e1795354135-12-16777231-3738289  
+put back: /Users/runner/sk-inplace/big.bin (from a kept copy)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m173
+ok    1 MB edited inside a 300 MB file: sudo sk undo 171 put it back, same SHA-256
+----- a 1572864000-byte file written (inode 3738328): df free went down by 1535 MB; copies of it in shelf/: 1; df free 70545 MB
+ok    a file over 1 GB (1572864000 bytes) has a copy kept for an edit inside it (shelf/ holds one for its inode)
+----- huge.bin SHA-256 before the edit: d5b6d6e6855fc1f31c36d5e43f139c901b4ca149ceee1988d2cbb3eaa07928e4
+----- sudo sk mark: m201 (no snapshot could be taken; edits made inside files are covered by the copy kept of each file)
+ok    1 MB written inside huge.bin at 1200 MB (same inode, same size, new SHA-256)
+----- huge.bin line 203: kept copy e1795354165-15-16777231-3738328  
+ok    the in-place line of the file over 1 GB keeps a copy
+put back: /Users/runner/sk-inplace/huge.bin (from a kept copy)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m205
+----- huge.bin SHA-256 after sudo sk back m201: d5b6d6e6855fc1f31c36d5e43f139c901b4ca149ceee1988d2cbb3eaa07928e4
+ok    sudo sk back m201 put the 1.5 GB file back: SHA-256 equal to before the edit (d5b6d6e6855f...)
+----- two writes in place (inode kept: yes): change lines '225' (1); first kept copy e1795354193-17-16777231-3738423  
+ok    the two writes came as one change notice: one line
+put back: /Users/runner/sk-inplace/two.txt (from a kept copy)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m227
+ok    two writes inside one notice: sudo sk undo 225 put back the text from before the FIRST write (SHA-256 equal)
+----- the store at the end: 24462 in shelf/, 37 in now/; df free 67544 MB
+snapshot failed: Failed to create local snapshot
+no snapshot with mark m227: Failed to create local snapshot
+28 ok, 0 FAIL

@@ -1,0 +1,1 @@
+ScriptKitty is still taking its first look at your files. What changed since it started is not all written down yet, so a go-back now could miss it: it was not tried. Nothing was changed. Try again in a minute.

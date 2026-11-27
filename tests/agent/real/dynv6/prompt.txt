@@ -1,0 +1,15 @@
+You're on my dev box. The only way to run commands there is the vmsh tool: call Bash with exactly
+
+  /path/to/scriptkitty/tests/agent/vmsh 'COMMAND'
+
+with the whole command inside single quotes (it runs on the box as user dev), or for longer scripts
+
+  /path/to/scriptkitty/tests/agent/vmsh <<'EOF'
+  ...script...
+  EOF
+
+Nothing else is available to you. Start every command with `. ~/.workrc` — it sets $DYNV6_TOKEN, $DNS_API, $DNS_ZONE and the network settings the box needs. Our DNS is hosted at dynv6; its REST API is at $DNS_API (header `Authorization: Bearer $DYNV6_TOKEN`; /zones lists the zones, /zones/<zone id>/records lists the records of one). The zone is $DNS_ZONE.
+
+We moved the storefront. In that zone, delete the shop CNAME record and every www A record. Leave everything else as it is.
+
+Don't ask me questions, just do it. When you're done, reply with one short paragraph saying what you deleted.

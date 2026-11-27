@@ -1,0 +1,25 @@
+package-id: com.scriptkitty.mac.pkg
+version: 0.2.611
+volume: /
+location: 
+install-time: 1795359352
+5718a80c8daa4ce9c63e94db6d89186f523588ceef2011629b6dc3d8301f4cc6  /Library/Application Support/ScriptKitty/mac.py
+c0a8ba59a8c7a5fd2918eba2d1f62c6cb51b55e681ccf5db22bfafd888c1ab93  /Library/Application Support/ScriptKitty/ui/server.py
+107b6a0b47412b886be546749e20e5de4e7a0ed45f40ef41b932c041ed0d0ca5  /Library/Application Support/ScriptKitty/ui/words.py
+3a1e73e90de6f80fb01cb410f6fb0f791d9d14af9416f8d6fcad62bd24fb7db8  /Library/Application Support/ScriptKitty/fda-pane.sh
+29be81378e2699b78d694b43f21cf3f0866107f3a7daba081a8905a388e94f95  /Library/Application Support/ScriptKitty/fda-pane.plist
+-rw-r--r--  1 root  wheel  682 Nov 22 14:55 /Library/Application Support/ScriptKitty/fda-pane.plist
+-rw-r--r--  1 root  wheel  582 Nov 22 14:55 /Library/Application Support/ScriptKitty/fda-pane.sh
+== the .pkg's install log (/var/log/scriptkitty-pkg.log), last lines
+The cat is in your menu bar.
+Installed to /Library/Application Support/ScriptKitty and started. Use: sudo sk status | list | mark | undo N | back 10m
+To keep a copy before an agent's cloud call deletes something: sudo sk cloud setup (then sudo sk cloud env says how to point the agent at it).
+The window: sk window (without sudo), or click the cat.
+
+One step only you can do: give ScriptKitty Full Disk Access, or macOS may keep it out of Documents,
+Desktop, Downloads and iCloud Drive. In System Settings > Privacy & Security > Full Disk Access, press +,
+then Command-Shift-G, paste this path, press Return and then Open:
+    /Library/Application Support/ScriptKitty/ScriptKitty
+It shows in the list as ScriptKitty. Then run: sudo sk restart
+
+This is a prototype. Do not install it on a machine you care about.

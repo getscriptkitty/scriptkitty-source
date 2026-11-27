@@ -1,0 +1,78 @@
+Mac run 26 of 23 Nov 00:06 UTC.
+- The second and last run of this lane, allowed because run 25 broke on two steps of my own script (see run-25/RUN.txt).
+- Machine: GitHub's macos-15 (15.8.2 24H232, arm64).
+- Repo: the private repo getscriptkitty/scriptkitty, workflow mac-real.yml, branch w30-tails-macrun at 1f21e27.
+- Dispatched with m4, m1 and x5 false and tails=run26.
+
+run 26  45086788448
+- build-pkg (Linux): 00:06:16 to 00:07:35.
+- ONE Mac job, mac-tails, cut down (early, installer, probe, room): 00:07:37 to 00:09:19 UTC (1:42). Every step that ran: success.
+- The job's timeout was 7 minutes, so that even at worst at least 20 Mac minutes were left.
+
+Billing API:
+- Before (00:06 UTC): 167 Mac + 49 Linux (28.1 Mac minutes left). Every netAmount 0.
+- After (00:18 UTC): 169 Mac + 51 Linux (25.9 Mac minutes left). Every netAmount 0.
+- This run cost 2 Mac minutes and 2 Linux minutes.
+- Runs 25 and 26 together: 161 to 169 Mac minutes (8) and 47 to 51 Linux minutes; 34.3 to 25.9 Mac minutes left.
+
+Matched to the thing under test (install.txt):
+- The .pkg 0.2.635 (sha256 a2ff3a61...), built by the run's own Linux job from 1f21e27. It was installed by `installer -pkg`, which said
+  "The upgrade was successful." (it said "Upgrading": why on a fresh runner is not known; install-cli.txt).
+- Installed SHA-256 are the same six values as run 25, each equal to the branch's source:
+  mac.py 4f16740ffea596af..., fda-pane.sh e9be6dfe..., fda-pane.plist 29be8137..., ui/server.py b28f6df5..., ui/words.py
+  616ff754..., ui/web/room.js e86f29a9....
+  1f21e27 changed only the workflow and two scripts under tests/mac/real.
+- Uninstall left no sk, no waiter job, and no cat or room Chrome process (uninstall.txt).
+
+Row m6's nit on a real Mac (tails-probe.txt)
+- The probe: clone-probe.py calls Platform.clone_out on /private/tmp/sk-clprobe/kept.txt (mode 0444, owned by runner), with macOS's own
+  fclonefileat.
+- The parent's mac.py was fetched by its full name this time: d7b88bf4682260ac37ca43f2589c8abb883becd8, mac.py sha256 7f6eeaecd2456512...,
+  the same file the Pi control ran as the parent.
+- Results:
+  - person (euid 501), branch: clone_out -> 'clone'; new file mode 0o444, uid 501, SHA-256 equal, another inode.
+  - person (euid 501), PARENT: ERROR "PermissionError: [Errno 13] Permission denied: '/private/tmp/sk-clprobe/new-person-parent.txt'";
+    nothing at DST.
+  - root, branch: 'clone', mode 0o444, uid 501, SHA-256 equal, another inode.
+  - root, parent: 'clone', the same.
+- So the checker's nit is REAL on a real Mac, but only for a caller who is not root. The parent reopened the clone O_WRONLY, and a 0444
+  file cannot be opened for writing by its non-root owner. The fix (O_RDONLY: fchown, fchmod and futimens need ownership, not write
+  permission) clones it.
+- Root, which the product runs as (the service, sudo sk), was never hit: root bypasses the mode.
+
+Row 13 on screen (room-shots.txt). Shots read: shot-room-start.png, shot-room-preview.png and shot-room-goback.png. page-room-*.png
+(the page's own captures) were not read.
+- Setup:
+  - The project ~/sk-room/{a,b,c}.txt was made before the .pkg went in (00:08:09).
+  - The first look was done 25 s into the room step.
+  - The wreck at 00:08:44: a.txt deleted, and b.txt edited in place.
+- The room was opened in Chrome as an --app window on the running window's own address (as runner).
+  shot-room-start.png shows the room, the cat, the thread and the ball at its right end.
+- Reaching the sign:
+  - 3 ArrowLeft gave no sign. Knots were at 228 only: one moment, as in run 25.
+  - A mouse click (Input.dispatchMouseEvent) on the thread at room (208, 124), 20 px left of its end, about 2 h 13 min ago, brought
+    the "Go back to here" sign at [171, 99, 67, 14].
+  - A click on the sign opened the preview card.
+- SHOT 1, shot-room-preview.png, read. The note card says "Go back to yesterday 21:55? I tried a go-back to yesterday 21:55 just now,
+  changing nothing. It would leave 4 files put back. I keep a bookmark first, so you can take it back." It has the buttons Go back
+  and Not now. The words match #said in the log.
+- Then b.txt was written in place again (00:09:02), and Go back was clicked 8 s later.
+- SHOT 2, shot-room-goback.png, read. The card says "Put back 4 files in 0.3 s. This is not just what the preview said, in 1 place:
+  b.txt changed at 00:09:02, after the preview; the go-back put it back as the preview said, so that later change was undone too.
+  There is more I can't show here. The notebook has it." It has the buttons Take it back, Open the notebook and OK. The words match
+  #said.
+- So the window's go-back preview and its "changed after the preview" words were seen on a real Mac's screen.
+- The answer card's last line, "There is more I can't show here. The notebook has it.", came from row m6's new reply key made_as
+  (af1afe5). ui/words.py did not know that key, so the window said it as "also said".
+  - This was shown on the Pi with the same words.py: tests/mac/check-mac-ui.py gives 54 ok 2 FAIL on cef1970, the 2 being also_said
+    made_as.
+  - Fixed after this run: ui/words.py now knows made_as, and the check gives 56 ok
+    (tests/mac/made-as-words-control-20261123.txt).
+  - The Mac's reply itself was not logged.
+  - The installed words.py in this run is the one before that fix (616ff754...).
+- Not measured in this run:
+  - the files' SHA-256 after this go-back (no hash was taken of a.txt or b.txt afterwards; run 24's rounds measured that through the
+    same api);
+  - which 4 files the preview counted;
+  - a person's own hand on the mouse (the clicks were DevTools mouse events at the drawn boxes);
+  - a person's own Mac.

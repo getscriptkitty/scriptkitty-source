@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScriptKitty: the cat's notebook</title>
+<link rel="icon" type="image/png" href="room/icon.png">
+<link rel="stylesheet" href="notes.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="room.html"><img class="px" src="room/icon.png" width="32" height="32" alt=""><span id="brand-px" role="img" aria-label="ScriptKitty">ScriptKitty</span></a>
+    <nav class="pages" aria-label="This page">
+      <a href="#changes" id="tab-changes">Changes</a>
+      <a href="#first" id="tab-first">First minute</a>
+      <a href="room.html">The room</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="changes" aria-labelledby="changes-h">
+    <h1 id="changes-h">The cat's notebook</h1>
+    <div id="changes-body" aria-live="polite">
+      <p class="muted">Opening the notebook.</p>
+    </div>
+  </section>
+
+  <section id="first" aria-labelledby="first-h" hidden>
+    <h1 id="first-h">First minute</h1>
+    <div id="first-body" aria-live="polite">
+      <p class="muted">Looking at this machine.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p class="small muted">This page is served on this machine only.</p>
+</footer>
+<script src="notes.js"></script>
+</body>
+</html>

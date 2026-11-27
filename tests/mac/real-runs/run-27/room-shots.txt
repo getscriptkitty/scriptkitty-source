@@ -1,0 +1,15 @@
+05:22:16 the running window's address (the cat's own server, as runner): http://127.0.0.1:49174/<its secret path>
+05:22:16 Chrome started as: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=/private/tmp/sk-room-prof --remote-debugging-port=0 --no-first-run --no-default-browser-check --window-position=60,60 --window-size=1100,800 --app=http://127.0.0.1:49174/<its secret path>
+05:22:21 the room is drawn: data-room=[240, 135], knots=228
+05:22:21 shot-room-start.png taken
+05:22:21 after 0 ArrowLeft: the sign NOT shown; knots at 228
+05:22:21 on the thread: a click at room (208, 124), 20 px left of its end
+05:22:23 after the click on the thread: the sign at [171, 99, 67, 14]
+05:22:24 the preview card after 0.5 s, its words (#said): Go back to 03:09? I tried a go-back to 03:09 just now, changing nothing. It would leave 2 files put back, 1 file whose bytes stay and whose settings are put back and 6 places as they are now. I keep a bookmark first, so you can take it back. Buttons: Go back, Not now.
+05:22:25 SHOT 1 shot-room-preview.png taken
+05:22:25 /Users/runner/sk27/inplace.txt written in place after the preview
+05:22:33 Go back button at [79, 88, 37, 15]
+05:22:33 the answer card after 0.5 s, its words (#said): Put back 9 files in 0.1 s. This is not just what the preview said, in 1 place: inplace.txt changed at 05:22:25, after the preview; the go-back put it back as the preview said, so that later change was undone too. There is more I can't show here. The notebook has it. Buttons: Take it back, Open the notebook, OK.
+05:22:33 names the change after the preview: True
+05:22:34 SHOT 2 shot-room-goback.png taken
+05:22:34 Chrome stopped; its profile folder removed

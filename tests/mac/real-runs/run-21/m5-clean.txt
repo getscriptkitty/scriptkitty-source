@@ -1,0 +1,12 @@
+== before: 2026-11-22T14:55:02Z
+System Settings processes first: none
+(osascript quit: rc 0)
+No matching processes belonging to you were found
+(killall: rc 1)
+System Settings processes now: none: no System Settings process
+Installer processes: none
+the waiter's log before: cat: /private/tmp/scriptkitty-fda-pane.log: No such file or directory
+== after: Installer driven from 2026-11-22T14:55:06Z to 2026-11-22T14:56:19Z
+RESULT installer the welcome page: shot-installer-welcome.png taken (the Terminal line should show without scrolling; read the shot)
+RESULT installer the LAST page reached after pressing: Continue Continue Install (password box seen: no); package receipt there: yes; shots: shot-installer-last.png taken (as it was), shot-installer-last-front.png taken (Installer brought to the front); its texts are in installer.txt; read the shots
+RESULT installer CLOSE: Close pressed at 2026-11-22T14:56:08Z (shot-close-before.png taken); Installer gone: 2026-11-22T14:56:09Z; System Settings first seen: 2026-11-22T14:56:09Z; shot-after-close.png taken; read the shots, times in installer.txt

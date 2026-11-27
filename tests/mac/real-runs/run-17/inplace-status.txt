@@ -1,0 +1,5 @@
+diary: 53 lines, last number 53
+service: last seen 06:45:38
+snapshots listed: 0, taken by us: 0
+files protected: 25907, could not protect: 2
+files with a copy kept for an edit inside them: 24108

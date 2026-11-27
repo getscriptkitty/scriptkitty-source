@@ -1,0 +1,6 @@
+diary: 705 lines, last number 705
+service: last seen 18:11:01
+snapshots listed: 0, taken by us: 0
+files protected: 25756, could not protect: 5
+Nothing on /Volumes/SKMINE can be undone: it does not keep owners (or a person mounted it), so ScriptKitty cannot keep old versions there safely. To cover it, mount it with owners on: sudo diskutil enableOwnership /Volumes/SKMINE
+Nothing on /Volumes/SKNOOWN can be undone: it does not keep owners (or a person mounted it), so ScriptKitty cannot keep old versions there safely. To cover it, mount it with owners on: sudo diskutil enableOwnership /Volumes/SKNOOWN

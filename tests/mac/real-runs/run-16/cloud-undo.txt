@@ -1,0 +1,21 @@
+DELETE https://127.0.0.1/items/20 put back by the generic recipe (PUT /items/20); read again: the same bytes
+DELETE https://127.0.0.1/items/19 put back by the generic recipe (PUT /items/19); read again: the same bytes
+DELETE https://127.0.0.1/items/18 put back by the generic recipe (PUT /items/18); read again: the same bytes
+DELETE https://127.0.0.1/items/17 put back by the generic recipe (PUT /items/17); read again: the same bytes
+DELETE https://127.0.0.1/items/16 put back by the generic recipe (PUT /items/16); read again: the same bytes
+DELETE https://127.0.0.1/items/15 put back by the generic recipe (PUT /items/15); read again: the same bytes
+DELETE https://127.0.0.1/items/14 put back by the generic recipe (PUT /items/14); read again: the same bytes
+DELETE https://127.0.0.1/items/13 put back by the generic recipe (PUT /items/13); read again: the same bytes
+DELETE https://127.0.0.1/items/12 put back by the generic recipe (PUT /items/12); read again: the same bytes
+DELETE https://127.0.0.1/items/11 put back by the generic recipe (PUT /items/11); read again: the same bytes
+DELETE https://127.0.0.1/items/10 put back by the generic recipe (PUT /items/10); read again: the same bytes
+DELETE https://127.0.0.1/items/9 put back by the generic recipe (PUT /items/9); read again: the same bytes
+DELETE https://127.0.0.1/items/8 put back by the generic recipe (PUT /items/8); read again: the same bytes
+DELETE https://127.0.0.1/items/7 put back by the generic recipe (PUT /items/7); read again: the same bytes
+DELETE https://127.0.0.1/items/6 put back by the generic recipe (PUT /items/6); read again: the same bytes
+DELETE https://127.0.0.1/items/5 put back by the generic recipe (PUT /items/5); read again: the same bytes
+DELETE https://127.0.0.1/items/4 put back by the generic recipe (PUT /items/4); read again: the same bytes
+DELETE https://127.0.0.1/items/3 put back by the generic recipe (PUT /items/3); read again: the same bytes
+DELETE https://127.0.0.1/items/2 put back by the generic recipe (PUT /items/2); read again: the same bytes
+DELETE https://127.0.0.1/items/1 put back by the generic recipe (PUT /items/1); read again: the same bytes
+put back: 20 cloud change(s); not put back: 0

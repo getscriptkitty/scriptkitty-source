@@ -1,0 +1,57 @@
+ok    win: 24 ok, 0 FAIL
+ok    win-ui: 40 ok, 0 FAIL
+ok    win-exam2: 7 ok, 0 FAIL
+ok    win-cloud-ui: 12 ok, 0 FAIL
+ok    win-cloud-split: 6 ok, 0 FAIL
+ok    win-room-cloud: 4 ok, 0 FAIL
+ok    win-view-locked: 3 ok, 0 FAIL
+ok    win-mark-busy: 2 ok, 0 FAIL
+ok    win-back-reply: 2 ok, 0 FAIL
+ok    win-real-diary: 9 ok, 0 FAIL
+ok    win-full-notice: 2 ok, 0 FAIL
+ok    mac: 42 ok, 0 FAIL
+ok    mac-ui: 56 ok, 0 FAIL
+ok    mac-room-cloud: 5 ok, 0 FAIL
+ok    mac-notebook-cloud: 8 ok, 0 FAIL
+ok    mac-library-apart: 4 ok, 0 FAIL
+ok    mac-inplace-copies: 16 ok, 0 FAIL
+ok    mac-pages: 9 ok, 0 FAIL
+ok    mac-launcher: 11 ok, 0 FAIL
+ok    mac-wayin: 10 ok, 0 FAIL
+ok    cloud: 57 ok, 0 FAIL
+ok    installers: 38 ok, 0 FAIL
+ok    hook: 19 ok, 0 FAIL
+ok    words: 14 ok, 0 FAIL
+ok    room-fit: 45 ok, 0 FAIL
+ok    offline: ok: 98 files, nothing loads from outside
+ok    site-install: 3 ok, 0 FAIL
+ok    site-fence: 7 pages, 0 problems
+ok    room-smoke: 19 checks, 0 failed
+ok    check-cloud-mac-extra.sh: 46 ok, 0 FAIL
+ok    check-cloud-win-extra.sh: 29 ok, 0 FAIL
+ok    check-cloud-winroot-extra.sh: 5 ok, 0 FAIL
+ok    check-new-id-words-extra.sh: 5 ok, 0 FAIL
+ok    check-dblines-extra.sh: ok   dblines: all checks
+ok    check-putback-linux-extra.sh: ok   all passed
+ok    check-cli-look-extra.sh: ok   cli look: all checks
+ok    check-exe-extra.sh: 24 ok, 0 FAIL
+ok    check-linux-uninstall-extra.sh: 7 ok, 0 FAIL
+ok    check-linux-window-extra.sh: 4 ok, 0 FAIL
+ok    check-mac-pkg-extra.sh: 14 ok, 0 FAIL
+ok    check-rec-extra.sh: ok   control: the probe rejects a non-video
+ok    check-win-words-extra.sh: 3 ok, 0 FAIL
+ok    check-mac-ci-extra.sh: 4 ok, 0 FAIL
+ok    check-mac-safety-extra.sh: 21 ok, 0 FAIL
+ok    check-mac-scratch-extra.sh: 4 ok, 0 FAIL
+ok    check-mac-uninstall-extra.sh: 10 ok, 0 FAIL
+ok    check-mac-wayin-script-extra.sh: 7 ok, 0 FAIL
+ok    check-mac-words-extra.sh: 3 ok, 0 FAIL
+ok    check-mac-x5-extra.sh: 25 ok, 0 FAIL
+ok    check-win-busy-line-extra.sh: 2 ok, 0 FAIL
+ok    check-win-copies-extra.sh: 16 ok, 0 FAIL
+ok    check-win-goback-words-extra.sh: 3 ok, 0 FAIL
+ok    check-win-putback-extra.sh: 8 ok, 0 FAIL
+ok    check-win-race-extra.sh: 11 ok, 0 FAIL
+ok    check-win-saverename-extra.sh: 6 ok, 0 FAIL
+ok    check-win-undo-hang-extra.sh: 3 ok, 0 FAIL
+ok    check-win-uninstall-extra.sh: 3 ok, 0 FAIL

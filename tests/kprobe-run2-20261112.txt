@@ -1,0 +1,28 @@
+PASS  P7 own opens raise events to ourselves (so the answering thread must never open files): 1 self events
+PASS  P2a read-only open: lease succeeds (= no writer): True
+PASS  P1 the hook fires BEFORE truncation (old content still readable): b'OLD-CONTENT'
+PASS  P2b write open: lease refused (= writer present) at hook time: False
+PASS  P2c O_RDWR open: lease refused: 
+INFO  P6 truncate(2) by path raises NO open event on this kernel (known hole; expect True here): events seen: 0  kernel 6.12.116+deb13-amd64
+PASS  P3a second name made from the open file itself (linkat AT_EMPTY_PATH): True
+PASS  P3b after the original is deleted, the bytes are still there under our name: 
+PASS  P4a name events arrive for create/delete/rename/close-after-write/attrib: {"create": 2, "delete": 2, "rename": 1, "closew": 1, "attrib": 2}
+PASS  P4b the parent handle in events equals name_to_handle_at() of the directory: 
+PASS  P4c events carry the child's own handle (so we know WHICH file a deleted name was): 5 child handles; pid in events: [3130]
+PASS  P4d fsid in events equals statfs f_fsid: 
+PASS  P5a store covered by an empty mount: nothing visible by path: []
+PASS  P5b still writable through the held directory fd (second name made across the cover): True ['obj-hidden', 'obj-linkme']
+PASS  P5c 'rm -rf' of the store path as root does not reach it: rm: cannot remove '/root/skprobe/store': Device or resource busy
+INFO  P8 clone (copy-on-write) on /: Operation not supported  [ext4]
+INFO  P8 clone (copy-on-write) on /vol/btrfs: True  [btrfs]
+INFO  P8 clone (copy-on-write) on /vol/xfs: True  [xfs]
+PASS  P9a opening a FOLDER raises an ask-first event when FAN_ONDIR is in the mark: 1 events, mask 0x10000
+PASS  P9b 'rm -rf DIR' opens the folder (so a gate on folder opens stands in front of it): folder opens by rm: ['/data/sub', '/data/sub/a']
+PASS  P9c FIONREAD on the event queue = bytes waiting (0 when empty, exact when not): before 0, after 5 creates 420, read 420, after read 0
+INFO  P10 birth time on /: birth-now = -0.0029s, mtime-now = -0.0029s
+INFO  P10 birth time on /vol/btrfs: birth-now = -0.0057s, mtime-now = -0.0057s
+INFO  P10 birth time on /vol/xfs: birth-now = -0.0048s, mtime-now = -0.0048s
+INFO  P11 two writes in a row leave the SAME modified-time (so size+time cannot prove 'unchanged'): 200/200 pairs identical
+INFO  P12a name events for files made/removed INSIDE a container (on the layer's real folder): docker rc=0 {"kept.txt:closew": 1, "kept.txt:create": 1, "kept.txt:delete": 1, "made.txt:closew": 1, "made.txt:create": 1, "made.txt:delete": 1, "passwd:closew": 1, "passwd:create": 1, "passwd:delete": 1}
+INFO  P12b ask-first events for opens made inside a container: 2: [('dockerd', 'diff', 'dir')]
+kernel 6.12.116+deb13-amd64 | fails: []

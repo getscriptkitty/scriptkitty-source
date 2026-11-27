@@ -1,0 +1,13 @@
+put back: /Users/runner/Library/Preferences/com.apple.xpc.activity2.plist (from the kept link)
+put back: /Users/runner/sk-proj/docs/n1.md (from the kept link)
+put back: /Users/runner/sk-proj/docs/n2.md (from the kept link)
+put back: /Users/runner/sk-proj/docs/n3.md (from the kept link)
+put back: /Users/runner/sk-proj/src/f1.txt (from the kept link)
+put back: /Users/runner/sk-proj/src/f2.txt (from the kept link)
+put back: /Users/runner/sk-proj/src/f5.txt (from the kept link)
+made after that time; left as it is: /Users/runner/sk-proj/src/new.txt
+could not put back: /Users/runner/Library/Application Support/AddressBook/AddressBook-v22.abcddb-shm: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot)
+could not put back: /Users/runner/Library/IdentityServices/ids-query.db-shm: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot)
+could not put back: /Users/runner/sk-proj/src/f3.txt: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot)
+could not put back: /Users/runner/sk-proj/src/f4.txt: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot)
+7 put back, 1 left, 4 could not be put back. To take this go-back back: sudo sk back m121

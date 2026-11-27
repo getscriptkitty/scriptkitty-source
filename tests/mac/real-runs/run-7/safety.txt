@@ -1,0 +1,71 @@
+uid=5011(skother) gid=20(staff) groups=20(staff),12(everyone),61(localaccounts),100(_lpoperator),701(com.apple.sharepoint.group.1)
+ok    setup: a second real user, skother (5011)
+----- row 7 lines: theirs=453 own=454
+{"n": 453, "t": 1795287703.001, "op": "delete", "path": "/Users/runner/sk-safe/theirs.txt", "size": 35, "fx": "gone", "kept": {"kind": "link", "name": "16777227-3661930", "vol": "/System/Volumes/Data", "size": 35, "mt": 1795287696785244670}}
+{"n": 454, "t": 1795287703.001, "op": "delete", "path": "/Users/skother/own.txt", "size": 26, "fx": "gone", "kept": {"kind": "link", "name": "16777227-3661935", "vol": "/System/Volumes/Data", "size": 26, "mt": 1795287696818621142}}
+could not put back: /Users/runner/sk-safe/theirs.txt: the system said: the kept old version of that file belongs to skother, but this place is in runner's folder, so ScriptKitty did not put it back here; nothing was changed. If it is right, put it back by hand
+0 put back, 0 left, 1 could not be put back. To take this go-back back: mac.py back m455
+ok    row 7: skother's deleted file is not put back into runner's folder by root, and it says whose it is
+put back: /Users/skother/own.txt (from the kept link)
+1 put back, 0 left, 0 could not be put back. To take this go-back back: mac.py back m458
+ok    row 7 control: skother's file in skother's home comes back, same SHA-256, still skother's
+mark: m479 (no snapshot could be taken; in-place edits are not covered by it)
+FAIL  row 8: the bookmark took no snapshot (m479 (no snapshot could be taken; in-place edits are not covered by it))
+----- row 8 edit line: 481
+{"n": 481, "t": 1795287767.794, "op": "change", "path": "/Users/runner/sk-safe/a.txt", "size": 18, "in_place": true, "fx": "edited", "kept": {"kind": "none", "why": "no snapshot had been taken before this change"}}
+----- row 8: runner hard-linked root's /Users/Shared/sk-victim as a.txt (links: 3)
+could not put back: /Users/runner/sk-safe/a.txt: no snapshot had been taken before this change
+0 put back, 0 left, 1 could not be put back. To take this go-back back: mac.py back m486
+ok    row 8: root's file reached through a hard link was not written into
+FAIL  row 8: undo 481 rc 1, a.txt sha d3e0e431aa2ada9394f350748917c34514a9ee276c589169b0c0b6086820c73a, victim links 3
+----- row 9 legacy line: 490
+{"n": 490, "t": 1795287785.446, "op": "change", "path": "/Users/runner/sk-safe/old.txt", "size": 4, "fx": "edited", "kept": {"kind": "copy", "name": "legacy-1795287785", "vol": "/System/Volumes/Data"}}
+{"ok": false, "restored": 0, "seconds": 0.0, "not_restored": [{"path": "/Users/runner/sk-safe/old.txt", "why": "This old copy was kept before ScriptKitty marked copies with their owner. Put it back with: sudo sk undo 490"}], "steps": ["To take this back: sudo sk back m493"], "_group": 490}
+ok    row 9: runner's own undo (through the socket, real uid) refuses the old root-owned copy in plain words, names the command
+put back: /Users/runner/sk-safe/old.txt (from a kept copy)
+1 put back, 0 left, 0 could not be put back. To take this go-back back: mac.py back m496
+ok    row 9: the command it names (sudo sk undo 490) puts it back
+{"ok": true, "restored": 1, "seconds": 0.0, "not_restored": [], "steps": ["To take this back: sudo sk back m503"], "_group": 502}
+ok    row 9 control: runner's own undo of their own delete through the socket puts it back, same SHA-256
+/dev/disk5          	GUID_partition_scheme          	
+/dev/disk5s1        	Apple_APFS                     	
+/dev/disk6          	EF57347C-0000-11AA-AA11-0030654	
+/dev/disk6s1        	41504653-0000-11AA-AA11-0030654	/Volumes/SKNOOWN
+/dev/disk7          	GUID_partition_scheme          	
+/dev/disk7s1        	Apple_APFS                     	
+/dev/disk8          	EF57347C-0000-11AA-AA11-0030654	
+/dev/disk8s1        	41504653-0000-11AA-AA11-0030654	/Volumes/SKMINE
+/dev/disk10         	EF57347C-0000-11AA-AA11-0030654	
+/dev/disk10s1       	41504653-0000-11AA-AA11-0030654	/Volumes/SKOWNED
+/dev/disk9          	GUID_partition_scheme          	
+/dev/disk9s1        	Apple_APFS                     	
+/dev/disk6s1 on /Volumes/SKNOOWN (apfs, local, nodev, nosuid, journaled, noowners, nobrowse)
+/dev/disk8s1 on /Volumes/SKMINE (apfs, local, nodev, nosuid, journaled, noowners, nobrowse, mounted by runner)
+/dev/disk10s1 on /Volumes/SKOWNED (apfs, local, nodev, nosuid, journaled, nobrowse)
+drwxr-xr-x  2 runner  staff  64 Nov 21 19:03 /Volumes/SKMINE
+drwxr-xr-x  2 runner  staff  64 Nov 21 19:03 /Volumes/SKNOOWN
+drwxr-xr-x  2 root    wheel  64 Nov 21 19:03 /Volumes/SKOWNED
+diary: 507 lines, last number 507
+service: last seen 19:03:28
+snapshots listed: 0, taken by us: 0
+files protected: 25895, could not protect: 2
+Nothing on /Volumes/SKMINE can be undone: it does not keep owners (or a person mounted it), so ScriptKitty cannot keep old versions there safely. To cover it, mount it with owners on: sudo diskutil enableOwnership /Volumes/SKMINE
+Nothing on /Volumes/SKNOOWN can be undone: it does not keep owners (or a person mounted it), so ScriptKitty cannot keep old versions there safely. To cover it, mount it with owners on: sudo diskutil enableOwnership /Volumes/SKNOOWN
+ok    row 10: a disk mounted with owners off is said plainly, with the command that covers it
+ok    row 10: a disk a person mounted is said plainly
+ok    row 10 control: a system-mounted disk with owners on is not named
+ok    row 10: nothing made on /Volumes/SKNOOWN
+ok    row 10: nothing made on /Volumes/SKMINE
+File system user/group ownership enabled
+----- row 10, after sudo diskutil enableOwnership /Volumes/SKNOOWN: Nothing on /Volumes/SKNOOWN can be undone: its top folder belongs to a person, so someone other than an administrator could change what ScriptKitty keeps there. To cover it, give the top folder to an administrator; everyone can still add files there: sudo chown root:wheel /Volumes/SKNOOWN && sudo chmod 1777 /Volumes/SKNOOWN drwxr-xr-x  2 runner  staff  64 Nov 21 19:03 /Volumes/SKNOOWN 
+ok    row 10: after enableOwnership and the chown the words name, /Volumes/SKNOOWN is no longer said as uncovered
+----- row 6: the store moved to /System/Volumes/Data/.scriptkitty.real; a folder of runner's put in its place
+nothing is kept on /System/Volumes/Data: its store folder changed after it was checked (the store folder was swapped for another)
+{"n": 513, "t": 1795287834.244, "op": "delete", "path": "/Users/runner/sk-safe/s1.txt", "size": 16, "fx": "gone", "kept": {"kind": "none", "why": "no link had been made for the old file before the change"}}
+ok    row 6: nothing was written into the folder put in the store's place
+ok    row 6: the diary says the store changed after it was checked
+could not put back: /Users/runner/sk-safe/s1.txt: no link had been made for the old file before the change
+0 put back, 0 left, 1 could not be put back. To take this go-back back: mac.py back m514
+ok    row 6: an undo does not read through the swapped folder
+----- row 6: the real store put back, the service restarted
+16 ok, 2 FAIL

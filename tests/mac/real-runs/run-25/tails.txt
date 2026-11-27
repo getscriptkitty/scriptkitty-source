@@ -1,0 +1,15 @@
+RESULT m5 pre: label disabled; probe bootstrap: Bootstrap failed: 5: Input/output error (rc 5)
+RESULT m5 fallback: with Installer open, job loaded: no; detached waiter: root             sudo -u #501 /bin/bash /Library/Application Support/ScriptKitty/fda-pane.sh --detached; its log: 2026-11-22T23:55:38Z started detached, as runner: launchd did not take the job|2026-11-22T23:55:38Z waiting for Installer to quit (at most 1800s)|
+RESULT m5 bound: SK_TEST_PANE_WAIT=20, Installer open: ended after 20 s, rc 0, said: 2026-11-22T23:56:07Z Installer still open after 20s: the pane is not opened; System Settings: not running
+RESULT m5 after Close: RESULT installer CLOSE: Close pressed at 2026-11-22T23:56:13Z (shot-close-before.png taken); Installer gone: NOT within 20 s; System Settings first seen: NOT within 20 s; shot-after-close.png taken; read the shots, times in installer.txt; waiter log: 2026-11-22T23:55:38Z started detached, as runner: launchd did not take the job|2026-11-22T23:55:38Z waiting for Installer to quit (at most 1800s)|2026-11-22T23:57:12Z Installer has quit: opening Full Disk Access|
+----- 23:57:14 the first look is done (0 s)
+RESULT m6 put-back: rc 0; put back: /Users/runner/sk-m6/big.bin (from the kept link, as a clone: it takes no new room until one of the two is changed)
+RESULT m6 df: STEP made-start -1.117 GiB (1 GiB file made);STEP wrecked-made -0.236 GiB (written over by a rename: its blocks kept by the kept link);STEP back-wrecked -0.000 GiB (the put-back from the kept link);STEP bytecopy-back -1.000 GiB (dd: a byte copy of the GiB);STEP cpclone-bytecopy -0.000 GiB (cp -c: a clone of the GiB);STEP removed-cpclone +0.999 GiB (both removed);
+RESULT m6 df spread: df start     129060,df made      48,df wrecked   249892,df back      384,df bytecopy  0,df cpclone   0,df removed   0, KiB
+RESULT m6 big.bin: big.bin after: 3689419 2 644 1073741824 sha 5eebd5ef806be9e51217a54441f24b5314a4b5965213f240b271139eb2760bba (bookmark 5eebd5ef806be9e51217a54441f24b5314a4b5965213f240b271139eb2760bba)
+RESULT m6 0444 by root's go-back: put back: /Users/runner/sk-m6/ro.txt (from the kept link, as a clone: it takes no new room until one of the two is changed); ro.txt after: 3689420 2 444 1360 sha 86a74f359fc50082eee3854ae529d26ad9dbdb369f719d6cafb670d2a7eb01f9 (bookmark 86a74f359fc50082eee3854ae529d26ad9dbdb369f719d6cafb670d2a7eb01f9)
+RESULT m6 PROBE person branch: euid 501; SRC mode 0o444 uid 501; clone_out -> 'clone'; new file mode 0o444, uid 501, SHA-256 equal to SRC's, another inode than SRC
+RESULT m6 PROBE person parent: Traceback (most recent call last):
+RESULT m6 PROBE root branch: euid 0; SRC mode 0o444 uid 501; clone_out -> 'clone'; new file mode 0o444, uid 501, SHA-256 equal to SRC's, another inode than SRC
+RESULT m6 PROBE root parent: Traceback (most recent call last):
+RESULT room: room-shots.py rc 1; 23:59:16 after 29 ArrowLeft: the sign NOT shown|23:59:16 shot-room-nosign.png taken|

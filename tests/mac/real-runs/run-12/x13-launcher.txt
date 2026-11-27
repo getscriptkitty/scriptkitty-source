@@ -1,0 +1,30 @@
+== launcher
+== the shipped Python as a root LaunchDaemon
+cat: /private/tmp/sk-out/x13-launcher-daemon.txt: No such file or directory
+== the shipped Python as the person's LaunchAgent
+READ   /Users/runner/Library/Safari (7 entries)
+READ   /Users/runner/Library/Mail (1 entries)
+READ   /Users/runner/Library/Messages (6 entries)
+READ   /Users/runner/Library/Application Support/com.apple.TCC (1 entries, TCC.db read: b'SQLite')
+READ   /Users/runner/Library/Containers/com.apple.Safari (2 entries)
+READ   /Users/runner/Library/Cookies (0 entries)
+READ   /Users/runner/Documents (1 entries)
+READ   /Users/runner/Desktop (1 entries)
+READ   /Users/runner/Downloads (1 entries)
+READ   /Library/Application Support/com.apple.TCC (2 entries, TCC.db read: b'SQLite')
+== processes
+ 4656     1 runner           /Library/Application Support/ScriptKitty/python/bin/python3 /Library/Application Support/ScriptKitty/ui/tray.py
+ 7877     1 root             /Library/Application Support/ScriptKitty/ScriptKitty
+ 7880  7877 root             /Library/Application Support/ScriptKitty/python/bin/python3 -E -s -u /Library/Application Support/ScriptKitty/mac.py serve
+== sk status
+diary: 396 lines, last number 396
+service: last seen 21:19:27
+snapshots listed: 0, taken by us: 0
+This Mac isn't letting me take snapshots, so edits made inside files can't be undone; deleted and replaced files still can. (since 21:17: Failed to create local snapshot)
+files protected: 25824, could not protect: 2
+== the delete of /Users/runner/Library/Safari/sk-x13-launcher.txt: 435
+{"n": 435, "t": 1795295977.817, "op": "delete", "path": "/Users/runner/Library/Safari/sk-x13-launcher.txt", "size": 4001, "fx": "gone", "kept": {"kind": "link", "name": "16777231-3650541", "vol": "/System/Volumes/Data", "size": 4001, "mt": 1795295971579349830}}
+== notes
+snapshot failed: Failed to create local snapshot
+put back: /Users/runner/Library/Safari/sk-x13-launcher.txt (from the kept link)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m436

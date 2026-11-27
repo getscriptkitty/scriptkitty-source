@@ -1,0 +1,6 @@
+CONTROL (the same round B, VM 116, 22 Nov 00:21, tree BEFORE the address-once fix in skd/cloud.py undo(); only the go-back's reply is kept here, from the run's console log):
+Could not put back:
+  POST http://wiki.lab.test/graphql  POST http://wiki.lab.test/graphql: pages create sent back; the service didn't let us check
+  POST http://wiki.lab.test/graphql  POST http://wiki.lab.test/graphql: pages create sent back; the service didn't let us check
+Put nothing back in 3.5 s.
+sk back exit 1

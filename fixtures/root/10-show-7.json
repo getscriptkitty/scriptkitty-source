@@ -1,0 +1,63 @@
+{
+  "answer": {
+    "entries": [
+      {
+        "n": 7,
+        "op": "delete",
+        "path": "/usr/local/lib/scriptkitty/__pycache__/sysx.cpython-313.pyc",
+        "size": 20624,
+        "t": 1794503582.914
+      },
+      {
+        "n": 8,
+        "op": "delete",
+        "path": "/usr/local/lib/scriptkitty/__pycache__/adapters.cpython-313.pyc",
+        "size": 82155,
+        "t": 1794503582.922
+      },
+      {
+        "n": 9,
+        "op": "create",
+        "path": "/usr/local/lib/scriptkitty/__pycache__/sysx.cpython-313.pyc",
+        "t": 1794503582.914
+      },
+      {
+        "n": 10,
+        "op": "create",
+        "path": "/usr/local/lib/scriptkitty/__pycache__/adapters.cpython-313.pyc",
+        "t": 1794503582.922
+      }
+    ],
+    "ok": true,
+    "summary": {
+      "by": [],
+      "by_sk": false,
+      "bytes": 102779,
+      "counts": {
+        "create": 2,
+        "delete": 2
+      },
+      "destructive": true,
+      "id": 7,
+      "lost": 0,
+      "n": 4,
+      "off": true,
+      "paths": [
+        "/usr/local/lib/scriptkitty/__pycache__/sysx.cpython-313.pyc",
+        "/usr/local/lib/scriptkitty/__pycache__/adapters.cpython-313.pyc",
+        "/usr/local/lib/scriptkitty/__pycache__/sysx.cpython-313.pyc",
+        "/usr/local/lib/scriptkitty/__pycache__/adapters.cpython-313.pyc"
+      ],
+      "t0": 1794503582.914,
+      "t1": 1794503582.922,
+      "undone": false,
+      "where": "/usr/local/lib/scriptkitty/__pycache__",
+      "who": {}
+    }
+  },
+  "request": {
+    "cmd": "show",
+    "id": 7,
+    "limit": 200
+  }
+}

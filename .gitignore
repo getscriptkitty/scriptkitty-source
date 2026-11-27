@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+dist/
+*.exe
+python-*-embed-*.zip
+*.mp4

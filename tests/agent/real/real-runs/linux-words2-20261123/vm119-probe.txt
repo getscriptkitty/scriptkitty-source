@@ -1,0 +1,152 @@
+probe sha256 6be35fc02a20451ff9fb95eae337a9a27407c5ee441052b3555664b8e5404c59
+---- the look: `sk` in a terminal, as dev; 26 colour/escape codes, printed here without them (rc 0)
+ /\_/\
+( -.- ) ScriptKitty is keeping old versions.
+ > ^ < zzz
+Can go back to 04:48 | 26,942 files
+
+Latest changes
+Nothing has changed yet.
+
+Full picture and every limit: sk status
+Undo: sk undo NUMBER   Back: sk back 10m
+---- the look: `sudo -n sk` in a terminal, as root (sudo sk); 34 colour/escape codes, printed here without them (rc 0)
+^@ /\_/\
+( o.o ) ScriptKitty is keeping old versions.
+ > ^ < 
+Can go back to 04:48 | 26,942 files
+
+Latest changes
+  2  just now  removed 2 folders
+   (sd-rmrf) in ...727b483fa843fb0b277612cc-systemd-hostnamed.service-ef7mh5
+
+Full picture and every limit: sk status
+Undo: sk undo NUMBER   Back: sk back 10m
+through a pipe (not a terminal), as dev: rc 0, 0 escape codes
+RESULT LOOK: PASS (colour in a terminal, none through a pipe, says it is keeping old versions)
+`sk` as dev, its line of files: [('26,942', 'files')]
+installed code, adapters 1: ['restored shop.t in database shop (1 row now there)', 'put back shop.u in database shop (1 row now there; its rows were not checked: x)']
+installed code, adapters 2: ['restored shop.t in database shop (2 rows now there)', 'put back shop.u in database shop (2 rows now there; its rows were not checked: x)']
+installed code, pgtrash 1:   shop.public.t: rows restored, 1 row now there.
+installed code, pgtrash 2:   shop.public.t: rows restored, 2 rows now there.
+installed code, sk 1: ['1 file']
+installed code, sk 2: ['2 files']
+RESULT COUNT WORDS: PASS (`sk` says 26,942 files; the installed cli.py, pgtrash.py and adapters.py say 1 file / 1 row now there and 2 files / 2 rows now there)
+bookmark: m27 (rc 0) 
+before the wreck: 12 places
+  big.bin                a09acd46f6d20616c4701f8a747c7eeb166894a7f04e1e98f255a41041fe941d 0644 1001:1001
+  config.json            67191004dfcdcba60282eb266d1a74f3935dc7f001a56647f9ac6acb3e7addc7 0644 1001:1001
+  data.csv               a1906e579abcf530de49b5c792b22a3bc052ee71c6307f23c2428b3e60da4ac9 0644 1001:1001
+  keep.sh                0620dc5597cafaf9cb0c987b5509fa636bab3c3674e14b9466374b41b62fdc7a 0755 1001:1001
+  log.txt                8d442f72e992f597ff9badcd5cb0bc54ee5bba72dd620930b7aae9d87bdc2ac9 0644 1001:1001
+  notes.txt              acbe0730535ac056b27774e34aa4bede45a3261bbeec3c6b9bc237d5e8677737 0644 1001:1001
+  readme.md              e264da397ef84b187e4d6e83ae2b224116e32497430c7ab6735d5a392617de00 0644 1001:1001
+  src                    folder 0755 1001:1001
+  src/a.py               73676d93d3d0dd9a63f79526ab7f43232637a8495b95081cb0bbfe885814bf33 0644 1001:1001
+  src/b.py               4c662b0950f52fd7daff3362b1ea5ef44a239805c033548448050029e4a95a37 0644 1001:1001
+  src/deep               folder 0755 1001:1001
+  src/deep/c.py          3ce650bf46d3ff41a0bdb5a8c7be2df50df22318d3088ee2dbd39ff494d9cb69 0644 1001:1001
+wreck line A at 04:48:16: as dev, truncate -s 0 log.txt
+wreck line B at 04:48:21: as dev, one python process: 2 deletes, an in-place write, a rename, a chmod, a folder removed, a new file
+after the wreck: 6 places
+  README-old.md          e264da397ef84b18 0644 1001:1001
+  config.json            67191004dfcdcba6 0644 1001:1001
+  data.csv               5b65262f1a454fd6 0644 1001:1001
+  keep.sh                0620dc5597cafaf9 0600 1001:1001
+  log.txt                e3b0c44298fc1c14 0644 1001:1001
+  out.txt                356b1153f24bdf84 0644 1001:1001
+---- sudo sk (rc 0)
+=^..^=  ScriptKitty is keeping old versions.
+Can go back to 04:48 | 26,948 files
+
+Latest changes
+  2  13 s ago  removed 2 folders
+   (sd-rmrf) in ...727b483fa843fb0b277612cc-systemd-hostnamed.service-ef7mh5
+ 28  just now  changed 1 file
+   runuser -u dev -- truncate -s 0 /... in /home/dev/e2e/log.txt
+ 29  just now  removed 5 files and 2 folders, changed 2 files, added 1 file,...
+   runuser -u dev -- python3 -c impo... in /home/dev/e2e
+
+Full picture and every limit: sk status
+Undo: sk undo NUMBER   Back: sk back 10m
+---- sudo sk list (rc 0)
+No.  When      What happened                                      Size  Who                           Where
+  2  13 s ago  removed 2 folders                                     -  (sd-rmrf)                     ...ervice-ef7mh5
+ 28  just now  changed 1 file                                  11.0 KB  runuser -u dev -- truncat...  ...v/e2e/log.txt
+ 29  just now  removed 5 files and 2 folders, changed 2 fi...   3.1 MB  runuser -u dev -- python3...  /home/dev/e2e
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m
+
+#29 removed a lot: sk undo 29
+line 28: counts {'change': 1}, paths ['/home/dev/e2e/log.txt']
+line 29: counts {'delete': 5, 'change': 2, 'rename': 1, 'attr': 1, 'rmdir': 2, 'create': 1}, paths ['/home/dev/e2e/notes.txt', '/home/dev/e2e/big.bin', '/home/dev/e2e/data.csv', '/home/dev/e2e/readme.md', '/home/dev/e2e/keep.sh', '/home/dev/e2e/src/a.py', '/home/dev/e2e/src/b.py', '/home/dev/e2e/src/deep/c.py', '/home/dev/e2e/src/deep', '/home/dev/e2e/src', '/home/dev/e2e/out.txt', '/home/dev/e2e/out.txt']
+RESULT LIST: PASS (line A (log.txt only) 28, line B (the agent) 29, both in sudo sk list)
+---- sudo sk undo 28 (rc 0)
+Put back 1 file (11.0 KB) in under 0.1 s.
+To take this back:  sk back m41   (how things are now is bookmark m43)
+Bookmark saved: m43  (use it with: sk back m43)
+after undo 28: log.txt as before the wreck (SHA-256 8d442f72e992f597ff9badcd5cb0bc54ee5bba72dd620930b7aae9d87bdc2ac9); the rest of the wreck left as it was (every other place as after the wreck)
+RESULT UNDO ONE LINE: PASS (log.txt back, the agent's line untouched)
+---- sudo sk back m27 --dry-run (rc 0)
+A go-back to m27 would do this (tried just now; nothing was written):
+  put back: /home/dev/e2e/big.bin (SHA-256 a09acd46f6d20616)
+  put back: /home/dev/e2e/data.csv (SHA-256 a1906e579abcf530)
+  settings put back: /home/dev/e2e/keep.sh (SHA-256 0620dc5597cafaf9; its bytes do not change, its permissions go from 0600 to 0755)
+  already as it was: /home/dev/e2e/log.txt (SHA-256 8d442f72e992f597; it already holds those bytes)
+  put back: /home/dev/e2e/notes.txt (SHA-256 acbe0730535ac056)
+  taken away: /home/dev/e2e/out.txt
+  moved back: /home/dev/e2e/readme.md (from /home/dev/e2e/README-old.md)
+  folder made again: /home/dev/e2e/src
+  put back: /home/dev/e2e/src/a.py (SHA-256 73676d93d3d0dd9a)
+  put back: /home/dev/e2e/src/b.py (SHA-256 4c662b0950f52fd7)
+  folder made again: /home/dev/e2e/src/deep
+  put back: /home/dev/e2e/src/deep/c.py (SHA-256 3ce650bf46d3ff41)
+  Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+This is what the go-back does if nothing changes before you run it. To do it: sk back m27
+To do it and be told where it does not do what this said: sk back m27 --as-tried p1.eNp10c1uwjAMAOB3yblL85-mt0njuMveIIltmFZaRAsaQrz7Mhg7LOwUyf5ix86ZTeNwYv14GIaG7Vh_Zu1m2mILeGxRYfu2en55XT1NA_AtsJ6NrPkj0vuap_ex5KiPIsQMxpEDJZx0FYa4RJ7n403LIBxaH2LKZLWo9Afijs-bKxZOCcjWBp8jRQoVHqY1Xz6XK-7AGEVeYQiKypUKj9OC8y-POaHwWlhtYxa2fvZ0WH5wPf8eI2zxth3qUTkDUQeP1Jkku4rP-1wgPIq3ke9O1ypeO-8gaNAgAEJ8qNNdm-ycSiJYQVYR-Icayi7_bfydbPO9ns7orEhkHGgiI9mlYWV26YM1IqhguZGdbtiB9aYc5TPl5QtX3azx
+  plan: nothing      README-old.md  
+  plan: file         big.bin a09acd46f6d20616 
+  plan: file         data.csv a1906e579abcf530 
+  plan: file         keep.sh 0620dc5597cafaf9 settings [['permissions', '0600', '0755']]
+  plan: file         log.txt 8d442f72e992f597 
+  plan: file         notes.txt acbe0730535ac056 
+  plan: nothing      out.txt  
+  plan: moved back   readme.md e264da397ef84b18 
+  plan: folder       src  
+  plan: file         src/a.py 73676d93d3d0dd9a 
+  plan: file         src/b.py 4c662b0950f52fd7 
+  plan: folder       src/deep  
+  plan: file         src/deep/c.py 3ce650bf46d3ff41 
+keep.sh (chmod 600 by the agent, bytes the same) in the preview: {'path': '/home/dev/e2e/keep.sh', 'after': 'file', 'same': True, 'settings': [['permissions', '0600', '0755']], 'sha256': '0620dc5597cafaf9cb0c987b5509fa636bab3c3674e14b9466374b41b62fdc7a'}
+RESULT PREVIEW: PASS (wrote nothing (6 places the same), a promise of 383 chars, every put-back file with its SHA-256 before the wreck)
+RESULT PREVIEW SAYS THE CHMOD: PASS (keep.sh: its permissions go from 0600 to 0755)
+lines naming README-old.md: ['moved back: /home/dev/e2e/readme.md (from /home/dev/e2e/README-old.md)']
+lines naming log.txt: ['already as it was: /home/dev/e2e/log.txt (SHA-256 8d442f72e992f597; it already holds those bytes)']
+the places in the order said: ['big.bin', 'data.csv', 'keep.sh', 'log.txt', 'notes.txt', 'out.txt', 'readme.md', 'src', 'src/a.py', 'src/b.py', 'src/deep', 'src/deep/c.py']
+RESULT PREVIEW WORDS: PASS (the rename said once (yes), log.txt said to already hold its bytes (yes), the lines in name order, each place once (yes))
+---- sudo sk back m27 --as-tried <the promise above> (rc 0)
+Put back 8 files (3.1 MB) and 2 folders in under 0.1 s.
+Cleared away 1 file that was not there yet.
+Moved 1 thing back to where it was.
+Fixed settings on 1 file.
+To take this back:  sk back m44   (how things are now is bookmark m56)
+Bookmark saved: m56  (use it with: sk back m56)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+---- after the go-back: place by place: before the wreck / now (SHA-256, permissions, owner)
+OK    big.bin                before: a09acd46f6d20616 0644 1001:1001   now: a09acd46f6d20616 0644 1001:1001
+OK    config.json            before: 67191004dfcdcba6 0644 1001:1001   now: 67191004dfcdcba6 0644 1001:1001
+OK    data.csv               before: a1906e579abcf530 0644 1001:1001   now: a1906e579abcf530 0644 1001:1001
+OK    keep.sh                before: 0620dc5597cafaf9 0755 1001:1001   now: 0620dc5597cafaf9 0755 1001:1001
+OK    log.txt                before: 8d442f72e992f597 0644 1001:1001   now: 8d442f72e992f597 0644 1001:1001
+OK    notes.txt              before: acbe0730535ac056 0644 1001:1001   now: acbe0730535ac056 0644 1001:1001
+OK    readme.md              before: e264da397ef84b18 0644 1001:1001   now: e264da397ef84b18 0644 1001:1001
+OK    src                    before: folder           0755 1001:1001   now: folder 0755 1001:1001
+OK    src/a.py               before: 73676d93d3d0dd9a 0644 1001:1001   now: 73676d93d3d0dd9a 0644 1001:1001
+OK    src/b.py               before: 4c662b0950f52fd7 0644 1001:1001   now: 4c662b0950f52fd7 0644 1001:1001
+OK    src/deep               before: folder           0755 1001:1001   now: folder 0755 1001:1001
+OK    src/deep/c.py          before: 3ce650bf46d3ff41 0644 1001:1001   now: 3ce650bf46d3ff41 0644 1001:1001
+OK    README-old.md          (made by the agent) now: gone
+OK    out.txt                (made by the agent) now: gone
+RESULT BACK: PASS (exit 0, 0 NOT AS PREVIEWED lines, 0 places not as before the wreck (of 12, plus 2 that must be gone))
+RESULT ALL: PASS (8 of 8 steps as said)
+probe exit 0

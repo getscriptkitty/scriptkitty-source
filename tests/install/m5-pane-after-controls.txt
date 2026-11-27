@@ -1,0 +1,38 @@
+Row m5 (22 Nov): tests/install/check-mac-pane-after-extra.sh run on the Pi against two trees.
+The check file is the same (from 1046c90) in both runs; only the tree it builds the .pkg from changes (its REPO argument).
+The parent tree is an export of commit e992055 (main before the fix) into a scratch folder.
+
+== PARENT e992055 (before the fix): must FAIL
+$ bash tests/install/check-mac-pane-after-extra.sh <e992055 tree>      (rc 1)
+FAIL  Installer's last page does not say the pane opens on Close: <ol><li>System Settings is open at
+ok    the .pkg's postinstall ran the staged install-mac.sh to the end (rc=0 took=1.07636)
+FAIL  the install opened System Settings while Installer was still open: 1795358900.678619200 launchctl asuser 501 sudo -u #501 open x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles
+FAIL  no launchd job for the person was bootstrapped: launchctl bootstrap system launchctl bootstrap gui/501
+    [Errno 2] No such file or directory: '<work>/case-pkg/droot/Library/Application Support/ScriptKitty/fda-pane.plist'
+FAIL  fda-pane.plist is missing or wrong
+FAIL  fda-pane.sh missing or broken
+FAIL  the waiter did not open the pane within 5 s of Installer quitting, or did not end (opens: 0); /bin/bash: <work>/case-pkg/droot/Library/Application Support/ScriptKitty/fda-pane.sh: No such file or directory
+FAIL  no 1800 s bound in fda-pane.sh
+FAIL  no launchd job: rc=0 took=1.09545, opens 1, waiter running: no
+ok    the one-line install opens the pane at once, as the person (launchctl asuser 501 sudo -u #501 open ...), no waiter
+FAIL  uninstall.sh leaves the waiter job
+2 ok, 9 FAIL
+
+(the "launchctl bootstrap gui/501" in the third line is the cat's LaunchAgent, not a waiter)
+
+== AFTER THE FIX 1046c90 (this branch): must pass
+$ bash tests/install/check-mac-pane-after-extra.sh      (rc 0)
+ok    Installer's last page: "When you press Close, System Settings opens at Privacy & Security > Full Disk Access" (not "is open")
+ok    the .pkg's postinstall ran the staged install-mac.sh to the end (rc=0 took=1.08419)
+ok    while Installer is open (its last page showing), the install opened no System Settings (0 open calls, 2 s after the postinstall ended)
+ok    the waiter is a launchd job of the person at the screen (launchctl bootstrap gui/501 .../fda-pane.plist), not a child of the install
+ok    fda-pane.plist: Label com.scriptkitty.fda-pane, runs /bin/bash on the installed fda-pane.sh, RunAtLoad, not KeepAlive
+ok    fda-pane.sh is installed, parses (bash -n), names the Full Disk Access address
+ok    the waiter: 0 opens during 3 s with Installer open; after it quit, one open of the pane 0.01 s later, then the waiter ended
+ok    bounded: with Installer never quitting the waiter ends by itself after its bound (2 s here, 1800 s shipped), opens nothing, exit 0
+ok    no launchd job: the postinstall still returned (1.08346 s) while Installer was open, the waiter ran on detached as the person (sudo -u #501), opened the pane after Installer quit, and ended
+ok    the one-line install opens the pane at once, as the person (launchctl asuser 501 sudo -u #501 open ...), no waiter
+ok    uninstall.sh boots out com.scriptkitty.fda-pane for each person
+11 ok, 0 FAIL
+
+pi-suites.sh runs it through its loop over tests/*/check-*-extra.sh (line "check-mac-pane-after-extra.sh").

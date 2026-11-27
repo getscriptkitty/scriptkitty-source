@@ -1,0 +1,7 @@
+diary: 1721 lines, last number 1721
+service: last seen 20:29:33
+snapshots listed: 0, taken by us: 0
+This Mac isn't letting me take snapshots, so edits made inside files can't be undone; deleted and replaced files still can. (since 20:24: Failed to create local snapshot)
+files protected: 26526, could not protect: 15
+Nothing on /Volumes/SKMINE can be undone: it does not keep owners (or a person mounted it), so ScriptKitty cannot keep old versions there safely. To cover it, mount it with owners on and give its top folder to an administrator; everyone can still add files there: sudo diskutil enableOwnership /Volumes/SKMINE && sudo chown root:wheel /Volumes/SKMINE && sudo chmod 1777 /Volumes/SKMINE
+Nothing on /Volumes/SKNOOWN can be undone: it does not keep owners (or a person mounted it), so ScriptKitty cannot keep old versions there safely. To cover it, mount it with owners on and give its top folder to an administrator; everyone can still add files there: sudo diskutil enableOwnership /Volumes/SKNOOWN && sudo chown root:wheel /Volumes/SKNOOWN && sudo chmod 1777 /Volumes/SKNOOWN

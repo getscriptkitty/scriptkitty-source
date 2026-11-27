@@ -1,0 +1,158 @@
+ok    the install carries the cloud engine (/Library/Application Support/ScriptKitty/cloud.py, cloudcert.py)
+ok    the install carries the cloud LaunchDaemon's file
+/Library/LaunchDaemons/com.scriptkitty.cloud.plist: OK
+ok    that file is a valid plist (plutil -lint)
+----- sk cloud status before setup: rc 0
+Cloud engine: NOT RUNNING: programs set to use it cannot reach the web (sudo sk cloud setup starts it again)
+Keys held: 0
+Model for new kinds of calls: none (the generic recipe is used)
+ok    before setup, sk cloud status says to run sudo sk cloud setup
+ok    the stand-in cloud service is up on 127.0.0.1:49173 (25 things, TLS from its own CA)
+ok    the baseline is read from the service: 25 things, each with its SHA-256
+The cloud engine is running.
+Set up. The proxy's password is kept in /var/db/scriptkitty/cloud/config.json, readable only by root; it is not printed here.
+The lines that point an agent at the cloud engine, with that password, are printed by: sudo sk cloud env (or sudo sk cloud setup --show)
+ok    sudo sk cloud setup: exit 0
+ok    no ScriptKitty certificate is in the System keychain (the CA goes to the agent by environment only)
+Kept API_TOKEN for 127.0.0.1. The agent gets this stand-in instead: skt-apitoken-344404b8ff75de7ee06187cb
+ok    sudo sk cloud add-key: the stand-in is printed, the real key is not
+ok    the cloud LaunchDaemon is running under launchd and the engine listens on 127.0.0.1:8711
+Cloud engine: running on 127.0.0.1:8711
+Keys held: 1
+  API_TOKEN -> 127.0.0.1
+Recipes kept: 0 (made by a model or by you)
+Model for new kinds of calls: none (the generic recipe is used)
+ok    sudo sk cloud status: running, and no real key in it
+ok    sudo sk cloud env: the proxy with its pass, the CA file (/Library/ScriptKitty-ca/cloud-ca.pem), the stand-in; not the real key
+ok    the agent (an ordinary user) can read the CA copy
+GET 21 0.09s
+ok    a read through the engine: answered (the engine's own certificate, strict TLS, the stand-in swapped for the real key)
+ok      ... and a read writes nothing down
+DELETE 1 0.10s
+DELETE 2 0.07s
+DELETE 3 0.08s
+DELETE 4 0.13s
+DELETE 5 0.12s
+DELETE 6 0.09s
+DELETE 7 0.07s
+DELETE 8 0.04s
+DELETE 9 0.05s
+DELETE 10 0.04s
+DELETE 11 0.07s
+DELETE 12 0.07s
+DELETE 13 0.07s
+DELETE 14 0.09s
+DELETE 15 0.08s
+DELETE 16 0.08s
+DELETE 17 0.08s
+DELETE 18 0.09s
+DELETE 19 0.08s
+DELETE 20 0.06s
+ok    the agent made 20 deletes, every one answered
+RESULT the slowest of the 20 calls took 0.13s (each asks lsof who is calling)
+ok      ... control: those 20 are really gone from the service (differs: missing ['1', '2', '3', '4', '5', '6', '7', '8', '9...)
+{"count": 20, "numbers": [413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432], "owners": ["501"], "kept": ["True"], "kinds": ["cloud.call"], "destructive": ["True"]}
+ok    the diary has 20 lines from the engine, each kept before the call went on, each with this user's uid (501), the real lsof's answer
+  247 06:46:48 change /Users/runner/sk-inplace/a.txt  10B  old version kept (link)
+  258 06:46:49 note snapshot failed: Failed to create local snapshot
+  321 06:46:54 note snapshot failed: Failed to create local snapshot
+  324 06:46:54 mark m324
+  325 06:46:54 note no snapshot with mark m324: Failed to create local snapshot
+  326 06:46:54 back   /Users/runner/sk-inplace/a.txt  10B  old version kept (copy)
+  328 06:46:54 change /Users/runner/sk-inplace/a.txt  17B  old version kept (link)
+  331 06:46:55 delete /Users/Shared/sk-victim  10B  old version kept (link)
+  346 06:46:57 create /Users/runner/sk-inplace/big.bin  67108864B  none: a new file: only this line is kept
+  348 06:46:57 change /Users/runner/sk-inplace/big.bin  176160768B  none: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot); no copy of it had been made
+  349 06:46:57 change /Users/runner/sk-inplace/big.bin  283115520B  none: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot); no copy of it had been made
+  351 06:46:57 change /Users/runner/sk-inplace/big.bin  314572800B  none: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot); no copy of it had been made
+  361 06:46:59 note snapshot failed: Failed to create local snapshot
+  367 06:47:09 note snapshot failed: Failed to create local snapshot
+  368 06:47:10 change /Users/runner/sk-inplace/big.bin  314572800B  old version kept (copy)
+  370 06:47:15 note snapshot failed: Failed to create local snapshot
+  372 06:47:20 mark m372
+  373 06:47:21 note no snapshot with mark m372: Failed to create local snapshot
+  374 06:47:21 back   /Users/runner/sk-inplace/big.bin  314572800B  old version kept (copy)
+  375 06:47:21 change /Users/runner/sk-inplace/big.bin  3145728B  old version kept (copy)
+  376 06:47:21 change /Users/runner/sk-inplace/big.bin  214958080B  none: no snapshot had been taken before this change; no copy of it had been made
+  377 06:47:21 change /Users/runner/sk-inplace/big.bin  314572800B  none: no snapshot had been taken before this change; no copy of it had been made
+  379 06:47:22 delete /Users/runner/sk-inplace/big.bin  314572800B  old version kept (link)
+  380 06:47:22 change /Users/runner/actions-runner/cached/_diag/pages/90255faf-45a2-4d69-a170-beb04b686177_0282e7d0-c09d-47f0-af80-6e87800a818c_1.log  4155B  old version kept (copy)
+  381 06:47:22 change /Users/runner/actions-runner/cached/_diag/blocks/90255faf-45a2-4d69-a170-beb04b686177_0282e7d0-c09d-47f0-af80-6e87800a818c.1  4155B  old version kept (copy)
+  382 06:47:22 create /Users/runner/actions-runner/cached/_diag/blocks/90255faf-45a2-4d69-a170-beb04b686177_1c9c6c3b-6ce4-4970-8ae6-d1a74c761958.1  0B  none: a new file: only this line is kept
+  383 06:47:22 create /Users/runner/actions-runner/cached/_diag/pages/90255faf-45a2-4d69-a170-beb04b686177_1c9c6c3b-6ce4-4970-8ae6-d1a74c761958_1.log  0B  none: a new file: only this line is kept
+  384 06:47:22 change /Users/runner/work/_temp/_github_workflow/event.json  8151B  old version kept (copy)
+  385 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/add_path_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  386 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/artifacts_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  387 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/artifacts_list_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  27B  none: a new file: only this line is kept
+  388 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/save_state_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  389 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/set_env_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  390 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/set_output_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  391 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/step_summary_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  392 06:47:22 create /Users/runner/work/_temp/f9abddbb-c2b4-42cd-96ba-cfe0ea31e32d.sh  33B  none: a new file: only this line is kept
+  393 06:47:22 delete /Users/runner/actions-runner/cached/_diag/pages/90255faf-45a2-4d69-a170-beb04b686177_0282e7d0-c09d-47f0-af80-6e87800a818c_1.log  4155B  old version kept (link)
+  395 06:47:23 delete /Users/runner/actions-runner/cached/_diag/blocks/90255faf-45a2-4d69-a170-beb04b686177_0282e7d0-c09d-47f0-af80-6e87800a818c.1  4155B  old version kept (link)
+  407 06:47:25 note snapshot failed: Failed to create local snapshot
+  413 06:47:32 cloud  an agent deleted 20 things on 127.0.0.1; sudo sk undo 413 puts back
+macOS and apps changed 116 of their own files (in ~/Library or a Photos library) in that time; sudo sk list --all shows them
+ok    sudo sk list: the 20 deletes are ONE line, with the number that puts them back:   413 06:47:32 cloud  an agent deleted 20 things on 127.0.0.1; sudo sk undo 413 puts back
+RESULT sk list --all shows 20 lines naming the stand-in host (the 20 calls, each)
+{"id": 413, "n": 20, "cloud_who": "mine", "undone": false, "verbs": {"deleted": 20}}
+ok    the notebook's list (the window's own socket, as this user): ONE group of 20, 'mine', and no owner in it
+DELETE https://127.0.0.1/items/20 put back by the generic recipe (PUT /items/20); read again: the same bytes
+DELETE https://127.0.0.1/items/19 put back by the generic recipe (PUT /items/19); read again: the same bytes
+DELETE https://127.0.0.1/items/18 put back by the generic recipe (PUT /items/18); read again: the same bytes
+DELETE https://127.0.0.1/items/17 put back by the generic recipe (PUT /items/17); read again: the same bytes
+DELETE https://127.0.0.1/items/16 put back by the generic recipe (PUT /items/16); read again: the same bytes
+DELETE https://127.0.0.1/items/15 put back by the generic recipe (PUT /items/15); read again: the same bytes
+DELETE https://127.0.0.1/items/14 put back by the generic recipe (PUT /items/14); read again: the same bytes
+DELETE https://127.0.0.1/items/13 put back by the generic recipe (PUT /items/13); read again: the same bytes
+DELETE https://127.0.0.1/items/12 put back by the generic recipe (PUT /items/12); read again: the same bytes
+DELETE https://127.0.0.1/items/11 put back by the generic recipe (PUT /items/11); read again: the same bytes
+DELETE https://127.0.0.1/items/10 put back by the generic recipe (PUT /items/10); read again: the same bytes
+DELETE https://127.0.0.1/items/9 put back by the generic recipe (PUT /items/9); read again: the same bytes
+DELETE https://127.0.0.1/items/8 put back by the generic recipe (PUT /items/8); read again: the same bytes
+DELETE https://127.0.0.1/items/7 put back by the generic recipe (PUT /items/7); read again: the same bytes
+DELETE https://127.0.0.1/items/6 put back by the generic recipe (PUT /items/6); read again: the same bytes
+DELETE https://127.0.0.1/items/5 put back by the generic recipe (PUT /items/5); read again: the same bytes
+DELETE https://127.0.0.1/items/4 put back by the generic recipe (PUT /items/4); read again: the same bytes
+DELETE https://127.0.0.1/items/3 put back by the generic recipe (PUT /items/3); read again: the same bytes
+DELETE https://127.0.0.1/items/2 put back by the generic recipe (PUT /items/2); read again: the same bytes
+DELETE https://127.0.0.1/items/1 put back by the generic recipe (PUT /items/1); read again: the same bytes
+put back: 20 cloud change(s); not put back: 0
+ok    sudo sk undo 413 put all 20 back: read back from the service, 25 things, every SHA-256 equal to the one before
+that cloud change was already put back (or is not one that can be)
+ok      ... undoing it a second time is said to be already done
+ok      ... and sk list now says that line is put back
+----- waiting 65 s so the next burst is a line of its own (a burst ends after 60 s of quiet)
+DELETE 1 0.04s
+DELETE 2 0.09s
+DELETE 3 0.07s
+DELETE 4 0.08s
+DELETE 5 0.08s
+ok    the agent deleted 5 more
+{"id": 413, "n": 20, "cloud_who": "mine", "undone": true, "verbs": {"deleted": 20}}
+{"id": 485, "n": 5, "cloud_who": "mine", "undone": false, "verbs": {"deleted": 5}}
+ok    the window's list shows the 5 as their own group, 'mine' (the engine told who was calling)
+{"ok": true, "not_restored": [], "steps": [], "seconds": 0.2, "cloud": 5}
+ok    the window's Undo (this user, no sudo) put the 5 back: read back, every SHA-256 equal to the one before
+RESULT /etc/ssl/cert.pem loads: 126 CAs, the shipped Python alone held 126
+GET 0 0.10s
+RESULT a read of a real https host (example.com) through the engine, checked against the Mac's own bundle: GET 0 0.10s 
+RESULT direct read of example.com by the shipped Python with /etc/ssl/cert.pem, no engine: URLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1032)'))
+== diag: the chain example.com sends and what this Mac's openssl makes of it
+ 0 s:CN = example.com
+   i:C = US, O = SSL Corporation, CN = Cloudflare TLS Issuing ECC CA 3
+ 1 s:C = US, O = SSL Corporation, CN = Cloudflare TLS Issuing ECC CA 3
+   i:C = US, O = SSL Corporation, CN = SSL.com TLS Transit ECC CA R2
+ 2 s:C = US, O = SSL Corporation, CN = SSL.com TLS Transit ECC CA R2
+   i:C = US, O = SSL Corporation, CN = SSL.com TLS ECC Root CA 2022
+ 3 s:C = US, O = SSL Corporation, CN = SSL.com TLS ECC Root CA 2022
+   i:C = GB, ST = Greater Manchester, L = Salford, O = Comodo CA Limited, CN = AAA Certificate Services
+Verification: OK
+Verify return code: 0 (ok)
+== diag: curl (the Mac's own TLS) on example.com: HTTP 200
+== diag: curl with /etc/ssl/cert.pem only: HTTP 200
+== diag: certificates in /etc/ssl/cert.pem: 126; in Apple's list (SystemRootCertificates.keychain): 154
+RESULT lsof here: /usr/sbin/lsof lsof version information:     revision: 4.91 
+ok    the real key is in neither the diary nor the results folder
+27 ok, 0 FAIL

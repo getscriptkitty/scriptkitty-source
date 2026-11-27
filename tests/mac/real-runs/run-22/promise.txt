@@ -1,0 +1,59 @@
+----- 16:09:45 no status.json after 300 s
+----- 16:09:45 the window's address (written by the running cat for runner): http://127.0.0.1:49169/s/f0rO6n2CnwHLqSXCTJDNSrXmOepCwOFTcVxEbLdSUAk/
+----- 16:09:53 sudo sk mark: m1 (no snapshot could be taken; in-place edits are not covered by it); bookmark m1 at t=1795363793.752
+== a1: sudo sk back m1 --dry-run (rc 0)
+a go-back would do this (tried just now; nothing was written):
+this is what the go-back does if nothing changes before you run it
+to do this go-back and be told where it does not do what this said: sudo sk back m1 --as-tried p1.eNqrVsrPy6lUssorzcnRUSpQsqqu1VEqUbIyNLc0NTYzNrc01jM3NdJRKlWyApJlQIlaAIRzDac
+----- 16:10:03 a1: inplace.txt written in place after the preview
+----- 16:10:03 a1: keepA.txt edited after the preview
+----- 16:10:11 a1: the promise is 78 characters
+== a1: sudo sk back m1 --as-tried <the promise> (rc 0)
+0 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m3
+== a2: sudo sk back m1 --dry-run (rc 0)
+a go-back would do this (tried just now; nothing was written):
+this is what the go-back does if nothing changes before you run it
+to do this go-back and be told where it does not do what this said: sudo sk back m1 --as-tried p1.eNqrVsrPy6lUssorzcnRUSpQsqqu1VEqUbIyNLc0NTYzNrc01jM3NdJRKlWyMtFRKgNK1AIAhIMNqQ
+----- 16:10:20 a2: the promise is 81 characters
+== a2: sudo sk back m1 --as-tried <the promise> (rc 0)
+0 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m5
+== w1: the window's preview, as runner: api/preview t=1795363793.752
+{"ok": true, "t": 1795363793.752, "preview": {"count": 0, "at": "16:09", "sentences": [{"text": "I recorded no change since 16:09, so there is nothing to put back.", "from": ["groups"]}]}}
+----- 16:10:29 w1: over.txt written in place after the window's preview
+----- 16:10:29 w1: keepB.txt edited after the window's preview
+== w1: the window's go-back, as runner: api/back t=1795363793.752
+{"kind": "back", "lines": [], "steps": [], "left_out": [], "left_alone": [], "still_open": [], "also_said": [], "outcome": "refused", "needs_sudo": false, "head": {"text": "ScriptKitty is still taking its first look at your files. Try again in a minute.", "from": ["say"]}, "raw": {"mark": {"ok": true, "mark": 7}, "back": {"ok": false, "say": "ScriptKitty is still taking its first look at your files. Try again in a minute."}}}
+== w2: the window's preview, as runner: api/preview t=1795363793.752
+{"ok": true, "t": 1795363793.752, "preview": {"count": 0, "at": "16:09", "sentences": [{"text": "I recorded no change since 16:09, so there is nothing to put back.", "from": ["groups"]}]}}
+== w2: the window's go-back, as runner: api/back t=1795363793.752
+{"kind": "back", "lines": [], "steps": [], "left_out": [], "left_alone": [], "still_open": [], "also_said": [], "outcome": "refused", "needs_sudo": false, "head": {"text": "ScriptKitty is still taking its first look at your files. Try again in a minute.", "from": ["say"]}, "raw": {"mark": {"ok": true, "mark": 8}, "back": {"ok": false, "say": "ScriptKitty is still taking its first look at your files. Try again in a minute."}}}
+== the judge: promise-judge.py
+bookmark m1, 7 project files at it
+ok    a1_preview_wrote_nothing: 6 files, 0 differ
+ok    a1_promise_printed: rc 0
+FAIL  a1_files_as_at_the_bookmark: 2 of 7 hold their SHA-256 at the bookmark (not: del.txt, inplace.txt, keepA.txt, over.txt, sub/deep.bin); new.txt left
+FAIL  a1_preview_sha_kept: 0 places with a SHA-256 in the preview, each kept
+FAIL  a1_names_inplace: NOT SAID (lines: [])
+FAIL  a1_names_keepA: NOT SAID (lines: [])
+ok    a1_names_nothing_else: none
+      a1 go-back rc 0
+ok    a2_preview_wrote_nothing: 6 files, 0 differ
+ok    a2_promise_printed: rc 0
+FAIL  a2_files_as_at_the_bookmark: 2 of 7 hold their SHA-256 at the bookmark (not: del.txt, inplace.txt, keepA.txt, over.txt, sub/deep.bin); new.txt left
+FAIL  a2_preview_sha_kept: 0 places with a SHA-256 in the preview, each kept
+ok    a2_says_nothing_extra: nothing about the preview
+      a2 go-back rc 0
+ok    w1_preview_wrote_nothing: 6 files, 0 differ
+      w1 window: preview ok=True with 0 places (0 in the project with a SHA-256); go-back ok=False; heading None; raw differs 0
+FAIL  w1_files_as_at_the_bookmark: 1 of 7 hold their SHA-256 at the bookmark (not: del.txt, inplace.txt, keepA.txt, keepB.txt, over.txt, sub/deep.bin); new.txt left
+FAIL  w1_preview_sha_kept: 0 places with a SHA-256 in the window's preview, each kept
+FAIL  w1_names_over: NOT SAID (lines: [])
+FAIL  w1_names_keepB: NOT SAID (lines: [])
+ok    w1_names_nothing_else: none
+FAIL  w1_reply_lines_are_the_engines: 0 lines
+ok    w2_preview_wrote_nothing: 6 files, 0 differ
+      w2 window: preview ok=True with 0 places (0 in the project with a SHA-256); go-back ok=False; heading None; raw differs 0
+FAIL  w2_files_as_at_the_bookmark: 1 of 7 hold their SHA-256 at the bookmark (not: del.txt, inplace.txt, keepA.txt, keepB.txt, over.txt, sub/deep.bin); new.txt left
+FAIL  w2_preview_sha_kept: 0 places with a SHA-256 in the window's preview, each kept
+ok    w2_says_nothing_extra: nothing about the preview
+10 ok, 13 FAIL

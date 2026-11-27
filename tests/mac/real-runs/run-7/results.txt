@@ -1,0 +1,18 @@
+ok    sk command installed
+ok    service running (launchd)
+ok    first look done: 25695 files under /Users covered, 1 s after the checks began
+ok    sk status answers
+mark: m117 (no snapshot could be taken; in-place edits are not covered by it)
+ok    bookmark taken (m117)
+FAIL  no APFS snapshot could be taken: in-place edits are not covered
+ok    the diary has the delete of f1.txt
+ok    the diary has the in-place change of f3.txt
+FAIL  sk back m117 exit 1: could not put back: /Users/runner/sk-proj/src/f3.txt: no snapshot had been taken before this change
+could not put back: /Users/runner/sk-proj/src/f4.txt: no snapshot had been taken before this change
+8 put back, 2 left, 3 could not be put back. To take this go-back back: mac.py back m133
+FAIL  files differ after the go-back: 4 lines in hashes-diff.txt
+ok    the file made after the bookmark was left as it is
+ok    sk undo 152 put f6.txt back, same SHA-256
+ok    sk window started
+ok    screenshot of the screen with the window
+11 ok, 3 FAIL

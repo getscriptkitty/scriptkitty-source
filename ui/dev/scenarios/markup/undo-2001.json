@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "restored": 2,
+  "bytes": 2000,
+  "not_restored": [],
+  "steps": [
+    "put back <i>two</i> files"
+  ],
+  "seconds": 0.1,
+  "mark": 2100
+}

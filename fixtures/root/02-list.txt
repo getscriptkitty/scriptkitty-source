@@ -1,0 +1,18 @@
+No.  When        What happened                                      Size  Who                           Where
+  3  30 min ago  removed 2 files and added 2 files                2.7 KB  qemu-ga                       /
+  7  30 min ago  removed 2 files and added 2 files                103 KB  something, while ScriptKi...  ...__pycache__
+ 22  28 min ago  removed 1 file, changed 1 file, added 4 fil...  20.5 KB  qemu-ga                       /srv/hj
+ 37  28 min ago  removed 1 file and 1 folder                        16 B  qemu-ga                       /srv/hj
+ 42  26 min ago  removed 1 file, added 4 files and made 1 fo...     16 B  qemu-ga                       /srv/hj
+ 63  26 min ago  removed 4 files and 2 folders, added 1 file...   220 KB  qemu-ga                       /srv/hj
+ 72  26 min ago  removed 1 file, changed 1 file, added 4 fil...  32.8 KB  qemu-ga                       /srv/hj
+ 88  26 min ago  removed 1 file and 1 folder, added 1 file a...     16 B  qemu-ga                       /srv/hj
+ 93  26 min ago  removed 1 file, changed 1 file, added 4 fil...  24.6 KB  qemu-ga                       /srv/hj
+116  26 min ago  removed 4 files and 2 folders                    220 KB  qemu-ga                       /srv/hj
+122  40 s ago    changed 1 file, added 5 files, made 2 folde...  16.4 KB  qemu-ga                       /
+132  34 s ago    removed 1 file                                     29 B  qemu-ga                       ...t/notes.txt
+133  29 s ago    changed 1 file                                     30 B  qemu-ga                       .../src/app.py
+135  19 s ago    changed 1 file                                     13 B  qemu-ga                       .../sk-fx.conf
+144  13 s ago    removed 4 files and 2 folders                    307 KB  qemu-ga                       /
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m

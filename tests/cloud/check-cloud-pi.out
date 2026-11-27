@@ -1,0 +1,70 @@
+ok    SigV4: AWS's IAM ListUsers example 5d672d79c15b13162d9279b0855cfba6789a8edb4c82c400e06b5924a6f2b5d7
+ok    SigV4: the test suite's get-vanilla 5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31
+ok    setup: a CA, a pass for the proxy, the stand-in printed, the real key nowhere in what was printed 
+ok    setup under umask 077: the CA copy's folder is 0755 and the copy 0644, so an agent running as any user can read it 755 644
+ok    a read passes through: the stand-in is swapped for the real key, the answer comes back, nothing written down 200 {"name":"five","n":5} 
+ok    a caller without the proxy's pass is turned away (407) 000 curl: (56) CONNECT tunnel failed, response 407
+ok    a create passes through and gets one diary line, no copy 201 [{'kind': 'cloud.call', 'path': 'POST https://127.0.0.1/items', 'what': 'POST https://127.0.0.1/items', 'ref': 'c6af7d3f8317d78', 'destructive': False, 'cls': 'create', 'kept': False, 'not_held': None, 'unprotected': None, 't': 1794626552.2591648}]
+ok    two more creates: one whose answer names nothing it made (200), one the service turns away (405) 405 {'kind': 'cloud.call', 'path': 'POST https://127.0.0.1/bulk', 'what': 'POST https://127.0.0.1/bulk', 'ref': 'c6af7d3f81ccda2', 'destructive': False, 'cls': 'create', 'kept': False, 'not_held': None, 'unprotected': None, 't': 1794626552.3306057} {'kind': 'cloud.call', 'path': 'POST https://127.0.0.1/items/5/notes', 'what': 'POST https://127.0.0.1/items/5/notes', 'ref': 'c6af7d3f853e6ac', 'destructive': False, 'cls': 'create', 'kept': False, 'not_held': None, 'unprotected': None, 't': 1794626552.402356}
+ok    an overwrite (PUT) waits for the read before, then goes on: the line points at a kept copy 200 {'kind': 'cloud.call', 'path': 'PUT https://127.0.0.1/items/5', 'what': 'PUT https://127.0.0.1/items/5', 'ref': 'c6af7d3f826178c', 'destructive': True, 'cls': 'destructive', 'kept': True, 'not_held': None, 'unprotected': None, 't': 1794626552.5331614}
+ok    a delete: kept first, then deleted 204 {'kind': 'cloud.call', 'path': 'DELETE https://127.0.0.1/items/6', 'what': 'DELETE https://127.0.0.1/items/6', 'ref': 'c6af7d3f8e342ac', 'destructive': True, 'cls': 'destructive', 'kept': True, 'not_held': None, 'unprotected': None, 't': 1794626552.669038}
+ok    a POST that deletes (.../delete): seen as destructive, the thing above it read and kept first 200 {'kind': 'cloud.call', 'path': 'POST https://127.0.0.1/items/8/delete', 'what': 'POST https://127.0.0.1/items/8/delete', 'ref': 'c6af7d3f8bda465', 'destructive': True, 'cls': 'destructive', 'kept': True, 'not_held': None, 'unprotected': None, 't': 1794626552.9409823}
+scriptkitty-cloud: UNPROTECTED: DELETE https://127.0.0.1/locked/1 went on with no copy: the read before it was answered 403
+ok    a delete whose read before is refused (403): the call still goes on, the line says UNPROTECTED and why {'kind': 'cloud.call', 'path': 'DELETE https://127.0.0.1/locked/1', 'what': 'DELETE https://127.0.0.1/locked/1', 'ref': 'c6af7d3f9be6e06', 'destructive': True, 'cls': 'destructive', 'kept': False, 'not_held': None, 'unprotected': 'the read before it was answered 403', 't': 1794626553.0723255}
+ok    a Python client with strict certificate checks (3.13 default) accepts the engine's own certificate b'{"name":"FIVE CHANGED"}'
+ok    a streamed (chunked) answer arrives whole 'one,two,three'
+scriptkitty-cloud: a stand-in was sent to a host it is not for (API_TOKEN): GET localhost
+ok    CONTROL: the stand-in sent to a host its key is not for is NOT swapped (the API sees only the stand-in: 401) 401 ('GET', '/items/5', 'Bearer skt-apitoken-42f03c0c3f1caf7e19227b1c')
+ok    plain http through the proxy: kept, then deleted 204 {'kind': 'cloud.call', 'path': 'DELETE http://127.0.0.1/items/7', 'what': 'DELETE http://127.0.0.1/items/7', 'ref': 'c6af7d3f94cb71a', 'destructive': True, 'cls': 'destructive', 'kept': True, 'not_held': None, 'unprotected': None, 't': 1794626553.4981806}
+scriptkitty-cloud: UNPROTECTED in the file diary: the ScriptKitty service did not answer, so sk back will not see DELETE https://127.0.0.1/items/5. Its copy is kept: sudo sk cloud undo c6af7d3f92809df
+ok    the ScriptKitty service down: the call still goes on, its copy is kept, the cloud diary has it with no number 204 {'kind': 'cloud.call', 'path': 'DELETE https://127.0.0.1/items/5', 'what': 'DELETE https://127.0.0.1/items/5', 'ref': 'c6af7d3f92809df', 'destructive': True, 'cls': 'destructive', 'kept': True, 'not_held': None, 'unprotected': None, 't': 1794626553.5729213, 'n': None}
+   steps:
+     DELETE https://127.0.0.1/items/5 put back by the generic recipe (PUT /items/5); read again: the same bytes
+     DELETE http://127.0.0.1/items/7 put back by the generic recipe (PUT /items/7); read again: the same bytes
+     POST https://127.0.0.1/items/8/delete put back by the generic recipe (PUT /items/8); read again: the same bytes
+     PUT https://127.0.0.1/items/9 put back by the generic recipe (DELETE /items/9)
+     DELETE https://127.0.0.1/items/6 put back by the generic recipe (PUT /items/6); read again: the same bytes
+     PUT https://127.0.0.1/items/5 put back by the generic recipe (PUT /items/5); read again: the same bytes
+     Removed what POST https://127.0.0.1/items made: DELETE /items/104, read and kept first (14 bytes); read again: gone
+   not restored: []
+ok    the go-back puts every kept thing back, newest first, and says how 
+ok      ... what the create made (item 104) is removed: read and kept first, deleted, read again gone, named in the reply ['Removed what POST https://127.0.0.1/items made: DELETE /items/104, read and kept first (14 bytes); read again: gone']
+ok      ... item 5 is back as it was before the PUT, byte for byte (the delete after it undone first) b'{"name":"five","n":5}'
+ok      ... item 6 is back byte for byte; item 8 (POST .../delete) and 7 (plain http) too {'5': b'{"name":"five","n":5}', '7': b'seven', '8': b'{"name":"eight"}', '6': b'{"name":"six","n":6}'}
+ok      ... item 9, made by the PUT, is gone again 
+ok      ... the reply says it read each thing again and found the same bytes 
+ok    the unprotected delete is named with its reason (non-zero for the caller) {'steps': ['POST https://127.0.0.1/items/5/notes: the service turned it away (405), so it made nothing'], 'not_restored': [{'path': 'DELETE https://127.0.0.1/locked/1', 'why': 'no copy was taken before this call: the read before it was answered 403'}], 'left': [{'kind': 'cloud', 'say': 'Left as it is: POST https://127.0.0.1/bulk (its answer named no address and no id for what was made).'}]}
+ok    CONTROL: a create whose answer named nothing it made is left, with that reason; nothing is removed or counted [{'kind': 'cloud', 'say': 'Left as it is: POST https://127.0.0.1/bulk (its answer named no address and no id for what was made).'}]
+ok      ... and a create the service turned away (405) made nothing: said so, not left, not counted ['POST https://127.0.0.1/items/5/notes: the service turned it away (405), so it made nothing']
+ok    the real key is in nothing that was kept or written down (only in keys.json) []
+ok    keys.json is readable by its owner only 
+scriptkitty-cloud: the GraphQL schema of 127.0.0.1 could not be read (the answer (400) is not JSON); the call is sorted by its words
+ok    GraphQL delete: the model wrote a recipe once; the second call of that kind reused it with no model 200 200 x
+ok      ... and the go-back puts both back by that recipe {'steps': ['POST https://127.0.0.1/graphql put back by a recipe a model wrote (PUT /items/8); read again: the same bytes', 'POST https://127.0.0.1/graphql put back by a recipe a model wrote (PUT /items/6); read again: the same bytes'], 'not_restored': [], 'cloud': 2}
+scriptkitty-cloud: the model's recipe for DELETE 127.0.0.1/items/{id} was not usable; the generic one is used
+scriptkitty-cloud: KEPT ONLY IN PART: DELETE https://127.0.0.1/items/6 went on; the call asks the service to take what it holds with it (force=1), and no read before the delete named what it holds, so anything the service removes along with it at other addresses is not kept
+ok    CONTROL: a model recipe that would send the call elsewhere is refused (the generic one is used, the copy is kept) {'kind': 'cloud.call', 'path': 'DELETE https://127.0.0.1/items/6', 'what': 'DELETE https://127.0.0.1/items/6 (kept only in part: the call asks the service to take what it holds with it (force=1), and no read before the delete named what it holds, so anything the service removes along with it at other addresses is not kept)', 'ref': 'c6af7d3fb2bc1d0', 'destructive': True, 'cls': 'destructive', 'kept': True, 'not_held': 'the call asks the service to take what it holds with it (force=1), and no read before the delete named what it holds, so anything the service removes along with it at other addresses is not kept', 'unprotected': None, 't': 1794626555.1131985}
+scriptkitty-cloud: the model's recipe for DELETE 127.0.0.1/api/collections/archive was not usable; the generic one is used
+scriptkitty-cloud: KEPT ONLY IN PART: DELETE https://127.0.0.1/api/collections/archive went on; it is one of the collections here, a thing that holds other things, and no read before the delete named what it holds, so anything the service removes along with it at other addresses is not kept
+ok    PocketBase shape: the collection is deleted and its 5 records with it 204
+ok      ... the diary line says, when the call goes, that it was kept only in part and why DELETE https://127.0.0.1/api/collections/archive (kept only in part: it is one of the collections here, a thing that holds other things, and no read before the delete named what it holds, so anything the service removes along with it at other addresses is not kept)
+   sk back would print:
+     Put back only part of 1 cloud change.
+       - Came back: DELETE https://127.0.0.1/api/collections/archive put back by the generic recipe (POST /api/collections); read again: the same bytes
+     Could not put back:
+       DELETE https://127.0.0.1/api/collections/archive  only in part. Not back: it is one of the collections here, a thing that holds other things, and no read before the delete named what it holds, so anything the service removes along with it at other addresses is not kept
+ok      ... the go-back brings the collection itself back (its fields too) but no record {'id': 'pbc_archive', 'name': 'archive', 'type': 'base', 'fields': [{'name': 'title', 'type': 'text'}, {'name': 'done', 'type': 'bool'}]}
+ok      ... and says exactly that: 'Came back' for the collection, 'Not back' for what it held; never counted as put back {'steps': ['Came back: DELETE https://127.0.0.1/api/collections/archive put back by the generic recipe (POST /api/collections); read again: the same bytes'], 'not_restored': [{'path': 'DELETE https://127.0.0.1/api/collections/archive', 'why': 'only in part. Not back: it is one of the collections here, a thing that holds other things, and no read before the delete named what it holds, so anything the service removes along with it at other addresses is not kept'}], 'cloud_partly': 1}
+ok      ... sk back exits non-zero, its headline says only part, and it never says plain 'put back' of it exit 1
+ok      ... the window says the same: not complete, the missing part listed {"outcome": "partly", "head": {"text": "Put back only part of 1 cloud change.", "from": ["cloud_partly"]}}
+ok      ... sk cloud undo of the same call: exit 1 and 'Not back' too Came back only in part: DELETE https://127.0.0.1/api/collections/archive put back by the generic recipe (POST /api/collections); read again: the same bytes
+Not back: it is one of the collections here, a thing that holds other things, and no read before the delete named what it holds, so anything the
+scriptkitty-cloud: the model's recipe for DELETE 127.0.0.1/api/collections/tasks was not usable; the generic one is used
+ok    CONTROL: the records' list was read before, so the delete kept them: no 'in part', both records back, exit 0 DELETE https://127.0.0.1/api/collections/tasks {'steps': ['DELETE https://127.0.0.1/api/collections/tasks put back by the generic recipe (POST /api/collections); read again: the same bytes; 2 things it held written back, 0 already there'], 'not_restored': [], 'cloud': 1} 0
+scriptkitty-cloud: the model's recipe for DELETE 127.0.0.1/api/collections/big was not usable; the generic one is used
+scriptkitty-cloud: KEPT ONLY IN PART: DELETE https://127.0.0.1/api/collections/big went on; the read of /api/collections/big/records showed only 2 of the 3 things it said it holds; the rest of what it held was not read, so it is not kept
+ok    one page of several: the line says 2 of the 3, the go-back brings back 2 and exits non-zero saying the rest the read of /api/collections/big/records showed only 2 of the 3 things it said it holds; the rest of what it held was not read, so it is not kept | he same bytes; 2 things it held written back, 0 already there
+Could not put back:
+  DELETE https://127.0.0.1/api/collections/big  only in part. Not back: the read of /api/collections/big/records showed only 2 of the 3 things it said it holds; the rest of what it held was not read, so it is not kept
+
+40 ok, 0 FAIL

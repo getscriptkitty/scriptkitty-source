@@ -1,0 +1,4 @@
+== spctl, as downloaded
+/private/tmp/sk-gk.pkg: rejected
+source=no usable signature
+rc 3

@@ -1,0 +1,5 @@
+removed /Users/runner/hostedtoolcache
+removed /Users/runner/Library/Android
+removed /Users/runner/.rustup
+removed /Users/runner/.dotnet
+Chrome: first-open question cleared

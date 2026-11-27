@@ -1,0 +1,57 @@
+# tests/cost.sh PART=big on the tree with the review fixes (synced 05:53:14 EST 12 Nov 2026), VM 114, ran once 05:57:15 to 06:00:00.
+# The first line (start_to_watching_after_reset_s) measures nothing: sk-reset had already started the service.
+start_to_watching_after_reset_s 0.06
+mode sk
+free_mb_start 7908
+rss_kb_start 70596
+bigA_free_mb_before 7908
+bigA_write_2g_s 6.850
+bigA_settle_s 0.057
+bigA_free_mb_after_make 5844
+bigA_read_all_s 0.569
+bigA_open_for_write_1_byte_s 6.106
+bigA_settle2_s 0.056
+bigA_free_mb_after_first_change 3796
+bigA_open_for_write_same_file_again_s 6.869
+bigA_settle3_s 0.075
+bigA_free_mb_after_second_change 1748
+bigA_back_s 16.281
+bigA_back_again_rc 0
+bigA_after_back SAME
+bigA_free_mb_after_back 1748
+bigA_third_change_on_tight_disk_s 12.854
+bigA_third_change_rc 0
+bigA_held_now 0
+bigA_free_mb_end 1748
+statusA| =^..^=  ScriptKitty is watching.
+statusA|         Watching since 1 min ago  |  Version 0.2
+statusA| 
+statusA| Disks
+statusA|   /           ext4     1.8 GB free of  25.1 GB   holding 4.3 GB
+statusA|   /vol/xfs    xfs      6.2 GB free of   6.4 GB   holding 0 B
+statusA|   /vol/btrfs  btrfs    5.8 GB free of   6.4 GB   holding 0 B
+statusA| 
+statusA| Kept copies
+statusA|   Holding 4.3 GB of old copies (2 things).
+statusA|   Old copies are kept for 1 day.
+statusA|   You can go back as far as 1 min ago.
+bigB_write_2g_s 6.805
+bigB_settle_s 0.062
+bigB_empty_by_path_s 6.189
+bigB_settle2_s 0.057
+bigB_free_mb_after_empty 5844
+bigB_back_s 13.577
+bigB_after_back SAME
+bigC_write_2g_s 6.874
+bigC_settle_s 0.055
+bigC_free_mb_before_delete 5844
+bigC_delete_s 0.015
+bigC_settle2_s 0.053
+bigC_free_mb_after_delete 5844
+bigC_back_s 0.065
+bigC_after_back SAME
+bigC_kept {"kept": {"bytes": 2147337920, "things": 1, "standing_bytes": 1267250}}
+rss_kb_after_big 71116
+free_mb_end 5844
+rss_kb_end 71120
+stats {"events": 76, "gate_waits": 4, "leases": 17370, "leases_taken": 17372, "picture_bytes": 1267250, "pictures": 52, "state_bytes": 5128053, "state_ms": 4375, "trackers": 17418}

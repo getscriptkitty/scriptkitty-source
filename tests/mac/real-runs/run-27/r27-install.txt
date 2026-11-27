@@ -1,0 +1,27 @@
+== served wayin on 127.0.0.1:8765: 1
+total 101400
+-rw-r--r--  1 runner  staff    542410 Nov 23 05:20 install-mac.sh
+-rw-r--r--  1 runner  staff  50797368 Nov 23 05:20 ScriptKitty-0.2.663.pkg
+install-mac.sh sha256 025faedfe54eb4f6d1df0bbea6ebd9c34f0ffaed6c942064d5e91201e72362d2
+== the line from site/install.html, address filled: curl -fsSL http://127.0.0.1:8765/install-mac.sh | sudo bash (05:21:20)
+Getting Python 3.13.17 for ScriptKitty's own use (25 MB, from github.com/astral-sh/python-build-standalone)...
+The cat is in your menu bar.
+Installed to /Library/Application Support/ScriptKitty and started. Use: sudo sk status | list | mark | undo N | back 10m
+To keep a copy before an agent's cloud call deletes something: sudo sk cloud setup (then sudo sk cloud env says how to point the agent at it).
+The window: sk window (without sudo), or click the cat.
+
+One step only you can do: give ScriptKitty Full Disk Access, or macOS may keep it out of Documents,
+Desktop, Downloads and iCloud Drive. In System Settings > Privacy & Security > Full Disk Access, press +,
+then Command-Shift-G, paste this path, press Return and then Open:
+    /Library/Application Support/ScriptKitty/ScriptKitty
+It shows in the list as ScriptKitty. Then run: sudo sk restart
+
+This is a prototype. Do not install it on a machine you care about.
+(rc 0, 6 s)
+System Settings (the pane the installer opens) closed
+== the cat's processes
+ 1567     1 root             Mon Nov 23 05:21:25 2026     /Library/Application Support/ScriptKitty/ScriptKitty
+ 1569  1567 root             Mon Nov 23 05:21:25 2026     /Library/Application Support/ScriptKitty/python/bin/python3 -E -s -u /Library/Application Support/ScriptKitty/mac.py serve
+ 1591     1 runner           Mon Nov 23 05:21:26 2026     /Library/Application Support/ScriptKitty/python/bin/python3 /Library/Application Support/ScriptKitty/ui/tray.py
+ 1600  1591 runner           Mon Nov 23 05:21:26 2026     /usr/bin/osascript -l JavaScript /Library/Application Support/ScriptKitty/ui/mac_tray.js /var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/scriptkitty-cat-zyg_4egh/state.json
+the tray agent: 	state = running

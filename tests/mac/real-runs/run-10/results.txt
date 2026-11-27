@@ -1,0 +1,20 @@
+ok    sk command installed
+ok    service running (launchd)
+ok    first look done: 25782 files under /Users covered, 0 s after the checks began
+ok    sk status answers
+ok    sk status says up front that this Mac takes no snapshots
+mark: m388 (no snapshot could be taken; in-place edits are not covered by it)
+ok    bookmark taken (m388)
+FAIL  no APFS snapshot could be taken: in-place edits are not covered
+ok    the diary has the delete of f1.txt
+ok    the diary has the in-place change of f3.txt
+FAIL  sk back m388 exit 1: could not put back: /Users/runner/sk-proj/src/f3.txt: no snapshot had been taken before this change
+could not put back: /Users/runner/sk-proj/src/f4.txt: no snapshot had been taken before this change
+7 put back, 1 left, 4 could not be put back. To take this back: sudo sk back m414
+FAIL  files differ after the go-back: 4 lines in hashes-diff.txt
+ok    the file made after the bookmark was left as it is
+ok    the go-back left ~/Library alone (10 of macOS's and apps' own files in ~/Library)
+ok    sk undo 431 put f6.txt back, same SHA-256
+ok    sk window started
+ok    screenshot of the screen with the window
+13 ok, 3 FAIL

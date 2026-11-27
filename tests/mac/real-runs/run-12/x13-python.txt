@@ -1,0 +1,29 @@
+== python
+== the shipped Python as a root LaunchDaemon
+cat: /private/tmp/sk-out/x13-python-daemon.txt: No such file or directory
+== the shipped Python as the person's LaunchAgent
+READ   /Users/runner/Library/Safari (7 entries)
+READ   /Users/runner/Library/Mail (1 entries)
+READ   /Users/runner/Library/Messages (6 entries)
+READ   /Users/runner/Library/Application Support/com.apple.TCC (1 entries, TCC.db read: b'SQLite')
+READ   /Users/runner/Library/Containers/com.apple.Safari (2 entries)
+READ   /Users/runner/Library/Cookies (0 entries)
+READ   /Users/runner/Documents (1 entries)
+READ   /Users/runner/Desktop (1 entries)
+READ   /Users/runner/Downloads (1 entries)
+READ   /Library/Application Support/com.apple.TCC (2 entries, TCC.db read: b'SQLite')
+== processes
+ 4656     1 runner           /Library/Application Support/ScriptKitty/python/bin/python3 /Library/Application Support/ScriptKitty/ui/tray.py
+ 6335     1 root             /Library/Application Support/ScriptKitty/ScriptKitty
+ 6338  6335 root             /Library/Application Support/ScriptKitty/python/bin/python3 -E -s -u /Library/Application Support/ScriptKitty/mac.py serve
+== sk status
+diary: 360 lines, last number 360
+service: last seen 21:18:50
+snapshots listed: 0, taken by us: 0
+This Mac isn't letting me take snapshots, so edits made inside files can't be undone; deleted and replaced files still can. (since 21:17: Failed to create local snapshot)
+files protected: 25817, could not protect: 2
+== the delete of /Users/runner/Library/Safari/sk-x13-python.txt: 362
+{"n": 362, "t": 1795295937.591, "op": "delete", "path": "/Users/runner/Library/Safari/sk-x13-python.txt", "size": 4001, "fx": "gone", "kept": {"kind": "link", "name": "16777231-3649909", "vol": "/System/Volumes/Data", "size": 4001, "mt": 1795295931436870186}}
+== notes
+put back: /Users/runner/Library/Safari/sk-x13-python.txt (from the kept link)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m363

@@ -1,0 +1,1 @@
+afterB vs before: 6 pages, 0 gone, 0 new, 0 changed

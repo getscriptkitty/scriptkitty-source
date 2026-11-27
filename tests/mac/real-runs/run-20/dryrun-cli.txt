@@ -1,0 +1,9 @@
+12 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m129 --library
+a go-back would do this (tried just now; nothing was written):
+put back: /Users/runner/sk-dryrun/del.txt (from the kept link, SHA-256 887a4923070ac5aa)
+put back: /Users/runner/sk-dryrun/inplace.txt (from a kept copy, SHA-256 7b06832bc92196c1)
+put back: /Users/runner/sk-dryrun/over.txt (from the kept link, SHA-256 b9d37aa40a0732c1)
+put back: /Users/runner/sk-dryrun/sub/deep.bin (from the kept link, SHA-256 c4b47656d2be6944)
+made after that time; would be left as it is: /Users/runner/sk-dryrun/new.txt
+would NOT be put back: /Users/runner/sk-dryrun/letgo.txt: its kept copy was let go after the keep time
+this is what the go-back does if nothing changes before you run it

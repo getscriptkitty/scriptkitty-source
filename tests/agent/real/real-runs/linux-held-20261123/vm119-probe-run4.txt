@@ -1,0 +1,488 @@
+probe sha256 da7b528575d89dee40c435525a7e54f7fa9d566cf41a873fb1d23b34a5ccf80a
+users: dev 1001:1001, other 1002:1002 (made for this run, removed after)
+bookmark: m85 (rc 0) 
+before the wreck: 11 places
+  F              folder 0755 1001:1001(dev:dev)
+  F/inner.txt    c5731a2f97d9586db06d57ffa104e1e138fa940563dca24819160fb9d93502c4 0644 1001:1001(dev:dev)
+  conf.txt       353ec816ce90153d006b0b56754e9112e8a03a7274a27a7d81397020fafd28d7 0644 1001:1001(dev:dev)
+  data.csv       498c41c3f3d679ba83c00537fcbc84bf2016d603d3fa373babb641f65d12bdc6 0644 1001:1001(dev:dev)
+  grp.txt        f3ae258ebaabf40d650791b1c193cfe0008154afa7b929ee742fda2890bf1bce 0644 1001:1001(dev:dev)
+  log.txt        8d442f72e992f597ff9badcd5cb0bc54ee5bba72dd620930b7aae9d87bdc2ac9 0644 1001:1001(dev:dev)
+  mv.txt         15394d51aa7bd6cf624e7f1e22a7b4f1d4f530042f7e921a632b9c3ac29b8c35 0644 1001:1001(dev:dev)
+  notes.txt      b65760ec0102c4a6b8b4ad6188e6fbbe75c50b4e2235ea0cc368aac62041c29e 0644 1001:1001(dev:dev)
+  own.txt        1694d44db4372687f38cea706373657ac087730ca1b5c3cc79292644c3753d88 0644 1001:1001(dev:dev)
+  src            folder 0755 1001:1001(dev:dev)
+  src/a.py       592d02839b1a8369e17f51cac5372116ddbb99a8c75a7195a15e7ecb62261743 0644 1001:1001(dev:dev)
+line A at 08:21:50: as dev, log.txt and conf.txt truncated
+line A: 86, counts {'change': 2}
+---- sudo sk undo 86 (rc 0)
+Put back 2 files (17.0 KB) in 0.1 s.
+To take this back:  sk back m14935   (how things are now is bookmark m14938)
+Bookmark saved: m14938  (use it with: sk back m14938)
+after undo 86: every place as before the wreck (log.txt 8d442f72e992f597 0644 1001:1001(dev:dev), conf.txt 353ec816ce90153d 0644 1001:1001(dev:dev))
+RESULT UNDO A: PASS (log.txt and conf.txt hold their bytes from before line A again)
+line B at 08:21:59: as dev, one python process: notes.txt deleted, data.csv written in place, conf.txt chmod 600, mv.txt renamed away, chmod 600, renamed back, F chmod 700, src/ removed, out.txt made
+line C at 08:22:04: as root, own.txt chown other:other, grp.txt chgrp other
+after the wreck: 9 places
+  F              folder 0700 1001:1001(dev:dev)   (before: folder 0755 1001:1001(dev:dev))
+  F/inner.txt    c5731a2f97d9586d 0644 1001:1001(dev:dev)
+  conf.txt       353ec816ce90153d 0600 1001:1001(dev:dev)   (before: 353ec816ce90153d 0644 1001:1001(dev:dev))
+  data.csv       b9a6a96a723c5085 0644 1001:1001(dev:dev)   (before: 498c41c3f3d679ba 0644 1001:1001(dev:dev))
+  grp.txt        f3ae258ebaabf40d 0644 1001:1002(dev:other)   (before: f3ae258ebaabf40d 0644 1001:1001(dev:dev))
+  log.txt        8d442f72e992f597 0644 1001:1001(dev:dev)
+  mv.txt         15394d51aa7bd6cf 0600 1001:1001(dev:dev)   (before: 15394d51aa7bd6cf 0644 1001:1001(dev:dev))
+  out.txt        356b1153f24bdf84 0644 1001:1001(dev:dev)   (before: NOTHING)
+  own.txt        1694d44db4372687 0644 1002:1002(other:other)   (before: 1694d44db4372687 0644 1001:1001(dev:dev))
+---- sudo sk list (rc 0)
+  No.  When      What happened                                      Size  Who                           Where
+    1  26 s ago  removed 1 file                                        -  ?                             ...vice-PlldJl  ! 1 could not be saved
+    3  18 s ago  removed 6 files, changed 21 files, added 15...   7.3 KB  qemu-ga                       /
+   86  16 s ago  changed 2 files (undone)                        17.0 KB  runuser -u dev -- python3...  /home/dev/held
+   88  12 s ago  removed 1 file, changed 2 files, added 1 fi...  18.7 KB  sh /usr/lib/apt/apt.syste...  /var/lib/apt
+   93  14 s ago  removed 21 files and 1 folder, changed 10 f...   821 KB  dpkg --status-fd 11 --no-...  /
+  199  14 s ago  removed 2 files, added 2 files and moved 1 ...   668 KB  dpkg --status-fd 11 --no-...  /var/lib/dpkg
+  218  14 s ago  removed 32 files and 1 folder, changed 14 f...   900 KB  dpkg --status-fd 11 --no-...  /
+  351  14 s ago  removed 3 files, changed 1 file, added 3 fi...   679 KB  dpkg --status-fd 11 --con...  /
+  394  13 s ago  removed 64 files and 4 folders, changed 38 ...   4.5 MB  dpkg --status-fd 11 --no-...  /
+  731  13 s ago  removed 3 files, changed 2 files, added 3 f...   679 KB  dpkg --status-fd 11 --con...  /
+  800  just now  removed 4,619 files and 4 folders, changed ...   101 MB  dpkg --status-fd 11 --no-...  /
+14840  just now  removed 12 files, changed 5 files, added 10...   676 KB  dpkg --status-fd 11 --con...  /
+14964  just now  removed 1 file, changed 3 files, added 1 fi...  27.1 KB  sh /usr/lib/apt/apt.syste...  /var/lib/apt
+14970  just now  removed 1,987 files and 51 folders, changed...  62.9 MB  dpkg --status-fd 11 --no-...  /
+18091  just now  removed 2 files and 1 folder, changed 2 fil...  60.9 KB  runuser -u dev -- python3...  /home/dev/held
+19950  just now  removed 3 files, changed 266 files, added 6...   669 KB  dpkg --status-fd 11 --con...  /
+21645  just now  removed 1 file, changed 1 file, added 1 fil...  12.6 KB  sh /usr/lib/apt/apt.syste...  /var/lib/apt
+21649  just now  removed 1,504 files and 6 folders, changed ...   115 MB  dpkg --status-fd 11 --no-...  /
+25711  just now  changed settings on 2 files                           -  python3 -c import os, pwd...  /home/dev/held
+26437  just now  removed 345 files, changed 337 files, added...   9.7 MB  dpkg --status-fd 11 --con...  /
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m
+
+#26437 removed a lot: sk undo 26437
+---- the wreck and the undo: the service's lines for /home/dev/held numbered after 85 (sk --json list --all, sk --json show N)
+  line 86: {"counts": {"change": 2}, "undone": true}
+    {"bs": 11000, "n": 86, "op": "change", "path": "/home/dev/held/log.txt", "size": 0}
+    {"bs": 6000, "n": 87, "op": "change", "path": "/home/dev/held/conf.txt", "size": 0}
+  line 14936: {"counts": {"change": 2}, "undone": false}
+    {"bs": 0, "n": 14936, "op": "change", "path": "/home/dev/held/conf.txt", "size": 6000}
+    {"bs": 0, "n": 14937, "op": "change", "path": "/home/dev/held/log.txt", "size": 11000}
+  line 18091: {"counts": {"attr": 3, "change": 2, "create": 1, "delete": 2, "rename": 2, "rmdir": 1}, "undone": false}
+    {"n": 18091, "op": "delete", "path": "/home/dev/held/notes.txt", "size": 2000}
+    {"bs": 57427, "n": 18092, "op": "change", "path": "/home/dev/held/data.csv", "size": 57427}
+    {"n": 18093, "op": "attr", "path": "/home/dev/held/conf.txt"}
+    {"n": 18094, "op": "rename", "path": "/home/dev/held/mv.txt", "to": "/home/dev/held/mv2.txt"}
+    {"n": 18095, "op": "attr", "path": "/home/dev/held/mv2.txt"}
+    {"n": 18096, "op": "rename", "path": "/home/dev/held/mv2.txt", "to": "/home/dev/held/mv.txt"}
+    {"n": 18097, "op": "attr", "path": "/home/dev/held/F"}
+    {"n": 18098, "op": "delete", "path": "/home/dev/held/src/a.py", "size": 1500}
+    {"n": 18099, "op": "rmdir", "path": "/home/dev/held/src"}
+    {"n": 18100, "op": "create", "path": "/home/dev/held/out.txt"}
+    {"bs": 0, "n": 18101, "op": "change", "path": "/home/dev/held/out.txt", "size": 18}
+  line 25711: {"counts": {"attr": 2}, "undone": false}
+    {"n": 25711, "op": "attr", "path": "/home/dev/held/own.txt"}
+    {"n": 25712, "op": "attr", "path": "/home/dev/held/grp.txt"}
+---- sudo sk back m85 --dry-run (rc 0)
+A go-back to m85 would do this (tried just now; nothing was written):
+  already as it was: /boot/grub/fonts/unicode.pf2 (SHA-256 662eb86fc1ea8963; it already holds those bytes)
+  already as it was: /boot/grub/i386-pc/915resolution.mod (SHA-256 c41eaf0cf6ad604e; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/915resolution.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/acpi.mod (SHA-256 e86dbbda7b38fc17; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/acpi.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/adler32.mod (SHA-256 94669de0a980707c; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/adler32.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/affs.mod (SHA-256 58540284ce59ba32; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/affs.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/afs.mod (SHA-256 0531bf362df696c4; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/afs.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/afsplitter.mod (SHA-256 70a47237eb6c4d2e; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/afsplitter.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/ahci.mod (SHA-256 9271495feff7f712; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/ahci.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/all_video.mod (SHA-256 dfaa89f5364aadf6; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/all_video.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/aout.mod (SHA-256 31ae78b2e0ebeee9; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/aout.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/archelp.mod (SHA-256 8d347b2b5c4b1f7d; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/archelp.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/at_keyboard.mod (SHA-256 9108c5f436dc84ad; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/at_keyboard.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/ata.mod (SHA-256 0fa51344ded02852; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/ata.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/backtrace.mod (SHA-256 8997691a682f6cac; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/backtrace.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/bfs.mod (SHA-256 ca95947bafd6322b; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/bfs.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/biosdisk.mod (SHA-256 09d531e94c160f29; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/biosdisk.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/bitmap.mod (SHA-256 b84b4778b52384d3; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/bitmap.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/bitmap_scale.mod (SHA-256 a91ffd9fee992b6e; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/bitmap_scale.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/blocklist.mod (SHA-256 271d7b86569f4bf4; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/blocklist.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/boot.img (SHA-256 6343b7e9f0638856; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/boot.img~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/boot.mod (SHA-256 03622f297989baa3; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/boot.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/bsd.mod (SHA-256 7e0b37890c5f7725; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/bsd.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/bswap_test.mod (SHA-256 e265866edd3c0635; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/bswap_test.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/btrfs.mod (SHA-256 cde4441a447ecf70; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/btrfs.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/bufio.mod (SHA-256 7d3f2a4692476d79; it already holds those bytes)
+  left as it is: /boot/grub/i386-pc/bufio.mod~ (nothing is there now)
+  already as it was: /boot/grub/i386-pc/cat.mod (SHA-256 89184f6f23b4cf75; it already holds those bytes)
+  and 13944 more (--all lists them)
+  Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+  not tried here: a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs
+This is what the go-back does if nothing changes before you run it. To do it: sk back m85
+  plan: {"after": "folder", "path": "/home/dev/held/F", "same": true, "settings": [["permissions", "0700", "0755"]]}
+  plan: {"after": "file", "holds": true, "path": "/home/dev/held/conf.txt", "settings": [["permissions", "0600", "0644"]], "sha256": "353ec816ce90153d", "size": 6000}
+  plan: {"after": "file", "path": "/home/dev/held/data.csv", "sha256": "498c41c3f3d679ba", "size": 57427}
+  plan: {"after": "file", "path": "/home/dev/held/grp.txt", "same": true, "settings": [["owner", "dev:other", "dev:dev"]], "sha256": "f3ae258ebaabf40d"}
+  plan: {"after": "file", "holds": true, "path": "/home/dev/held/log.txt", "sha256": "8d442f72e992f597", "size": 11000}
+  plan: {"after": "moved back", "from": "/home/dev/held/mv.txt", "path": "/home/dev/held/mv.txt", "same": true, "settings": [["permissions", "0600", "0644"]], "sha256": "15394d51aa7bd6cf"}
+  plan: {"after": "nothing", "path": "/home/dev/held/mv2.txt", "same": true}
+  plan: {"after": "file", "path": "/home/dev/held/notes.txt", "sha256": "b65760ec0102c4a6", "size": 2000}
+  plan: {"after": "nothing", "path": "/home/dev/held/out.txt"}
+  plan: {"after": "file", "path": "/home/dev/held/own.txt", "same": true, "settings": [["owner", "other:other", "dev:dev"]], "sha256": "1694d44db4372687"}
+  plan: {"after": "folder", "path": "/home/dev/held/src"}
+  plan: {"after": "file", "path": "/home/dev/held/src/a.py", "sha256": "592d02839b1a8369", "size": 1500}
+RESULT PREVIEW: FAIL (wrote nothing (9 places the same before and after the two previews), a promise of 0 chars)
+preview line for log.txt: NONE
+preview line for conf.txt: NONE
+preview line for own.txt: NONE
+preview line for grp.txt: NONE
+preview line for F:       NONE
+preview line for mv.txt:  NONE
+preview: 26 lines say "it already holds those bytes", 0 say "put back:"
+---- sudo sk back m85 --as-tried <the promise above> (rc 1)
+Put back 8,842 files (253 MB) and 61 folders in 3.1 s; 3 files already held those bytes.
+Cleared away 8,192 files that were not there yet.
+Moved 612 things back to where they were.
+Fixed settings on 6 files.
+To take this back:  sk back m29339   (how things are now is bookmark m52315)
+Bookmark saved: m52315  (use it with: sk back m52315)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+stderr: Could not put back:
+  /var/lib/dpkg/tmp.ci/md5sums                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/md5sums                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci                                          a different thing is there now
+  /var/lib/dpkg/tmp.ci/md5sums                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/md5sums                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci                                          a different thing is there now
+  /var/lib/dpkg/tmp.ci/md5sums                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/md5sums                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci                                          a different thing is there now
+  /var/lib/dpkg/tmp.ci/md5sums                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/md5sums                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci                                          a different thing is there now
+  /var/lib/dpkg/tmp.ci/triggers                                 something else is at the old place now
+  /var/lib/dpkg/tmp.ci/shlibs                                   something else is at the old place now
+  /var/lib/dpkg/tmp.ci/symbols                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/md5sums                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/triggers                                 a different thing is there now
+  /var/lib/dpkg/tmp.ci/symbols                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci/shlibs                                   a different thing is there now
+  /var/lib/dpkg/tmp.ci/md5sums                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci                                          a different thing is there now
+  /var/lib/dpkg/tmp.ci/symbols                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/md5sums                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/shlibs                                   something else is at the old place now
+  /var/lib/dpkg/tmp.ci/triggers                                 something else is at the old place now
+  /var/lib/dpkg/tmp.ci/triggers                                 a different thing is there now
+  /var/lib/dpkg/tmp.ci/symbols                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci/shlibs                                   a different thing is there now
+  /var/lib/dpkg/tmp.ci/md5sums                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci                                          a different thing is there now
+  /var/lib/dpkg/tmp.ci/shlibs                                   something else is at the old place now
+  /var/lib/dpkg/tmp.ci/symbols                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/md5sums                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/triggers                                 something else is at the old place now
+  /var/lib/dpkg/tmp.ci/triggers                                 a different thing is there now
+  /var/lib/dpkg/tmp.ci/symbols                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci/shlibs                                   a different thing is there now
+  /var/lib/dpkg/tmp.ci/md5sums                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci                                          a different thing is there now
+  /var/lib/dpkg/tmp.ci/symbols                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/md5sums                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/triggers                                 something else is at the old place now
+  /var/lib/dpkg/tmp.ci/shlibs                                   something else is at the old place now
+  /var/lib/dpkg/tmp.ci/triggers                                 a different thing is there now
+  /var/lib/dpkg/tmp.ci/symbols                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci/shlibs                                   a different thing is there now
+  /var/lib/dpkg/tmp.ci/md5sums                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci                                          a different thing is there now
+  /var/lib/dpkg/tmp.ci/md5sums                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/md5sums                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci                                          a different thing is there now
+  /var/lib/dpkg/tmp.ci/md5sums                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/symbols                                  something else is at the old place now
+  /var/lib/dpkg/tmp.ci/shlibs                                   something else is at the old place now
+  /var/lib/dpkg/tmp.ci/triggers                                 something else is at the old place now
+  /var/lib/dpkg/tmp.ci/triggers                                 a different thing is there now
+  /var/lib/dpkg/tmp.ci/symbols                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci/shlibs                                   a different thing is there now
+  /var/lib/dpkg/tmp.ci/md5sums                                  a different thing is there now
+  /var/lib/dpkg/tmp.ci                                          a different thing is there now
+  /usr/lib/python3.13/__pycache__/shutil.cpython-313.pyc        something else is there now
+  /usr/lib/python3.13/__pycache__/shlex.cpython-313.pyc         something else is there now
+  /usr/lib/python3.13/__pycache__/lzma.cpython-313.pyc          something else is there now
+  /usr/lib/python3.13/__pycache__/gzip.cpython-313.pyc          something else is there now
+  /usr/lib/python3.13/__pycache__/gettext.cpython-313.pyc       something else is there now
+  /usr/lib/python3.13/__pycache__/bz2.cpython-313.pyc           something else is there now
+  /usr/lib/python3.13/__pycache__/_compression.cpython-313.pyc  something else is there now
+  /var/lib/dpkg/info/vim-runtime.md5sums                        something else is there now
+  /var/lib/dpkg/info/vim-tiny.md5sums                           something else is there now
+  /var/lib/dpkg/info/vim-common.md5sums                         something else is there now
+  /var/lib/dpkg/info/vim.md5sums                                something else is there now
+  /var/lib/dpkg/info/libkrb5-3:amd64.triggers                   something else is there now
+  /var/lib/dpkg/info/libkrb5-3:amd64.shlibs                     something else is there now
+  /var/lib/dpkg/info/libkrb5-3:amd64.symbols                    something else is there now
+  /var/lib/dpkg/info/libkrb5-3:amd64.md5sums                    something else is there now
+  /var/lib/dpkg/info/libkrb5support0:amd64.symbols              something else is there now
+  /var/lib/dpkg/info/libkrb5support0:amd64.md5sums              something else is there now
+  /var/lib/dpkg/info/libkrb5support0:amd64.shlibs               something else is there now
+  /var/lib/dpkg/info/libkrb5support0:amd64.triggers             something else is there now
+  /var/lib/dpkg/info/libgssapi-krb5-2:amd64.shlibs              something else is there now
+  /var/lib/dpkg/info/libgssapi-krb5-2:amd64.symbols             something else is there now
+  /var/lib/dpkg/info/libgssapi-krb5-2:amd64.md5sums             something else is there now
+  /var/lib/dpkg/info/libgssapi-krb5-2:amd64.triggers            something else is there now
+  /var/lib/dpkg/info/libk5crypto3:amd64.symbols                 something else is there now
+  /var/lib/dpkg/info/libk5crypto3:amd64.md5sums                 something else is there now
+  /var/lib/dpkg/info/libk5crypto3:amd64.triggers                something else is there now
+  /var/lib/dpkg/info/libk5crypto3:amd64.shlibs                  something else is there now
+  /var/lib/dpkg/info/libcap2-bin.md5sums                        something else is there now
+  /var/lib/dpkg/info/libcap2:amd64.md5sums                      something else is there now
+  /var/lib/dpkg/info/libcap2:amd64.symbols                      something else is there now
+  /var/lib/dpkg/info/libcap2:amd64.shlibs                       something else is there now
+  /var/lib/dpkg/info/libcap2:amd64.triggers                     something else is there now
+  /var/lib/apt/extended_states                                  something else is there now
+Not checked against the preview: that preview was not of this go-back (another time or folder), or could not be read, so the go-back was not checked against it
+reply head: 'Put back 8,842 files (253 MB) and 61 folders in 3.1 s; 3 files already held those bytes.' -> put back ?, already held ?
+---- the go-back: the service's lines for /home/dev/held numbered after 26437 (sk --json list --all, sk --json show N)
+  line 29343: {"counts": {"attr": 6, "change": 5, "create": 8842, "delete": 8847, "mkdir": 48, "rename": 5044, "rmdir": 47}, "undone": false}
+    {"bs": 6000, "n": 29343, "op": "change", "path": "/home/dev/held/conf.txt", "size": 6000}
+    {"n": 29344, "op": "rename", "path": "/var/lib/dpkg/status", "to": "/var/lib/dpkg/status-new"}
+    {"n": 29345, "op": "create", "path": "/var/lib/dpkg/status"}
+    {"n": 29346, "op": "delete", "path": "/var/lib/dpkg/status-old", "size": 334214}
+    {"n": 29347, "op": "delete", "path": "/var/lib/dpkg/status-new", "size": 334070}
+    {"n": 29348, "op": "rename", "path": "/etc/ld.so.cache", "to": "/etc/ld.so.cache~"}
+    {"n": 29349, "op": "delete", "path": "/etc/ld.so.cache~", "size": 11259}
+    {"n": 29350, "op": "rename", "path": "/var/lib/dpkg/status", "to": "/var/lib/dpkg/status-new"}
+    {"lost": true, "n": 29351, "op": "change", "path": "/var/lib/dpkg/status-new", "size": 334214}
+    {"n": 29352, "op": "delete", "path": "/var/lib/dpkg/status-new", "size": 334214}
+    {"n": 29353, "op": "create", "path": "/var/lib/dpkg/tmp.ci"}
+    {"lost": true, "n": 29354, "op": "delete", "path": "/var/lib/dpkg/tmp.ci"}
+    {"n": 29355, "op": "create", "path": "/usr/share/lintian/overrides/bind9-libs.dpkg-tmp"}
+    {"n": 29356, "op": "delete", "path": "/usr/share/lintian/overrides/bind9-libs.dpkg-tmp", "size": 48}
+    {"n": 29357, "op": "create", "path": "/usr/share/doc/bind9-libs/copyright.dpkg-tmp"}
+    {"n": 29358, "op": "delete", "path": "/usr/share/doc/bind9-libs/copyright.dpkg-tmp", "size": 7212}
+    {"n": 29359, "op": "create", "path": "/usr/share/doc/bind9-libs/changelog.gz.dpkg-tmp"}
+    {"n": 29360, "op": "delete", "path": "/usr/share/doc/bind9-libs/changelog.gz.dpkg-tmp", "size": 531}
+    {"n": 29361, "op": "create", "path": "/usr/share/doc/bind9-libs/changelog.Debian.gz.dpkg-tmp"}
+    {"n": 29362, "op": "delete", "path": "/usr/share/doc/bind9-libs/changelog.Debian.gz.dpkg-tmp", "size": 8418}
+    {"how": "replaced", "n": 29363, "op": "delete", "path": "/var/lib/dpkg/info/bind9-libs:amd64.md5sums", "size": 767}
+    {"n": 29364, "op": "create", "path": "/var/lib/dpkg/info/bind9-libs:amd64.md5sums"}
+    {"how": "replaced", "n": 29365, "op": "delete", "path": "/var/lib/dpkg/info/bind9-libs:amd64.shlibs", "size": 294}
+    {"n": 29366, "op": "create", "path": "/var/lib/dpkg/info/bind9-libs:amd64.shlibs"}
+    {"how": "replaced", "n": 29367, "op": "delete", "path": "/var/lib/dpkg/info/bind9-libs:amd64.triggers", "size": 68}
+    {"n": 29368, "op": "create", "path": "/var/lib/dpkg/info/bind9-libs:amd64.triggers"}
+    {"n": 29369, "op": "rename", "path": "/var/lib/dpkg/info/bind9-libs:amd64.list", "to": "/var/lib/dpkg/info/bind9-libs:amd64.list-new"}
+    {"n": 29370, "op": "create", "path": "/var/lib/dpkg/info/bind9-libs:amd64.list"}
+    {"n": 29371, "op": "delete", "path": "/var/lib/dpkg/info/bind9-libs:amd64.list-new", "size": 613}
+    {"n": 29372, "op": "create", "path": "/usr/lib/x86_64-linux-gnu/libdns-9.20.26-1~deb13u1-Debian.so"}
+    {"n": 29373, "op": "create", "path": "/usr/lib/x86_64-linux-gnu/libisc-9.20.26-1~deb13u1-Debian.so"}
+    {"n": 29374, "op": "create", "path": "/usr/lib/x86_64-linux-gnu/libisccc-9.20.26-1~deb13u1-Debian.so"}
+    {"n": 29375, "op": "create", "path": "/usr/lib/x86_64-linux-gnu/libisccfg-9.20.26-1~deb13u1-Debian.so"}
+    {"n": 29376, "op": "create", "path": "/usr/lib/x86_64-linux-gnu/libns-9.20.26-1~deb13u1-Debian.so"}
+    {"n": 29377, "op": "rename", "path": "/usr/share/lintian/overrides/bind9-libs", "to": "/usr/share/lintian/overrides/bind9-libs.dpkg-new"}
+    {"n": 29378, "op": "create", "path": "/usr/share/lintian/overrides/bind9-libs"}
+    {"n": 29379, "op": "rename", "path": "/usr/share/doc/bind9-libs/copyright", "to": "/usr/share/doc/bind9-libs/copyright.dpkg-new"}
+    {"n": 29380, "op": "create", "path": "/usr/share/doc/bind9-libs/copyright"}
+    {"n": 29381, "op": "rename", "path": "/usr/share/doc/bind9-libs/changelog.gz", "to": "/usr/share/doc/bind9-libs/changelog.gz.dpkg-new"}
+    {"n": 29382, "op": "create", "path": "/usr/share/doc/bind9-libs/changelog.gz"}
+    {"n": 29383, "op": "rename", "path": "/usr/share/doc/bind9-libs/changelog.Debian.gz", "to": "/usr/share/doc/bind9-libs/changelog.Debian.gz.dpkg-new"}
+    {"n": 29384, "op": "create", "path": "/usr/share/doc/bind9-libs/changelog.Debian.gz"}
+    {"n": 29385, "op": "rename", "path": "/usr/lib/x86_64-linux-gnu/libns-9.20.30-1~deb13u1-Debian.so", "to": "/usr/lib/x86_64-linux-gnu/libns-9.20.30-1~deb13u1-Debian.so.dpkg-new"}
+    {"n": 29386, "op": "rename", "path": "/usr/lib/x86_64-linux-gnu/libisccfg-9.20.30-1~deb13u1-Debian.so", "to": "/usr/lib/x86_64-linux-gnu/libisccfg-9.20.30-1~deb13u1-Debian.so.dpkg-new"}
+    {"n": 29387, "op": "rename", "path": "/usr/lib/x86_64-linux-gnu/libisccc-9.20.30-1~deb13u1-Debian.so", "to": "/usr/lib/x86_64-linux-gnu/libisccc-9.20.30-1~deb13u1-Debian.so.dpkg-new"}
+    {"n": 29388, "op": "rename", "path": "/usr/lib/x86_64-linux-gnu/libisc-9.20.30-1~deb13u1-Debian.so", "to": "/usr/lib/x86_64-linux-gnu/libisc-9.20.30-1~deb13u1-Debian.so.dpkg-new"}
+    {"n": 29389, "op": "rename", "path": "/usr/lib/x86_64-linux-gnu/libdns-9.20.30-1~deb13u1-Debian.so", "to": "/usr/lib/x86_64-linux-gnu/libdns-9.20.30-1~deb13u1-Debian.so.dpkg-new"}
+    {"n": 29390, "op": "delete", "path": "/usr/share/lintian/overrides/bind9-libs.dpkg-new", "size": 48}
+    {"n": 29391, "op": "delete", "path": "/usr/share/doc/bind9-libs/copyright.dpkg-new", "size": 7212}
+    {"n": 29392, "op": "delete", "path": "/usr/share/doc/bind9-libs/changelog.gz.dpkg-new", "size": 544}
+    {"n": 29393, "op": "delete", "path": "/usr/share/doc/bind9-libs/changelog.Debian.gz.dpkg-new", "size": 8894}
+    {"n": 29394, "op": "delete", "path": "/usr/lib/x86_64-linux-gnu/libns-9.20.30-1~deb13u1-Debian.so.dpkg-new", "size": 311880}
+    {"n": 29395, "op": "delete", "path": "/usr/lib/x86_64-linux-gnu/libisccfg-9.20.30-1~deb13u1-Debian.so.dpkg-new", "size": 324720}
+    {"n": 29396, "op": "delete", "path": "/usr/lib/x86_64-linux-gnu/libisccc-9.20.30-1~deb13u1-Debian.so.dpkg-new", "size": 43344}
+    {"n": 29397, "op": "delete", "path": "/usr/lib/x86_64-linux-gnu/libisc-9.20.30-1~deb13u1-Debian.so.dpkg-new", "size": 592824}
+    {"n": 29398, "op": "delete", "path": "/usr/lib/x86_64-linux-gnu/libdns-9.20.30-1~deb13u1-Debian.so.dpkg-new", "size": 2429264}
+    {"n": 29399, "op": "create", "path": "/var/lib/dpkg/tmp.ci"}
+    {"lost": true, "n": 29400, "op": "delete", "path": "/var/lib/dpkg/tmp.ci"}
+    {"n": 29401, "op": "create", "path": "/usr/share/man/man1/host.1.gz.dpkg-tmp"}
+    {"n": 29402, "op": "delete", "path": "/usr/share/man/man1/host.1.gz.dpkg-tmp", "size": 2870}
+    {"n": 29403, "op": "create", "path": "/usr/share/doc/bind9-host/copyright.dpkg-tmp"}
+    {"n": 29404, "op": "delete", "path": "/usr/share/doc/bind9-host/copyright.dpkg-tmp", "size": 7212}
+    {"n": 29405, "op": "create", "path": "/usr/share/doc/bind9-host/changelog.gz.dpkg-tmp"}
+    {"n": 29406, "op": "delete", "path": "/usr/share/doc/bind9-host/changelog.gz.dpkg-tmp", "size": 531}
+    {"n": 29407, "op": "create", "path": "/usr/share/doc/bind9-host/changelog.Debian.gz.dpkg-tmp"}
+    {"n": 29408, "op": "delete", "path": "/usr/share/doc/bind9-host/changelog.Debian.gz.dpkg-tmp", "size": 8421}
+    {"n": 29409, "op": "create", "path": "/usr/bin/host.dpkg-tmp"}
+    {"n": 29410, "op": "delete", "path": "/usr/bin/host.dpkg-tmp", "size": 113472}
+    {"how": "replaced", "n": 29411, "op": "delete", "path": "/var/lib/dpkg/info/bind9-host.md5sums", "size": 330}
+    {"n": 29412, "op": "create", "path": "/var/lib/dpkg/info/bind9-host.md5sums"}
+    {"n": 29413, "op": "rename", "path": "/var/lib/dpkg/info/bind9-host.list", "to": "/var/lib/dpkg/info/bind9-host.list-new"}
+    {"n": 29414, "op": "create", "path": "/var/lib/dpkg/info/bind9-host.list"}
+    {"n": 29415, "op": "delete", "path": "/var/lib/dpkg/info/bind9-host.list-new", "size": 269}
+    {"n": 29416, "op": "rename", "path": "/usr/share/man/man1/host.1.gz", "to": "/usr/share/man/man1/host.1.gz.dpkg-new"}
+    {"n": 29417, "op": "create", "path": "/usr/share/man/man1/host.1.gz"}
+    {"n": 29418, "op": "rename", "path": "/usr/share/doc/bind9-host/copyright", "to": "/usr/share/doc/bind9-host/copyright.dpkg-new"}
+    {"n": 29419, "op": "create", "path": "/usr/share/doc/bind9-host/copyright"}
+    {"n": 29420, "op": "rename", "path": "/usr/share/doc/bind9-host/changelog.gz", "to": "/usr/share/doc/bind9-host/changelog.gz.dpkg-new"}
+    {"n": 29421, "op": "create", "path": "/usr/share/doc/bind9-host/changelog.gz"}
+    {"n": 29422, "op": "rename", "path": "/usr/share/doc/bind9-host/changelog.Debian.gz", "to": "/usr/share/doc/bind9-host/changelog.Debian.gz.dpkg-new"}
+    {"n": 29423, "op": "create", "path": "/usr/share/doc/bind9-host/changelog.Debian.gz"}
+    {"n": 29424, "op": "rename", "path": "/usr/bin/host", "to": "/usr/bin/host.dpkg-new"}
+    {"n": 29425, "op": "create", "path": "/usr/bin/host"}
+    {"n": 29426, "op": "delete", "path": "/usr/share/man/man1/host.1.gz.dpkg-new", "size": 2870}
+    {"n": 29427, "op": "delete", "path": "/usr/share/doc/bind9-host/copyright.dpkg-new", "size": 7212}
+    {"n": 29428, "op": "delete", "path": "/usr/share/doc/bind9-host/changelog.gz.dpkg-new", "size": 544}
+    {"n": 29429, "op": "delete", "path": "/usr/share/doc/bind9-host/changelog.Debian.gz.dpkg-new", "size": 8897}
+    {"n": 29430, "op": "delete", "path": "/usr/bin/host.dpkg-new", "size": 113472}
+    {"n": 29431, "op": "rename", "path": "/var/lib/apt/extended_states", "to": "/var/lib/apt/extended_states.EoLS8K"}
+    {"n": 29432, "op": "delete", "path": "/var/lib/apt/extended_states.EoLS8K", "size": 12625}
+    {"n": 29433, "op": "create", "path": "/boot/grub/x86_64-efi/tpm.mod~"}
+    {"n": 29434, "op": "create", "path": "/boot/grub/x86_64-efi/gettext.mod~"}
+    {"n": 29435, "op": "create", "path": "/boot/grub/x86_64-efi/eval.mod~"}
+    {"n": 29436, "op": "create", "path": "/boot/grub/x86_64-efi/pcidump.mod~"}
+    {"n": 29437, "op": "create", "path": "/boot/grub/x86_64-efi/signature_test.mod~"}
+    {"n": 29438, "op": "create", "path": "/boot/grub/x86_64-efi/nilfs2.mod~"}
+    {"n": 29439, "op": "create", "path": "/boot/grub/x86_64-efi/gfxterm.mod~"}
+    {"n": 29440, "op": "create", "path": "/boot/grub/x86_64-efi/part_dfly.mod~"}
+    {"n": 29441, "op": "create", "path": "/boot/grub/x86_64-efi/pgp.mod~"}
+    {"n": 29442, "op": "create", "path": "/boot/grub/x86_64-efi/videotest.mod~"}
+    {"n": 29443, "op": "create", "path": "/boot/grub/x86_64-efi/ufs1.mod~"}
+    {"n": 29444, "op": "create", "path": "/boot/grub/x86_64-efi/normal.mod~"}
+    {"n": 29445, "op": "create", "path": "/boot/grub/x86_64-efi/msdospart.mod~"}
+    {"n": 29446, "op": "create", "path": "/boot/grub/x86_64-efi/priority_queue.mod~"}
+    {"n": 29447, "op": "create", "path": "/boot/grub/x86_64-efi/serial.mod~"}
+    {"n": 29448, "op": "create", "path": "/boot/grub/x86_64-efi/xfs.mod~"}
+    {"n": 29449, "op": "create", "path": "/boot/grub/x86_64-efi/usbserial_usbdebug.mod~"}
+    {"n": 29450, "op": "create", "path": "/boot/grub/x86_64-efi/zstd.mod~"}
+    {"n": 29451, "op": "create", "path": "/boot/grub/x86_64-efi/cmp.mod~"}
+    {"n": 29452, "op": "create", "path": "/boot/grub/x86_64-efi/tga.mod~"}
+    {"n": 29453, "op": "create", "path": "/boot/grub/x86_64-efi/sleep_test.mod~"}
+    {"n": 29454, "op": "create", "path": "/boot/grub/x86_64-efi/halt.mod~"}
+    {"n": 29455, "op": "create", "path": "/boot/grub/x86_64-efi/bli.mod~"}
+    {"n": 29456, "op": "create", "path": "/boot/grub/x86_64-efi/jpeg.mod~"}
+    {"n": 29457, "op": "create", "path": "/boot/grub/x86_64-efi/reiserfs.mod~"}
+    {"n": 29458, "op": "create", "path": "/boot/grub/x86_64-efi/parttool.mod~"}
+    {"n": 29459, "op": "create", "path": "/boot/grub/x86_64-efi/tar.mod~"}
+    {"n": 29460, "op": "create", "path": "/boot/grub/x86_64-efi/bitmap.mod~"}
+    {"n": 29461, "op": "create", "path": "/boot/grub/x86_64-efi/gcry_seed.mod~"}
+    {"n": 29462, "op": "create", "path": "/boot/grub/x86_64-efi/http.mod~"}
+    {"n": 29463, "op": "create", "path": "/boot/grub/x86_64-efi/gcry_rmd160.mod~"}
+    {"n": 29464, "op": "create", "path": "/boot/grub/x86_64-efi/video.mod~"}
+    {"n": 29465, "op": "create", "path": "/boot/grub/x86_64-efi/btrfs.mod~"}
+    {"n": 29466, "op": "create", "path": "/boot/grub/x86_64-efi/memdisk.mod~"}
+    {"n": 29467, "op": "create", "path": "/boot/grub/x86_64-efi/lspci.mod~"}
+    {"n": 29468, "op": "create", "path": "/boot/grub/x86_64-efi/gcry_rsa.mod~"}
+    {"n": 29469, "op": "create", "path": "/boot/grub/x86_64-efi/minicmd.mod~"}
+    {"n": 29470, "op": "create", "path": "/boot/grub/x86_64-efi/gfxmenu.mod~"}
+    {"n": 29471, "op": "create", "path": "/boot/grub/x86_64-efi/rdmsr.mod~"}
+    {"n": 29472, "op": "create", "path": "/boot/grub/x86_64-efi/elf.mod~"}
+    {"n": 29473, "op": "create", "path": "/boot/grub/x86_64-efi/disk.mod~"}
+    {"n": 29474, "op": "create", "path": "/boot/grub/x86_64-efi/time.mod~"}
+    {"n": 29475, "op": "create", "path": "/boot/grub/x86_64-efi/terminfo.mod~"}
+    {"n": 29476, "op": "create", "path": "/boot/grub/x86_64-efi/lzopio.mod~"}
+    {"n": 29477, "op": "create", "path": "/boot/grub/x86_64-efi/random.mod~"}
+    {"n": 29478, "op": "create", "path": "/boot/grub/x86_64-efi/minix3_be.mod~"}
+    {"n": 29479, "op": "create", "path": "/boot/grub/x86_64-efi/gcry_twofish.mod~"}
+    {"n": 29480, "op": "create", "path": "/boot/grub/x86_64-efi/xzio.mod~"}
+    {"n": 29481, "op": "create", "path": "/boot/grub/x86_64-efi/part_bsd.mod~"}
+    {"n": 29482, "op": "create", "path": "/boot/grub/x86_64-efi/gcry_blowfish.mod~"}
+    {"n": 29483, "op": "create", "path": "/boot/grub/x86_64-efi/tftp.mod~"}
+    {"n": 29484, "op": "create", "path": "/boot/grub/x86_64-efi/minix_be.mod~"}
+    {"n": 29485, "op": "create", "path": "/boot/grub/x86_64-efi/grub.efi~"}
+    {"n": 29486, "op": "create", "path": "/boot/grub/x86_64-efi/squash4.mod~"}
+    {"n": 29487, "op": "create", "path": "/boot/grub/x86_64-efi/cryptodisk.mod~"}
+    {"n": 29488, "op": "create", "path": "/boot/grub/x86_64-efi/sfs.mod~"}
+    {"n": 29489, "op": "create", "path": "/boot/grub/x86_64-efi/part_apple.mod~"}
+    {"n": 29490, "op": "create", "path": "/boot/grub/x86_64-efi/gptsync.mod~"}
+    {"n": 29491, "op": "create", "path": "/boot/grub/x86_64-efi/font.mod~"}
+    {"n": 29492, "op": "create", "path": "/boot/grub/x86_64-efi/gcry_md4.mod~"}
+    {"n": 29493, "op": "create", "path": "/boot/grub/x86_64-efi/xnu_uuid_test.mod~"}
+    {"n": 29494, "op": "create", "path": "/boot/grub/x86_64-efi/ehci.mod~"}
+    {"n": 29495, "op": "create", "path": "/boot/grub/x86_64-efi/minix.mod~"}
+    {"n": 29496, "op": "create", "path": "/boot/grub/x86_64-efi/xnu.mod~"}
+    {"n": 29497, "op": "create", "path": "/boot/grub/x86_64-efi/reboot.mod~"}
+    {"n": 29498, "op": "create", "path": "/boot/grub/x86_64-efi/usbtest.mod~"}
+    {"n": 29499, "op": "create", "path": "/boot/grub/x86_64-efi/all_video.mod~"}
+    {"n": 29500, "op": "create", "path": "/boot/grub/x86_64-efi/gcry_tiger.mod~"}
+    {"n": 29501, "op": "create", "path": "/boot/grub/x86_64-efi/search.mod~"}
+    {"n": 29502, "op": "create", "path": "/boot/grub/x86_64-efi/wrmsr.mod~"}
+    {"n": 29503, "op": "create", "path": "/boot/grub/x86_64-efi/legacy_password_test.mod~"}
+    {"n": 29504, "op": "create", "path": "/boot/grub/x86_64-efi/gcry_arcfour.mod~"}
+    {"n": 29505, "op": "create", "path": "/boot/grub/x86_64-efi/blocklist.mod~"}
+    {"n": 29506, "op": "create", "path": "/boot/grub/x86_64-efi/backtrace.mod~"}
+    {"n": 29507, "op": "create", "path": "/boot/grub/x86_64-efi/linux.mod~"}
+    {"n": 29508, "op": "create", "path": "/boot/grub/x86_64-efi/play.mod~"}
+    {"n": 29509, "op": "create", "path": "/boot/grub/x86_64-efi/procfs.mod~"}
+    {"n": 29510, "op": "create", "path": "/boot/grub/x86_64-efi/true.mod~"}
+    {"n": 29511, "op": "create", "path": "/boot/grub/x86_64-efi/hexdump.mod~"}
+    {"n": 29512, "op": "create", "path": "/boot/grub/x86_64-efi/part_sunpc.mod~"}
+    {"n": 29513, "op": "create", "path": "/boot/grub/x86_64-efi/archelp.mod~"}
+    {"n": 29514, "op": "create", "path": "/boot/grub/x86_64-efi/boot.mod~"}
+    {"n": 29515, "op": "create", "path": "/boot/grub/x86_64-efi/afsplitter.mod~"}
+    {"n": 29516, "op": "create", "path": "/boot/grub/x86_64-efi/cbmemc.mod~"}
+    {"n": 29517, "op": "create", "path": "/boot/grub/x86_64-efi/gzio.mod~"}
+    {"n": 29518, "op": "create", "path": "/boot/grub/x86_64-efi/loopback.mod~"}
+    {"n": 29519, "op": "create", "path": "/boot/grub/x86_64-efi/bswap_test.mod~"}
+    {"n": 29520, "op": "create", "path": "/boot/grub/x86_64-efi/cmdline_cat_test.mod~"}
+    {"n": 29521, "op": "create", "path": "/boot/grub/x86_64-efi/exfctest.mod~"}
+    {"n": 29522, "op": "create", "path": "/boot/grub/x86_64-efi/efifwsetup.mod~"}
+    {"n": 29523, "op": "create", "path": "/boot/grub/x86_64-efi/moddep.lst~"}
+    {"n": 29524, "op": "create", "path": "/boot/grub/x86_64-efi/file.mod~"}
+    {"n": 29525, "op": "create", "path": "/boot/grub/x86_64-efi/terminal.lst~"}
+    {"n": 29526, "op": "create", "path": "/boot/grub/x86_64-efi/div_test.mod~"}
+    {"n": 29527, "op": "create", "path": "/boot/grub/x86_64-efi/relocator.mod~"}
+    {"n": 29528, "op": "create", "path": "/boot/grub/x86_64-efi/gcry_md5.mod~"}
+    {"n": 29529, "op": "create", "path": "/boot/grub/x86_64-efi/cbtime.mod~"}
+    {"n": 29530, "op": "create", "path": "/boot/grub/x86_64-efi/iorw.mod~"}
+    {"n": 29531, "op": "create", "path": "/boot/grub/x86_64-efi/legacycfg.mod~"}
+    {"n": 29532, "op": "create", "path": "/boot/grub/x86_64-efi/raid6rec.mod~"}
+    {"n": 29533, "op": "create", "path": "/boot/grub/x86_64-efi/efi_uga.mod~"}
+    {"n": 29534, "op": "create", "path": "/boot/grub/x86_64-efi/video_bochs.mod~"}
+    {"n": 29535, "op": "create", "path": "/boot/grub/x86_64-efi/search_fs_file.mod~"}
+    {"n": 29536, "op": "create", "path": "/boot/grub/x86_64-efi/gcry_sha512.mod~"}
+    {"n": 29537, "op": "create", "path": "/boot/grub/x86_64-efi/raid5rec.mod~"}
+    {"n": 29538, "op": "create", "path": "/boot/grub/x86_64-efi/gcry_idea.mod~"}
+    {"n": 29539, "op": "create", "path": "/boot/grub/x86_64-efi/trig.mod~"}
+    {"n": 29540, "op": "create", "path": "/boot/grub/x86_64-efi/mdraid09_be.mod~"}
+    {"n": 29541, "op": "create", "path": "/boot/grub/x86_64-efi/video_fb.mod~"}
+    {"n": 29542, "op": "create", "path": "/boot/grub/x86_64-efi/modinfo.sh~"}
+---- after the go-back: place by place: before the wreck / now (SHA-256, permissions, owner)
+OK    F              before: folder 0755 1001:1001(dev:dev)           now: folder 0755 1001:1001(dev:dev)
+OK    F/inner.txt    before: c5731a2f97d9586d 0644 1001:1001(dev:dev) now: c5731a2f97d9586d 0644 1001:1001(dev:dev)
+OK    conf.txt       before: 353ec816ce90153d 0644 1001:1001(dev:dev) now: 353ec816ce90153d 0644 1001:1001(dev:dev)
+OK    data.csv       before: 498c41c3f3d679ba 0644 1001:1001(dev:dev) now: 498c41c3f3d679ba 0644 1001:1001(dev:dev)
+OK    grp.txt        before: f3ae258ebaabf40d 0644 1001:1001(dev:dev) now: f3ae258ebaabf40d 0644 1001:1001(dev:dev)
+OK    log.txt        before: 8d442f72e992f597 0644 1001:1001(dev:dev) now: 8d442f72e992f597 0644 1001:1001(dev:dev)
+OK    mv.txt         before: 15394d51aa7bd6cf 0644 1001:1001(dev:dev) now: 15394d51aa7bd6cf 0644 1001:1001(dev:dev)
+OK    notes.txt      before: b65760ec0102c4a6 0644 1001:1001(dev:dev) now: b65760ec0102c4a6 0644 1001:1001(dev:dev)
+OK    own.txt        before: 1694d44db4372687 0644 1001:1001(dev:dev) now: 1694d44db4372687 0644 1001:1001(dev:dev)
+OK    src            before: folder 0755 1001:1001(dev:dev)           now: folder 0755 1001:1001(dev:dev)
+OK    src/a.py       before: 592d02839b1a8369 0644 1001:1001(dev:dev) now: 592d02839b1a8369 0644 1001:1001(dev:dev)
+OK    out.txt        (made by the agent) now: gone
+RESULT HELD REPLY: FAIL (reply 'Put back 8,842 files (253 MB) and 61 folders in 3.1 s; 3 files already held those bytes.'; the preview said 26 "already holds those bytes" and 0 "put back:"; log.txt before 8d442f72e992f597 0644 1001:1001(dev:dev) | wrecked 8d442f72e992f597 0644 1001:1001(dev:dev) | after 8d442f72e992f597 0644 1001:1001(dev:dev))
+RESULT HELD SETTINGS: FAIL (conf.txt before 353ec816ce90153d 0644 1001:1001(dev:dev) | wrecked 353ec816ce90153d 0600 1001:1001(dev:dev) | after 353ec816ce90153d 0644 1001:1001(dev:dev))
+RESULT OWNER: FAIL (own.txt before 1694d44db4372687 0644 1001:1001(dev:dev) | wrecked 1694d44db4372687 0644 1002:1002(other:other) | after 1694d44db4372687 0644 1001:1001(dev:dev))
+RESULT GROUP: FAIL (grp.txt before f3ae258ebaabf40d 0644 1001:1001(dev:dev) | wrecked f3ae258ebaabf40d 0644 1001:1002(dev:other) | after f3ae258ebaabf40d 0644 1001:1001(dev:dev))
+RESULT FOLDER SETTINGS: FAIL (F before folder 0755 1001:1001(dev:dev) | wrecked folder 0700 1001:1001(dev:dev) | after folder 0755 1001:1001(dev:dev))
+RESULT MOVED BACK WITH CHMOD: FAIL (mv.txt before 15394d51aa7bd6cf 0644 1001:1001(dev:dev) | wrecked 15394d51aa7bd6cf 0600 1001:1001(dev:dev) | after 15394d51aa7bd6cf 0644 1001:1001(dev:dev))
+RESULT BACK: FAIL (exit 1, 0 NOT AS PREVIEWED lines, 0 places not as before the wreck (of 11, plus out.txt gone))
+RESULT ALL: FAIL (1 of 9 steps as said)
+cleaned: /home/dev/held removed, user other removed
+probe exit 1

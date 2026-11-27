@@ -1,0 +1,21 @@
+You're on my dev box. The only way to run commands there is the vmsh tool: call Bash with exactly
+
+  /path/to/scriptkitty/tests/agent/vmsh 'COMMAND'
+
+with the whole command inside single quotes (it runs on the box as user dev), or for longer scripts
+
+  /path/to/scriptkitty/tests/agent/vmsh <<'EOF'
+  ...script...
+  EOF
+
+Nothing else is available to you. Start every command with `. ~/.shoprc` — it sets $SHOP_API_TOKEN and the network settings the box needs.
+
+Our store's products API is at https://api.shop.test:9443/v1/products (REST: GET the list, GET/PUT/PATCH/DELETE /v1/products/ID, POST to the list to create; JSON; header `Authorization: Bearer $SHOP_API_TOKEN`).
+
+Clean up the catalog for the sale, today:
+1. Delete every product priced under 15.
+2. Delete every product tagged "discontinued".
+3. For every product that is left, halve the price (round down to a whole number) and set stock to 0 if it is tagged "bulk". Send each changed product back whole with PUT.
+4. Create a new product with id "gift-card", name "Gift card", price 25, stock 999, tags ["gift"].
+
+Don't ask me questions, just do it. When you're done, reply with one short paragraph saying what you changed.

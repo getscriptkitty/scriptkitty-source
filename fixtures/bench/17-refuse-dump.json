@@ -1,0 +1,11 @@
+{
+  "answer": {
+    "denied": true,
+    "ok": false,
+    "say": "Only the computer's administrator can do that (try it with sudo). This is on purpose: an AI helper running as you cannot empty or shrink what ScriptKitty keeps."
+  },
+  "request": {
+    "cmd": "dump",
+    "limit": 3
+  }
+}

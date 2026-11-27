@@ -1,0 +1,347 @@
+# ScriptKitty: the local core
+
+An undo button for a computer that AI agents work on. A small background service keeps old versions of the files on
+this machine's own disks, its Docker containers and volumes, its systemd units and a local PostgreSQL,
+and is built to keep a copy of each thing before it is deleted or changed. A disk that can be taken
+out (USB, a card) or that somebody mounted by hand is kept only when asked: `sudo sk keep DISK`. The `sk` command puts
+back what was kept: one change, or all of it as it was at a bookmark or a clock time. A clock
+time is less exact than a bookmark for a file a program was writing then: that file is named
+and left as it is. Some places and some
+kinds of change are not kept: `sk status` lists the places, and `DESIGN.md` section 6 lists the
+rest.
+
+**This is prototype software. It has run only in throwaway test machines. Do not install it on a
+machine that holds anything you care about.**
+
+## Known issues
+
+These lines are taken from the site's limits page (sk.scriptkitty.info/limits, source `site/limits.html`), which
+has the full list, in its own words. Nothing here is softened.
+
+- ScriptKitty is in testing on Linux, Windows and macOS and has run only in throwaway test machines. Until it leaves
+  testing, put it on a machine you can lose.
+- **Not safe yet on a computer that other people log in to.** On Linux, the worst holes are now closed. The other
+  attacks have not been tested on macOS or Windows yet, so treat ScriptKitty as unsafe on a shared Mac or Windows
+  computer too.
+- Found by the break test on 26 Nov (Linux), not fixed yet:
+  - A file put back after a delete, then changed in place, does not go back to the bookmark's bytes on a second
+    go-back to the same bookmark. The go-back says it worked. (4 of 4 runs.)
+  - A file renamed over while another program still holds it open comes back with what that program wrote after the
+    rename. The go-back says a program still has an old copy open, but not that the file came back with that
+    program's later writes. (6 of 6 runs.)
+  - A go-back to a clock time run right after a big burst of changes left 8 small files missing and did not name
+    them. Runs of this case have not agreed with each other, with or without a wait first.
+- On Windows and on a Mac: a file ScriptKitty never wrote down as made, because its service was stopped or had not
+  heard of the file yet, is not named if it was made after the newest copy and then lost with no change written
+  down. A go-back to a clock time, not a bookmark, reads the copy only in the folders it puts something back in, so a
+  file lost with no change written down, in a folder nothing else in that go-back touched, can go unnamed.
+- On a Mac: a very large folder delete is not fully recorded. A Mac go-back now waits for the service to write those
+  deletes down (up to five minutes) and, if it is still behind, puts nothing back and says how far behind it is,
+  instead of reporting success; this is checked on a stand-in for the Mac's file events, not yet rerun on a real Mac.
+  The deletes themselves are still not all written down.
+- On Windows: after a very large folder delete, about 20,000 files, ScriptKitty can be minutes behind. The go-back
+  then waits up to five minutes and, if it is still behind, puts nothing back and says why, instead of reporting
+  success.
+- A flood of renames: the fix is on Linux. Not yet measured on Windows or a Mac.
+
+The examiner's workspace (`exam/`), the internal plan and handoff notes, raw run logs and build output are kept in
+the private repo and are not in this one, so a reference to `exam/...` in these files points at a file you will not
+find here.
+
+## Download
+
+The release page carries these files. Their SHA-256 sums are written here at build time by `tools/fill-downloads.sh`.
+
+<!-- downloads:start (filled by tools/fill-downloads.sh at build time; do not edit by hand) -->
+Not built yet.
+<!-- downloads:end -->
+
+It does not read commands and does not ask the agent for anything: no approvals, no prompts. It
+is built to stay out of a program's way, and there are known cases where it does not:
+
+- When a disk has no room for a copy, a change to a file there goes through with no copy kept.
+  ScriptKitty never refuses a change because the disk is full. Its own copies take room,
+  though: on a nearly full disk a program can be told "No space left on device" for a write
+  that would have fitted without ScriptKitty. For a change that got no copy, `sk status` names
+  the file and the moment, and what is in the way when a bookmark's copy takes the room; a
+  go-back over that moment cannot put that file back and says so. Deleting files on that disk
+  gives no room back while their copies are kept:
+  `sudo sk free PATH` does, and so does the end of the keep time.
+- A go-back needs room too: it keeps how a file is now before it puts the old version back, so
+  that the go-back can itself be taken back. On a full disk it puts the old version back
+  anyway and names that file as one this go-back cannot take back. (Checked on the Pi with the
+  disk's room made up; not yet run on a full disk.)
+- When ScriptKitty's own copy of a file fails for another reason than a full disk (a failing
+  disk, for one), the change goes through with no copy kept. `sk status` lists the file under
+  "Could not protect", and a go-back over that moment names the file and leaves it. (Read in
+  the code; not tried yet. On the build before, nothing was written down and a go-back could
+  leave that file changed without saying so.) The older copy ScriptKitty held of that file is
+  then set aside in its store: no go-back can use it, it takes room that `sk status` does not
+  count, until the room comes back when the service next starts (read in the code, not tried;
+  `DESIGN.md` section 6, point 24).
+- On a nearly full disk a write can wait. How long is not given here.
+- `sk status` says how much room ScriptKitty is holding on each disk: the old copies, and the
+  copies of files as they are now that it keeps ready for their next change. A copy that is
+  still being taken is not in the figure yet. (Counting the ready copies is new: read in the
+  code; not yet shown by the examiner's runs. Before, a disk could read "holding 0 B" with
+  tens of megabytes taken.)
+- Opening a file to read it is never held, never refused and never written down. One corner is
+  left. When another program has that file open for writing, the kept copy of it is old, and
+  the service cannot tell whether an open is for reading, that open waits for the copy as a
+  writer's would (with no room on the disk: about a second), then goes through. `sk status`
+  then says the file was opened and that it could not tell whether it would be changed; it does
+  not call that a change. The service cannot tell for: a program that opens files through
+  io_uring or with the `openat2` call; a program one of whose threads is busy at that same
+  instant, or is opening a file for writing at that same instant; a 32-bit program; a program
+  with more than 64 threads; a program that reaches its files through overlayfs (most programs
+  inside containers); most programs while the disk is being opened tens of thousands of times a
+  second; and every program on a machine that is not x86-64, where eCryptfs is loaded, or whose
+  kernel does not show the administrator where a program's threads are (`CONFIG_STACKTRACE`
+  off).
+- On an ext4 disk, a file over 4 KB (a new one once it passes 64 KB) carries a second name in the
+  service's store, so its link count reads 2. On btrfs, and on xfs unless it was made without
+  shared blocks, no file carries one.
+  logrotate skips such a log unless its rule says `allowhardlink`, and a lock made by counting a
+  file's names can fail. `sk status` says how many files carry one. The way big files are kept
+  on ext4 is being rebuilt so that no file carries a second name there either.
+- On btrfs and xfs a big file that is deleted while a program is still writing it, or in the
+  moment before the service has looked at it again after a change, comes back as it was when
+  the service last looked; the undo says so ("it came back as it was when last saved; a later
+  change was not caught in time"). A file in use as a
+  disk (a swap file, a mounted image) is not kept there; `sk status` lists it.
+- Swap files on btrfs and xfs are not kept. A file that held data, is made into swap space with
+  `mkswap` and then switched on with `swapon` loses the kept copy of that data at the `swapon`
+  (the system refuses a swap file while a copy shares its blocks); `sk status` names the file and
+  the moment. Until the `swapon`, a `mkswap` on the wrong file can be undone.
+- A disk the service keeps is held by it: `umount` answers "target is busy". On a disk it keeps
+  that message means ScriptKitty. `sudo sk letgo DISK` lets go of the disk; it returns when
+  everything of ScriptKitty's is written and nothing of ScriptKitty's holds the disk, and after it
+  `umount` works as it always does. `sk status` prints that command under each such disk. From
+  then on nothing that changes on the disk can be undone, until `sudo sk keep DISK`. The command
+  also works while the service is stopped: what holds the disk then is a hold the service left
+  on its hidden folder there, and `sudo sk letgo DISK` takes it off.
+- So that taking a disk out stays as safe as it is without ScriptKitty, a disk that can be taken
+  out (USB, a card) and a disk this computer does not mount by itself at start-up are not kept
+  at all unless you ask. Nothing on them is kept and nothing on them can be undone. `sk status`
+  says under its first line how many disks are not kept, and names each one under "Disks"
+  with the command that starts keeping it.
+- `sudo sk keep DISK` lasts until `sudo sk letgo DISK`. A disk taken out the proper way
+  (let go, unmount, unplug) is therefore not kept when it is plugged in again: ask again. A
+  disk that went away without `sk letgo` (pulled out, or the computer restarted) is kept
+  again when it is mounted at the same folder.
+- A disk that carries a `.scriptkitty` folder made on another computer is not kept, and that
+  folder is never touched: it holds the other computer's old copies. `sudo sk keep` refuses
+  such a disk and says why, and `sk-reset` leaves the folder alone and names it.
+- The keep time is only rough for databases. Their changes are let go by whole stretches of the
+  change log, and a fresh base copy of the databases is taken at most once an hour. A database
+  change is kept for at least the keep time and can stay up to twice that long; with a keep
+  time under an hour, up to an hour more. `sk keep` and `sk status` say so.
+- While a go-back puts database tables back, a program that reads or writes one of them waits.
+  A program that was writing to such a table may get an error from the database and has to try
+  again. A database that is put back whole is closed for that time, and its programs are
+  disconnected.
+- Rows a program saved in a database while a go-back was running are not thrown away. They are
+  in the file the reply names, with the command that loads it. Taking the go-back back
+  (`sk back mN`, the reply names the bookmark) returns them too when that database was the only
+  thing the go-back had to close; when one go-back deals with several databases or tables, the
+  reply says in plain words which rows are only in the named files.
+- A big file that a program is still making when you take a bookmark (a download, an export, a
+  disk image: anything over 64 KB on an ext4 disk that began empty and is not closed yet) has no
+  copy from that moment. Going back to that bookmark leaves that file as it is, names it, and
+  ends with an error code. `sk status` names such files for the newest bookmark only, and
+  only until the service restarts.
+- Found in a break test on 26 Nov (a Debian 13 test VM, this build), cases where a go-back did not put everything back:
+  a file that a go-back had put back, then changed in place, was not back to its bookmark bytes by a second go-back
+  to the same bookmark (four runs); of two files that other programs held open and that were renamed over, one did
+  not come back as it was; and a go-back run right after the change, with no wait, left 8 files missing (an 800 MB
+  file changed and deleted with 5,000 other files deleted at the same time) and 67 files missing (the clock had been
+  set back two hours between the bookmark and the change). With a wait before the go-back, the last two came back whole.
+
+`DESIGN.md` section 6 has the list as far as it is known.
+
+## What is in this folder
+
+| Path | What it is |
+|---|---|
+| `DESIGN.md` | How it works, what it costs, what it cannot do and why. Start here. |
+| `skd/daemon.py` | The service. |
+| `skd/cli.py` | The `sk` command. |
+| `skd/adapters.py` | Docker containers and volumes, systemd units. |
+| `skd/pgtrash.py` | The trash can for a local PostgreSQL. |
+| `skd/cloud.py` | The cloud engine: a go-between for an agent's web and cloud calls (below). |
+| `skd/sysx.py` | The kernel calls the service uses. |
+| `install.sh` | Installs and starts it (inside the machine to protect; needs root). `--uninstall` removes the program but leaves the old copies it kept, in a hidden folder on each disk (`sk-reset --wipe-only` before uninstalling deletes them). On Linux the desktop cat window and tray are off by default (the `sk` command is the product); `sudo env SK_WINDOW=1 ./install.sh` sets them up too. |
+| `sandbox/build.sh` | Builds the fenced test VM from nothing, and destroys it again. |
+| `sandbox/sbx` | The one door into that VM: copy the code in, run a script. |
+| `tests/` | The builder's own probes, cost script and hand tests, with their raw output. |
+| `exam/` | The examiner's cases, findings and verdict table. Not written by the builder. Kept in the private repo, not in this one. |
+| `bench/` | The builder's first port of the 12 Nov bench. `exam/` is what counts. |
+
+## Does it work?
+
+It has run in test machines, not yet on a person's own computer. The records of those runs are in this tree: `tests/agent/real/REPORT.md` (real Claude Code agents wrecking made-up data, one go-back each, with the cloud rows), `tests/mac/REAL-RUN.md` (the Mac runs) and `sandbox/winrec/README.md` (the Windows runs). Read them for what was run and what was not; the lists in this file of what it cannot undo are the other half.
+
+## Trying it (in the test VM only)
+
+```
+sandbox/build.sh up
+sandbox/sbx sync
+sandbox/sbx run <<< 'bash /opt/scriptkitty-src/install.sh'
+sandbox/sbx run <<< 'sk'
+sandbox/build.sh destroy
+```
+
+`build.sh up` needs a Proxmox host reachable over ssh (its name in `SK_PVE_HOST`, default `proxmox`; local
+settings can live in `~/.config/scriptkitty/sandbox.env`, see `sandbox/build.sh`) that holds Debian 13's cloud image, and
+it refuses to start unless 3 GB of memory would stay free on that host. The VM gets no mounts, no
+keys and no accounts, and it cannot reach the local network.
+
+## The commands
+
+```
+sk                  how things are, and the latest changes
+sk list             the changes it saw lately, newest at the bottom
+sk undo 12          put back what change number 12 did to your files
+sk undo --last      undo the most recent change
+sk show 12          see which files change 12 touched
+sk back 10m         put what was kept back like it was 10 minutes ago
+sk back 14:32       go back to a time today (also: 2h, 1d, m1234)
+sk back 1h --only ~/project    go back, but only for one folder
+sk mark             save a bookmark in time; prints m1234 for sk back m1234
+sk space            how much room the old copies take
+sudo sk keep 3d     keep old copies for 3 days (the default is 1 day); sk keep alone shows it
+sk held             files that have no room for a copy, and changes waiting for room right now
+sudo sk free PATH   let go, for good, of the old copies kept for a file or folder
+sudo sk free --disk /mnt/disk   the same for everything kept on one disk, oldest first: it shows the
+                    cost first; --yes does it, --oldest 500MB gives back only that much
+sudo sk keep /mnt/disk      keep old versions on a disk that is not kept by default
+sudo sk letgo /mnt/disk     let go of a disk, so that it can be unmounted
+```
+
+A clock time (`10m`, `14:32`) cannot be exact for a file that a program was writing at that
+time. The go-back names such a file, leaves it as it is now and ends with an error code; it
+does not put it back. A bookmark is more exact, because `sk mark` looks at each file at that
+moment: `sk mark` first, then `sk back m1234` (for a big file still being made, see the limit
+above). Times in
+minutes, hours or days are taken to the whole second. (Read in the code; not yet shown by the
+examiner's runs. On the build before, such a file could be left without a word.)
+
+Add `--json` to any command for scripts. An ordinary user can undo only what they could have
+changed by hand. In a go-back to a time, changes that were someone else's are left alone and
+counted in a closing line (sudo includes them). A change asked for by number that is not theirs
+is not undone, and the reply says it needs sudo.
+
+## Cloud calls
+
+The cloud engine is a second small service. It holds the real keys and the agent gets stand-ins; the agent
+talks to the web through it. Reads pass straight through. A call that makes something is written down. A
+call that deletes or overwrites something waits while that thing is read and kept, then goes on; `sk back`
+and `sk undo` put it back like a file. It never stops a call: when no copy can be taken, the call goes on
+and the diary says so. There are no connectors: one recipe shape serves every API (read the same address
+before, write it back after), and a model can write a recipe for a kind of call the plain one cannot
+handle (off unless set; the recipe stays on this computer).
+
+```
+sudo sk cloud setup                         make its certificate and start it; says where the proxy's password is kept, never prints it
+sudo sk cloud setup --show                  the same, and prints the lines for the agent, password included
+sudo sk cloud add-key GITHUB_TOKEN --host api.github.com    hold a key (read from input); prints the stand-in
+sudo sk cloud env                           the lines to give the agent (proxy with its password, certificate, stand-ins)
+sk cloud status        sk cloud list        sudo sk cloud undo ID
+```
+
+Tried on this Pi against a made-up API on the same machine (`tests/cloud/`), and in throwaway test VMs with a real
+Claude Code agent against MinIO's public playground, a hosted Neon Postgres and a hosted dynv6 DNS zone, and against
+open-source APIs run on the VM (`tests/agent/real/REPORT.md`). Never against AWS, Google Cloud, Azure or GitHub. Not covered: HTTP/2 and gRPC (list such hosts under "tunnel" in its settings:
+passed through blind, unprotected), S3 uploads signed chunk by chunk, presigned links.
+
+An undo puts the kept version back over whatever is there now. In a break test on 26 Nov (the Pi, a made-up API), after
+the agent's change a person saved a newer version of the same thing: `sudo sk cloud undo ID` replaced that newer version
+with the kept one and the reply did not say so, and a second `sudo sk cloud undo ID` of the same line replaced it again.
+
+## Limits, said plainly
+
+- **A go-back's preview is a dry run of that go-back, and promises only what it measured** (22 Nov, row 13). `sk back 10m
+  --dry-run` (on Linux; `sudo sk back 10m --dry-run` on a Mac, `sk back 10m --dry-run` in an administrator's PowerShell on
+  Windows), and the window's confirm before Go back, walk the very go-back with nothing written and no bookmark: the
+  same selection, the same checks (is the same file there, is the kept copy still there, may this person write there, is a
+  folder empty) and the same refusals. They list, per place, what it will hold afterwards (a file and the SHA-256 of the
+  copy it comes back from, a folder made again, a thing taken away, a thing moved back) and what will not come back and
+  why. Measured: the preview's list equals what the go-back then did, place by place, path and SHA-256 (Pi checks
+  `tests/dblines/check-back-dry-run-linux.py`, `tests/win/check-win-dry-run.py`, `tests/mac/check-mac-dry-run.py`; real
+  Linux on VM 119, 12 of 12 places, `tests/agent/real/real-runs/linux-dryrun-20261122/`). What it does not foresee, and
+  says: anything changed between the preview and the go-back; a write that goes wrong once begun (a full disk, a file open
+  in another program on Windows); on Linux the databases, services and containers, and what a program wrote into a file
+  it still holds open (looked at only when the go-back runs); on a Mac a file that comes back from a snapshot (its bytes
+  are read only then, so no SHA-256 is promised for it); cloud changes. Not run on a real Windows or a real Mac.
+- **Databases on Linux: lines, undo by number, go back to a time.** `sudo sk list` (and plain `sudo sk`) show what a
+  person or program deleted, changed or dropped in a local PostgreSQL as lines among the file lines, in time order,
+  each with its own number: "deleted 400 rows from customers in sdb", "changed 100 rows in items in sdb", "dropped the
+  table orders in sdb". `--json` carries them too. `sudo sk undo N` puts back that one transaction's tables, and only
+  those: the reply names them and anything changed in them since. A table goes back **whole** to how it was just before
+  that transaction, so rows saved in it after the transaction go with it (the reply says which transactions, and a copy
+  of the table as it was just now is saved, with the command that loads it). `sudo sk back m12` or `sudo sk back 10m`
+  puts every table back to a moment. Checked on the test VM 16 Nov (`tests/db-cli-20261116.txt`, 3 tables, row counts
+  and contents equal). What is not there:
+  - The lines are **root's**. The diary does not say who made a database change (PostgreSQL's change log has no user
+    name), so an ordinary user's `sk list` names none of them and says how many it left out; `sk undo N` on one tells
+    them it needs sudo.
+  - A line appears within about half a minute of the change, and its words are what the database holds at that moment:
+    a table that was dropped and made again before the line was written can read "emptied or rewrote" instead of
+    "dropped". A change our own undo makes is not listed as a line of its own (it is told apart by the time the undo ran,
+    so a program's change in the same few seconds is not listed either).
+  - Rows only added are not lines (a busy database adds rows all day); `sk back` to a time still takes them out and says so.
+    `sk undo --last` takes the last file change, never a database line: say its number.
+  - Undo by number of a table that a later transaction also changed puts the table back to the earlier state: that is the
+    only thing PostgreSQL's log allows, and the reply names those later transactions.
+  - The Linux desktop window (off by default, `SK_WINDOW=1`) does not show database lines. Linux ships as a command line
+    (decided 20 Nov); there `sudo sk list` shows them.
+- **What a database or cloud put-back checks before it says "back".** A table refilled from the copy is read again in
+  the same transaction, before it is saved, and compared with the copy it came from: the row count, and one md5 over
+  every row (each row as text, in primary-key order; a table with no key: sorted by all its columns as text). A table
+  that came back different (a changed value with the same number of rows is enough) is named in the reply, with the time
+  of the copy, and is not counted as put back (exit code 1). A table with more than 2,000,000 rows or 1 GiB, or one
+  whose rows could not be read in 120 seconds, is put back and the reply says so in so many words ("customers in sdb:
+  put back; too big to check its rows"): only its row count is compared. Tables made again are hashed the same way
+  after they are made. A **whole database put back** (when its shape changed or it was dropped) is restored by
+  PostgreSQL's own restore program and its rows are not compared (the headline says so). A cloud thing put back through GraphQL is read again by
+  the query that read it before (by the new id when the service gave one) and the fields put back are compared with the
+  copy (ids and timestamps the service sets itself are skipped, and named in the reply). A service whose schema gives no
+  read that works after the write is told so: "sent back; the service didn't let us check", the undo says ok:false and
+  the window does not say it is back. Checked on the Pi with stand-ins for PostgreSQL and the service
+  (`putback_verifies_db_content`, `putback_verifies_graphql`, `graphql_unreadable_says_sent_not_back`) and, for
+  PostgreSQL itself, on the test VM (`tests/db-cli-20261116c.txt`). Still not checked: SQL rows written by a cloud call
+  (written, not read again), and the reply's headline counts only the tables whose rows were checked ("Restored N database
+  tables"); a table put back but too big to check has its own clause ("put back N more database tables without checking
+  their rows (too big)"). A whole database put back is written by ScriptKitty itself (PostgreSQL's restore program) and its
+  rows are not compared, so the headline says "put N databases back whole; not checked row by row"
+  (`db_headline_counts_only_checked`, `db_headline_whole_database_not_checked`).
+- **Cloud things made again get new ids.** Some services (GraphQL ones, for example Wiki.js) hand out the id
+  themselves, so a thing ScriptKitty puts back comes back under a new id. The undo reply says so, with the old and the
+  new id. Links or other records that pointed at the old id will not find it, and ScriptKitty does not mend them.
+
+## Install on a Mac: Terminal first
+
+The Mac's first way in is one line in Terminal (nothing is published yet, so `<address>` is not filled in):
+
+```
+curl -fsSL <address>/install-mac.sh | sudo bash        # remove it later: sudo sk uninstall
+```
+
+The `.pkg` (`packaging/mac-pkg/build.sh`) is unsigned, because a Developer ID is a purchase (open-list row m4), and macOS
+refuses a downloaded one with "Not Opened". Gatekeeper judges only files that carry `com.apple.quarantine`, which a browser
+sets and `curl` in Terminal does not, so the one-line install never meets it (`packaging/install-mac.sh` also takes the mark
+off everything it installs, and says so if one stayed). Whether it behaves so on a person's own Mac has not been measured;
+on GitHub's Mac see `tests/mac/real/real-wayin.sh` and `tests/mac/real-runs/`.
+
+## What it needs
+
+Linux with a kernel that has fanotify permission events (run on 6.12 only), root for the service,
+Python 3 with nothing beyond its standard library. ext4, xfs and btrfs disks are kept. macOS has so far run only on GitHub's cloud Mac
+(`tests/mac/REAL-RUN.md`), and Windows only on one fresh Windows 11 test machine, a VM (`sandbox/winrec/README.md`). NTFS and ReFS disks are
+kept: `C:\Users`, and every other fixed disk whole (`D:\`), except removable and network drives. Each disk keeps
+its copies in its own hidden `.scriptkitty` folder. `sk keep E:\` (administrator) also keeps a removable disk
+and `sk letgo D:\` lets go of one; a disk added later is picked up when the service next starts. A person sees
+the changes to the files they own on every disk it keeps, not only under their own profile folder.
+`sk back` and `sk status` say Windows' own churn under AppData (temporary files, Windows' and the browsers' caches,
+`*.tmp`, `~$*`, `Thumbs.db`, `desktop.ini`) as one counted line; `--all` (or `--json`) lists every file. On Linux
+`sk back --all` does the same for caches and temporary folders (`~/.cache`, `/tmp`, the trash).

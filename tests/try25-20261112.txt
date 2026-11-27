@@ -1,0 +1,80 @@
+# tests/try25.sh 2 (PG10 by hand, two rounds), RAN once in the sandbox VM 114 on 12 Nov 2026, 07:51 to 07:53 EST,
+# at the tree of that minute (the list waiting for the log copy was in; the place-in-the-log stop and the counters were not).
+# The builder's own run; it counts for nothing. Raw output:
+
+
+===== round 1 (1000000 rows)
+mark m3 at 12:51:23.734
+wreck done at 12:51:24.455; customers now: 0
+back| Restored 2 database tables in 20.5 s.
+back|   - restored benchdb.public.orders in database benchdb (1000000 rows now there)
+back|   - restored benchdb.public.customers in database benchdb (1000001 rows now there)
+back| Bookmark saved: m4  (use it with: sk back m4)
+back rc=0 in 20.6 s; customers: 1000001; orders: 1000000
+--- what the service ran during the go-back (each distinct helper line, first time seen)
+12:51:24.523  /usr/bin/python3 -u /usr/local/lib/scriptkitty/daemon.py
+12:51:24.523  \_ /usr/bin/python3 -u /usr/local/lib/scriptkitty/daemon.py
+12:51:24.523  \_ /usr/bin/docker events --format {{json .}} --filter type=container --filter type=volume --since 1794487869.629
+12:51:24.935  \_ python3 /usr/local/lib/scriptkitty/pgtrash.py list --adds --since 1794487883.726
+12:51:24.935  \_ runuser -u postgres -- pg_waldump -p /var/lib/scriptkitty/pg/main/scan-91854 -t 1 000000010000000000000001 000000010000000000000018
+12:51:24.935  \_ pg_waldump -p /var/lib/scriptkitty/pg/main/scan-91854 -t 1 000000010000000000000001 000000010000000000000018
+12:51:30.679  \_ python3 /usr/local/lib/scriptkitty/pgtrash.py undo --to-time 2026-11-12T12:51:23.725899+00:00 --json
+12:51:30.679  \_ runuser -u postgres -- pg_waldump -p /var/lib/scriptkitty/pg/main/scan-91987 -t 1 000000010000000000000001 000000010000000000000018
+12:51:30.679  \_ pg_waldump -p /var/lib/scriptkitty/pg/main/scan-91987 -t 1 000000010000000000000001 000000010000000000000018
+12:51:36.426  \_ runuser -u postgres -- cp /var/lib/scriptkitty/pg/main/wal/000000010000000000000001 /var/lib/scriptkitty/pg/main/tmp-91987/wal/000000010000000000000001
+12:51:36.426  \_ cp /var/lib/scriptkitty/pg/main/wal/000000010000000000000001 /var/lib/scriptkitty/pg/main/tmp-91987/wal/000000010000000000000001
+12:51:36.837  \_ runuser -u postgres -- cp /var/lib/scriptkitty/pg/main/wal/000000010000000000000011 /var/lib/scriptkitty/pg/main/tmp-91987/wal/000000010000000000000011
+12:51:36.837  \_ cp /var/lib/scriptkitty/pg/main/wal/000000010000000000000011 /var/lib/scriptkitty/pg/main/tmp-91987/wal/000000010000000000000011
+12:51:37.253  \_ runuser -u postgres -- cp /var/lib/scriptkitty/pg/main/wal/00000001000000000000000D /var/lib/scriptkitty/pg/main/tmp-91987/wal/00000001000000000000000D
+12:51:37.253  \_ cp /var/lib/scriptkitty/pg/main/wal/00000001000000000000000D /var/lib/scriptkitty/pg/main/tmp-91987/wal/00000001000000000000000D
+12:51:38.905  \_ systemctl show -p Id,ActiveState,UnitFileState,TriggeredBy,LoadState,Result scriptkitty-pg.service scriptkitty.service
+12:51:40.542  \_ runuser -u postgres -- pg_dump -s -d benchdb -h /var/lib/scriptkitty/pg/main/tmp-91987/sock -p 54330
+12:51:40.542  \_ pg_dump -s -d benchdb -h /var/lib/scriptkitty/pg/main/tmp-91987/sock -p 54330
+12:51:40.952  \_ runuser -u postgres -- pg_dump -h /var/lib/scriptkitty/pg/main/tmp-91987/sock -p 54330 -d benchdb -t public.orders
+12:51:40.952  \_ pg_dump -h /var/lib/scriptkitty/pg/main/tmp-91987/sock -p 54330 -d benchdb -t public.orders
+12:51:41.364  \_ runuser -u postgres -- psql -X -q -1 -v ON_ERROR_STOP=1 -d benchdb
+12:51:41.364  \_ psql -X -q -1 -v ON_ERROR_STOP=1 -d benchdb
+12:51:42.597  \_ runuser -u postgres -- psql -X -At -F | -v ON_ERROR_STOP=1 -d benchdb -h /var/lib/scriptkitty/pg/main/tmp-91987/sock -p 54330 -c select count(*) from public.customers
+12:51:42.597  \_ psql -X -At -F | -v ON_ERROR_STOP=1 -d benchdb -h /var/lib/scriptkitty/pg/main/tmp-91987/sock -p 54330 -c select count(*) from public.customers
+12:51:43.005  \_ runuser -u postgres -- psql -X -h /var/lib/scriptkitty/pg/main/tmp-91987/sock -p 54330 -d benchdb -c COPY public.customers TO STDOUT
+12:51:43.005  |   \_ psql -X -h /var/lib/scriptkitty/pg/main/tmp-91987/sock -p 54330 -d benchdb -c COPY public.customers TO STDOUT
+12:51:44.642  \_ [runuser] <defunct>
+--- the service's own log lines of that window
+Started scriptkitty.service - ScriptKitty, the undo button (keeps old copies of what gets deleted or changed).
+
+===== round 2 (1000000 rows)
+mark m3 at 12:52:20.002
+wreck done at 12:52:21.058; customers now: 0
+back| Restored 2 database tables in 19.8 s.
+back|   - restored benchdb.public.orders in database benchdb (1000000 rows now there)
+back|   - restored benchdb.public.customers in database benchdb (1000001 rows now there)
+back| Bookmark saved: m4  (use it with: sk back m4)
+back rc=0 in 19.9 s; customers: 1000001; orders: 1000000
+--- what the service ran during the go-back (each distinct helper line, first time seen)
+12:52:21.113  /usr/bin/python3 -u /usr/local/lib/scriptkitty/daemon.py
+12:52:21.113  \_ /usr/bin/python3 -u /usr/local/lib/scriptkitty/daemon.py
+12:52:21.113  \_ /usr/bin/docker events --format {{json .}} --filter type=container --filter type=volume --since 1794487925.028
+12:52:21.522  \_ python3 /usr/local/lib/scriptkitty/pgtrash.py list --adds --since 1794487939.995
+12:52:21.932  \_ runuser -u postgres -- pg_waldump -p /var/lib/scriptkitty/pg/main/scan-93089 -t 1 000000010000000000000001 000000010000000000000018
+12:52:21.932  \_ pg_waldump -p /var/lib/scriptkitty/pg/main/scan-93089 -t 1 000000010000000000000001 000000010000000000000018
+12:52:27.691  \_ python3 /usr/local/lib/scriptkitty/pgtrash.py undo --to-time 2026-11-12T12:52:19.995199+00:00 --json
+12:52:27.691  \_ runuser -u postgres -- pg_waldump -p /var/lib/scriptkitty/pg/main/scan-93234 -t 1 000000010000000000000001 000000010000000000000018
+12:52:27.691  \_ pg_waldump -p /var/lib/scriptkitty/pg/main/scan-93234 -t 1 000000010000000000000001 000000010000000000000018
+12:52:33.442  \_ runuser -u postgres -- cp /var/lib/scriptkitty/pg/main/wal/000000010000000000000006 /var/lib/scriptkitty/pg/main/tmp-93234/wal/000000010000000000000006
+12:52:33.860  \_ runuser -u postgres -- cp /var/lib/scriptkitty/pg/main/wal/000000010000000000000016 /var/lib/scriptkitty/pg/main/tmp-93234/wal/000000010000000000000016
+12:52:33.860  \_ cp /var/lib/scriptkitty/pg/main/wal/000000010000000000000016 /var/lib/scriptkitty/pg/main/tmp-93234/wal/000000010000000000000016
+12:52:37.150  \_ runuser -u postgres -- psql -X -At -F | -v ON_ERROR_STOP=1 -d postgres -h /var/lib/scriptkitty/pg/main/tmp-93234/sock -p 54330 -c select oid, datname from pg_database
+12:52:37.150  \_ psql -X -At -F | -v ON_ERROR_STOP=1 -d postgres -h /var/lib/scriptkitty/pg/main/tmp-93234/sock -p 54330 -c select oid, datname from pg_database
+12:52:37.563  \_ runuser -u postgres -- pg_dump -h /var/lib/scriptkitty/pg/main/tmp-93234/sock -p 54330 -d benchdb -t public.orders
+12:52:37.563  \_ pg_dump -h /var/lib/scriptkitty/pg/main/tmp-93234/sock -p 54330 -d benchdb -t public.orders
+12:52:37.973  \_ runuser -u postgres -- psql -X -q -1 -v ON_ERROR_STOP=1 -d benchdb
+12:52:37.973  \_ psql -X -q -1 -v ON_ERROR_STOP=1 -d benchdb
+12:52:38.388  \_ runuser -u postgres -- psql -X -At -F | -v ON_ERROR_STOP=1 -d benchdb -c select count(*) from public.orders
+12:52:38.798  \_ runuser -u postgres -- psql -X -h /var/lib/scriptkitty/pg/main/tmp-93234/sock -p 54330 -d benchdb -c COPY public.customers TO STDOUT
+12:52:38.798  |   \_ psql -X -h /var/lib/scriptkitty/pg/main/tmp-93234/sock -p 54330 -d benchdb -c COPY public.customers TO STDOUT
+12:52:40.855  \_ runuser -u postgres -- pg_ctl -D /var/lib/scriptkitty/pg/main/tmp-93234/data -m immediate -w stop
+12:52:40.855  \_ pg_ctl -D /var/lib/scriptkitty/pg/main/tmp-93234/data -m immediate -w stop
+--- the service's own log lines of that window
+Started scriptkitty.service - ScriptKitty, the undo button (keeps old copies of what gets deleted or changed).
+done
+exit 0

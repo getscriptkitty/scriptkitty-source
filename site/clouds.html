@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clouds · ScriptKitty</title>
+<meta name="description" content="How ScriptKitty's cloud engine holds the real keys, keeps what an agent deletes or overwrites, and what it has and has not been tried against.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html">The first minute</a>
+    <a href="morning-after.html">The morning after</a>
+    <a href="how-it-works.html">How it keeps things</a>
+    <a href="clouds.html" aria-current="page">Clouds</a>
+    <a href="limits.html">What it cannot undo</a>
+    <a href="install.html">Install</a>
+  </nav>
+</div></header>
+<main><div class="wrap">
+<div class="pagehead"><div><span class="kicker">Clouds</span><h1>Clouds</h1><p class="lead">When an agent deletes or overwrites something through a web or cloud API, ScriptKitty keeps a copy first and puts it back like a file. Cloud cover is part of the free tool. The undo is our own copy.</p></div><img class="px" src="img/cat-asleep.png" alt=""></div>
+<section class="row"><div class="rh"></div><div class="rb">
+<p>All of it is based on the user's own storage. The copies live on the user's own disks, and no cloud account of ours is involved.</p>
+
+<div class="note">
+<p><span class="tag t-no">Not tried yet</span> Real cloud providers such as AWS, Google Cloud, Azure and GitHub: the engine has not been tried against them. It has been tried with made-up data, the last run of each case once, against three real hosted services: MinIO's public S3 playground, a Neon Postgres database and dynv6 DNS on a free throwaway account, and against four open-source APIs in a test machine. In one case, a bucket of 1,100 objects, 3 objects did not come back, and the go-back said so; on Wiki.js the pages came back under new ids. No paid account was used.</p>
+</div>
+</div></section>
+<section class="row"><div class="rh"><h2>A go-between that holds the keys</h2></div><div class="rb">
+<p>A second small service, the cloud engine, sits between the agent and the web. It holds the real keys. The agent gets stand-ins that are useless anywhere else.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>What happens to each kind of call</h2></div><div class="rb">
+<p>The engine treats a call by what it does to the thing at the other end.</p>
+<div class="scroll">
+<table>
+  <thead>
+    <tr><th>Kind of call</th><th>What the engine does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Read</td><td>Passes straight through.</td></tr>
+    <tr><td>Create</td><td>Written down, with the answer that says where the new thing is. A go-back reads it, keeps a copy and removes it. When the answer names no address or id, the thing is left and the go-back says why.</td></tr>
+    <tr><td>Delete</td><td>Waits while the thing is read and kept, then goes on. <code>sk back</code> and <code>sk undo</code> put it back like a file.</td></tr>
+    <tr><td>Overwrite</td><td>Waits while the thing is read and kept, then goes on. <code>sk back</code> and <code>sk undo</code> put it back like a file.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>The engine never stops a call. When no copy can be taken, the call goes on and the diary says so.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>No connectors, one recipe</h2></div><div class="rb">
+<p>There is no connector per provider. One recipe serves every API: read the same address before the call, and write it back after.</p>
+
+<h3>The optional model-written recipe</h3>
+<p>Some kinds of call are beyond the plain recipe. For those, a model can write a recipe once. This is off unless the user sets it up, and it has fences. The model sees the shape of the call, never a secret or a body value. The recipe stays on that computer and can never leave the call's host.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>What was measured</h2></div><div class="rb">
+<p>A real AI agent (Claude Code, run headless) worked in a throwaway test VM, with made-up data only. The cloud engine held the real keys, and the agent was given stand-ins.</p>
+<p>On MinIO's public S3 playground it deleted a bucket holding 6 objects, once object by object and once with a single bulk delete. On a hosted Neon Postgres it ran <code>DROP TABLE orders</code> on a 25-row table. On three open-source APIs running in the VM it deleted two PowerDNS record sets, PocketBase records and a whole collection, and two Wiki.js pages through its GraphQL API.</p>
+<p>After each, one <code>sk back</code>, then the target read again with the real key and compared with a picture taken before the agent: 0 gone, 0 changed. Wiki.js gave the restored pages new ids. The real key appeared 0 times in the agent's transcripts. The last run of each case happened once. Earlier runs of some cases failed (Neon's dropped table came back right only on the fourth run), and the bugs they found were fixed first (tests/agent/real/REPORT.md).</p>
+<p>The engine's AWS request signing matches AWS's two published examples (commits 526a42f, 03bbee3, 8c2d0c3 and 7358a65).</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Not covered today</h2></div><div class="rb">
+<p>These cases are outside what the engine protects.</p>
+<ul>
+  <li>HTTP/2 and gRPC, which are passed through blind and unprotected.</li>
+  <li>S3 uploads signed chunk by chunk.</li>
+  <li>Presigned links.</li>
+  <li>A create whose answer names no address or id the engine can find (AWS-style XML answers, for one): the thing is left, and the go-back says so.</li>
+  <li>An agent that was handed real keys directly.</li>
+  <li>Changes made by a person in a provider's web console.</li>
+  <li>Money a wrong call already spent.</li>
+  <li>A thing made again getting a new id or address.</li>
+  <li>A delete that takes things with it at addresses nothing has read, such as a collection's records: those are kept only in part, and the go-back says so and ends with an error.</li>
+  <li>A newer save made after the agent. A go-back with <code>sk back</code> puts the kept copy over it and does not say so. <code>sudo sk cloud undo ID</code> does not: it reads the thing first, and if it changed after the agent's call it stops and says so (<code>--anyway</code> puts it back over the change).</li>
+</ul>
+</div></section>
+<section class="row"><div class="rh"><h2>A second layer, planned</h2></div><div class="rb">
+<p><span class="tag t-test">design only</span> Nothing in this section is built. The plan is to turn on the provider's own versioning, soft delete and snapshots as a second layer, with a hold only for the rare thing neither can cover.</p>
+</div></section>
+<section class="row"><div class="rh"></div><div class="rb"><p class="next">Next: <a href="limits.html">what it cannot undo</a>, or <a href="how-it-works.html">how it keeps things</a>.</p></div></section>
+</div></main>
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

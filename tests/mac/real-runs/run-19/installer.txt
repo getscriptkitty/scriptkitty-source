@@ -1,0 +1,144 @@
+== Installer.app with the .pkg (2026-11-22T14:11:38Z, 15.8.2, arm64): /private/tmp/sk-dry.pkg
+quarantine marks on it: 0
+granted Accessibility: /usr/bin/osascript
+granted Accessibility: /bin/bash
+granted Accessibility: /bin/sh
+granted Accessibility: /bin/bash
+granted Accessibility: /Users/runner/actions-runner/cached/bin/Runner.Worker
+granted Accessibility: /Users/runner/actions-runner/cached/bin/Runner.Listener
+granted Accessibility: /opt/hca/hosted-compute-agent
+granted Accessibility: /bin/bash
+== authorizationdb system.install.software before:
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict>	<key>allow-root</key>	<true/>	<key>authenticate-user</key>	<true/>	<key>class</key>	<string>user</string>	<key>comment</key>	<string>Checked when user is installing new software.</string>	<key>created</key>	<real>815889723.91154099</real>	<key>group</key>	<string>admin</string>	<key>modified</key>	<real>815889723.91154099</real>	<key>session-owner</key>	<false/>	<key>shared</key>	<false/>	<key>timeout</key>	<integer>900</integer
+
+YES (0)
+(rc 0: sudo ...)
+== authorizationdb system.install.root.admin before:
+NO (-60005)
+YES (0)
+(rc 0: sudo ...)
+== authorizationdb system.install.root.user before:
+NO (-60005)
+YES (0)
+(rc 0: sudo ...)
+== authorizationdb system.install.admin.user before:
+NO (-60005)
+YES (0)
+(rc 0: sudo ...)
+== authorizationdb system.install.apple-software before:
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict>	<key>class</key>	<string>rule</string>	<key>comment</key>	<string>Checked when user is installing Apple software.</string>	<key>created</key>	<real>815889723.91154099</real>	<key>modified</key>	<real>815889723.91154099</real>	<key>rule</key>	<array>		<string>root-or-entitled-admin-or-authenticate-admin</string>	</array>	<key>version</key>	<integer>0</integer></dict></plist>YES (0)
+YES (0)
+(rc 0: sudo ...)
+(rc 0: open ...)
+Installer is running
+Installer activated
+(rc 0: osascript ...)
+(rc 0: screencapture ...)
+== page 1 (welcome)
+window: Install ScriptKitty
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: Go Back (cannot be pressed)
+button: Continue
+text: Introduction
+text: Destination Select
+text: Installation Type
+text: Installation
+text: Summary
+text: Welcome to the ScriptKitty Installer
+button: null
+button: null (cannot be pressed)
+button: null
+text: Install ScriptKitty
+RESULT installer the welcome page: shot-installer-welcome.png taken (the Terminal line should show without scrolling; read the shot)
+== page 2: before pressing Continue
+window: Install ScriptKitty
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: Go Back (cannot be pressed)
+button: Continue
+text: Introduction
+text: Destination Select
+text: Installation Type
+text: Installation
+text: Summary
+text: Welcome to the ScriptKitty Installer
+button: null
+button: null (cannot be pressed)
+button: null
+text: Install ScriptKitty
+(rc 0: screencapture ...)
+shot-installer-page-2.png taken
+pressed Continue
+== page 3: before pressing Continue
+window: Install ScriptKitty
+text: How do you want to install this software?
+text: Installing this software requires 51.9 MB of space.
+text: You have chosen to install this software for all users of this computer.
+button: Go Back
+button: Continue
+text: Introduction
+text: Destination Select
+text: Installation Type
+text: Installation
+text: Summary
+text: Select a Destination
+button: null
+button: null (cannot be pressed)
+button: null
+text: Install ScriptKitty
+(rc 0: screencapture ...)
+shot-installer-page-3.png taken
+pressed Continue
+== page 4: before pressing Install
+window: Install ScriptKitty
+button: Change Install Location…
+button: Go Back
+button: Install
+text: Introduction
+text: Destination Select
+text: Installation Type
+text: Installation
+text: Summary
+text: Standard Install on “Macintosh HD”
+button: null
+button: null (cannot be pressed)
+button: null
+text: Install ScriptKitty
+(rc 0: screencapture ...)
+shot-installer-page-4.png taken
+pressed Install
+== the last page
+window: Install ScriptKitty
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: Go Back (cannot be pressed)
+button: Close
+text: Introduction
+text: Destination Select
+text: Installation Type
+text: Installation
+text: Summary
+text: The installation was completed successfully.
+button: null
+button: null (cannot be pressed)
+button: null
+text: Install ScriptKitty
+(rc 0: screencapture ...)
+Installer activated
+(rc 0: osascript ...)
+(rc 0: screencapture ...)
+RESULT installer the LAST page reached after pressing: Continue Continue Install (password box seen: no); package receipt there: yes; shots: shot-installer-last.png taken (as it was), shot-installer-last-front.png taken (Installer brought to the front); its texts are in installer.txt; read the shots
+== processes
+ 5852     1 root             /Library/Application Support/ScriptKitty/ScriptKitty
+ 5854  5852 root             /Library/Application Support/ScriptKitty/python/bin/python3 -E -s -u /Library/Application Support/ScriptKitty/mac.py serve
+ 5880     1 runner           /Library/Application Support/ScriptKitty/python/bin/python3 /Library/Application Support/ScriptKitty/ui/tray.py
+ 5883     1 runner           /System/Applications/System Settings.app/Contents/MacOS/System Settings
+ 5888  5880 runner           /usr/bin/osascript -l JavaScript /Library/Application Support/ScriptKitty/ui/mac_tray.js /var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/scriptkitty-cat-myxse_gn/state.json
+ 5899     1 runner           /System/Applications/System Settings.app/Contents/PlugIns/GeneralSettings.appex/Contents/MacOS/GeneralSettings

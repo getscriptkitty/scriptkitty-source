@@ -1,0 +1,10 @@
+14 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m52 --library
+a go-back would do this (tried just now; nothing was written):
+put back: /Users/runner/sk-promise/del.txt (from the kept link, SHA-256 16803be18168c42c)
+put back: /Users/runner/sk-promise/inplace.txt (from a kept copy, SHA-256 098a070ea3a2dfdf)
+put back: /Users/runner/sk-promise/keepA.txt (from a kept copy, SHA-256 b0da6f806b9848c3)
+put back: /Users/runner/sk-promise/over.txt (from the kept link, SHA-256 81c1270d6d4b60de)
+put back: /Users/runner/sk-promise/sub/deep.bin (from the kept link, SHA-256 e4f7ec8db7d5269b)
+made after that time; would be left as it is: /Users/runner/sk-promise/new.txt
+this is what the go-back does if nothing changes before you run it
+to do this go-back and be told where it does not do what this said: sudo sk back m52 --as-tried p1.eNp90DtuwzAMBuC7cHZtSnb02nKIHkAPCjCiyoIUpy2C3L1CUXirF5IA-f0Dn7Dl9A0m7ykNUMA8YXpvVNtU95ypTu32Vur2sTaaAqXx_nUHA9EwoXB2xFQf_MI9DP-7NZdkPR0WtbIokexseYghntkbUbke0mGwIioUTqtF-flMZvr8c-nsbHtQPfIV84xLDCIsTmCgM9h21z9CZXRr_sW0REleBSfDhQvt4DVAj2VSX2ahehk5ygF2MLq3R9-8fgC75nsI

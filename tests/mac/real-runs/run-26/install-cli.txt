@@ -1,0 +1,4 @@
+installer: Package name is ScriptKitty
+installer: Upgrading at base path /
+installer: The upgrade was successful.
+System Settings (the pane the .pkg opens) closed, so the room is in front

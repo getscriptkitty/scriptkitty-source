@@ -1,0 +1,182 @@
+{
+  "answer": {
+    "backlog": {
+      "events_bytes": 0,
+      "opens_waiting": 0,
+      "settling": 0
+    },
+    "databases": {
+      "did": [],
+      "held": {
+        "aside_bytes": 0,
+        "base_bytes": 40099946,
+        "log_bytes": 352321536,
+        "mended": [
+          {
+            "t": 1794503604.6051977,
+            "text": "A go-back that was putting database hf back whole was stopped half-way (it was killed, or the machine went down). The database has its own name again and is as it was just before that go-back: nothing of the go-back was done to it. Run the go-back again if you still want it."
+          },
+          {
+            "t": 1794503633.2920258,
+            "text": "A go-back that was putting database hf back whole was stopped half-way (it was killed, or the machine went down). The database has its own name again and is as it was just before that go-back: nothing of the go-back was done to it. Run the go-back again if you still want it. What stood under the name meanwhile, half made, is now called hf__sk_half_1794503633. Drop it when you no longer need it: DROP DATABASE \"hf__sk_half_1794503633\""
+          }
+        ],
+        "saved": [
+          {
+            "bytes": 11658407,
+            "how": "sudo -u postgres createdb sk_was_1794503613 && sudo -u postgres pg_restore -d sk_was_1794503613 /var/lib/scriptkitty/pg/main/undo-saved/hf-whole-1794503613.dump",
+            "path": "/var/lib/scriptkitty/pg/main/undo-saved/hf-whole-1794503613.dump",
+            "t": 1794503614.3227706
+          },
+          {
+            "bytes": 11658399,
+            "how": "sudo -u postgres createdb sk_was_1794503638 && sudo -u postgres pg_restore -d sk_was_1794503638 /var/lib/scriptkitty/pg/main/undo-saved/hf-whole-1794503638.dump",
+            "path": "/var/lib/scriptkitty/pg/main/undo-saved/hf-whole-1794503638.dump",
+            "t": 1794503639.9594376
+          }
+        ],
+        "saved_bytes": 23317128,
+        "since": 1794503575.2166138
+      },
+      "held_by_server": 0,
+      "state": "ok",
+      "t": 1794505407.475831
+    },
+    "files": 45157,
+    "filesystems": [
+      {
+        "cow": false,
+        "free_bytes": 7828492288,
+        "hidden": true,
+        "kept_bytes": 1929909,
+        "mnt": "/",
+        "packs_bytes": 32290843,
+        "size_bytes": 25149710336,
+        "standing_bytes": 1721559,
+        "type": "ext4"
+      },
+      {
+        "cow": true,
+        "free_bytes": 6155063296,
+        "hidden": true,
+        "kept_bytes": 0,
+        "mnt": "/vol/xfs",
+        "packs_bytes": 0,
+        "size_bytes": 6375342080,
+        "standing_bytes": 0,
+        "type": "xfs"
+      },
+      {
+        "cow": true,
+        "free_bytes": 5823328256,
+        "hidden": true,
+        "kept_bytes": 0,
+        "mnt": "/vol/btrfs",
+        "packs_bytes": 0,
+        "size_bytes": 6442450944,
+        "standing_bytes": 0,
+        "type": "btrfs"
+      }
+    ],
+    "folders": 4795,
+    "gaps": [
+      [
+        1794503582.78,
+        1794503582.94
+      ]
+    ],
+    "held": [],
+    "keep_hours": 24.0,
+    "kept": {
+      "bytes": 1929909,
+      "standing_bytes": 1721559,
+      "things": 55
+    },
+    "low": [],
+    "not_kept": [
+      {
+        "path": "/lost+found",
+        "why": "the disk's own recovery folder"
+      },
+      {
+        "path": "/var/cache",
+        "why": "caches can be made again"
+      },
+      {
+        "path": "/var/lib/apt/lists",
+        "why": "package lists can be downloaded again"
+      },
+      {
+        "path": "/var/lib/containerd",
+        "why": "container runtime bookkeeping"
+      },
+      {
+        "path": "/var/lib/docker",
+        "why": "Docker's own bookkeeping (volumes and container files are kept)"
+      },
+      {
+        "path": "/var/lib/docker/volumes/backingFsBlockDev",
+        "why": "Docker's own device file"
+      },
+      {
+        "path": "/var/lib/docker/volumes/metadata.db",
+        "why": "Docker's own index"
+      },
+      {
+        "path": "/var/lib/postgresql",
+        "why": "database files: the database trash can looks after these"
+      },
+      {
+        "path": "/var/lib/scriptkitty",
+        "why": "ScriptKitty's own notes"
+      },
+      {
+        "path": "/var/lib/systemd",
+        "why": "the system's own state"
+      },
+      {
+        "path": "/var/log",
+        "why": "logs change all the time"
+      },
+      {
+        "path": "/boot/efi",
+        "why": "this kind of disk (vfat) is not supported yet"
+      },
+      {
+        "path": "/var/lib/sk-loops/btrfs.img",
+        "why": "in use as a disk: kept against deletion only; what is on it is kept where it is mounted"
+      },
+      {
+        "path": "/var/lib/sk-loops/xfs.img",
+        "why": "in use as a disk: kept against deletion only; what is on it is kept where it is mounted"
+      }
+    ],
+    "ok": true,
+    "oldest": 1794503574.3457,
+    "protected": [],
+    "scanning": false,
+    "since": 1794503582.9374177,
+    "stats": {
+      "carried_over": 39098,
+      "events": 418,
+      "flushes": 33,
+      "gate_waits": 41,
+      "leases": 17445,
+      "leases_taken": 17453,
+      "mod_settles": 9,
+      "picture_bytes": 876608,
+      "pictures": 15,
+      "scanned": 45162,
+      "state_bytes": 4844973,
+      "state_ms": 76,
+      "state_saves": 1,
+      "trackers": 8
+    },
+    "unprotected": [],
+    "version": "0.2",
+    "watching": true
+  },
+  "request": {
+    "cmd": "status"
+  }
+}

@@ -1,0 +1,15 @@
+Mac run 19 of 22 Nov, GitHub's macos-15 (15.8.2, arm64), private repo getscriptkitty/scriptkitty, workflow mac-real.yml,
+branch w30-dryrun-macrun at dae519a, dispatched with m4=false m1=false x5=false w30=false classic=false dryrun=true.
+run 19  45031269120  build-pkg (Linux, 14:09:31-14:10:47) + ONE Mac job mac-dryrun, 14:10:49 to 14:13:32 UTC (2:43).
+Billing API (gh api /orgs/getscriptkitty/settings/billing/usage, November): before 139 Mac + 35 Linux minutes (57.5 Mac left),
+after 142 Mac + 37 Linux (54.3 left); every netAmount 0.
+Steps: m5 clean start (m5-clean.txt: System Settings quit first; real-installer.sh drove Installer.app 14:11:38-14:12:34, installer.txt;
+the receipt there, install.txt with the installed files' SHA-256, equal to the branch source), then tests/mac/real/real-dryrun.sh
+(dryrun.txt and dryrun-*), service log, uninstall (uninstall.txt: service, sk command and cat gone).
+Row 13: 11 ok, 1 FAIL. The one FAIL is the script's own: its store measure (st-*.json) was empty, because lim runs its command in
+the background and bash gave the here-document's python /dev/null for input. Fixed in d8a5573 (dryrun-state.py) and run again as run 20.
+Every other check passed here too: 4 places planned with SHA-256 equal at the bookmark and after the go-back; letgo.txt not put back.
+m5, read on the shots (reduced to 64 colours): shot-installer-last.png: System Settings in front (its name in the menu bar), at Full
+Disk Access, no ScriptKitty in its list, Installer not visible behind it; System Settings' process started 14:12:25, during the
+install. shot-installer-last-front.png: Installer's last page, "The installation was completed successfully.", "ScriptKitty is on.".
+System Events' frontmost-app query failed (-1719), so the shots are the only measure of which window is in front.

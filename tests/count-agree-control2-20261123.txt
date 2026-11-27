@@ -1,0 +1,76 @@
+Count sentences built with %s (and f-strings, .format) agree with their number; the guard is tied to that number (round 8).
+Run on the Pi, 22 Nov 2026 about 23:50 EST: tests/words/check-count-agree.py (this branch's) against the parent 94c90fe (git archive of that commit under ~/.cache/sk-build-day/w30-words2/parent-94c90fe) and against this branch.
+What was wrong in 94c90fe: skd/pgtrash.py _plain said "shop.public.t: rows restored, 1 rows now there."; skd/adapters.py _db_report said "restored ... (1 rows now there)" and "put back ... (1 rows now there; ..."; skd/cli.py `sk` said "1 files"; ui/words.py a card's note said "1 of these old copies were kept ... put them back". The parent's own check passed all of this (its last line below: 6 ok, 0 FAIL), because its PLURAL_NOUN regex read only %d and its GUARD took any "== 1" anywhere in the statement.
+Fixed: the four sentences say 1 apart (pgtrash._rows / adapters._rows / cli.plural; words.py n_admin == 1 -> "was ... put it back"). The check now reads %s %r %i %(name)s, {} .format and f-strings, finds the expression that fills the number's place, and needs a guard about THAT expression; ALLOWED entries are tied to their expression too. Its MUST_FIND / MUST_LEAVE lines show the scanner finds a %s/%r/%(name)s/.format/f-string count and an "== 1" about another number, and leaves a guarded one.
+Not measured here: these sentences on a real database go-back (the Pi fakes the pgtrash report and the engine's status reply); the Linux `sk` line is shown on VM 119 in tests/agent/real/real-runs/linux-words2-20261123/.
+
+===== PARENT 94c90fe, the parent's own check (blind to %s): =====
+6 ok, 0 FAIL
+
+===== PARENT 94c90fe, this branch's check (rc 1): =====
+ok   scanner finds: say("  %s.%s: %s, %s rows now there." % (db, t, act, t_rows))
+ok   scanner finds: say("%s files" % num(n))
+ok   scanner finds: say("%r files" % n)
+ok   scanner finds: say("%(n)s files" % {"n": n})
+ok   scanner finds: say("{} files".format(n))
+ok   scanner finds: say("{n:,} files".format(n=n))
+ok   scanner finds: say(f"{num(n)} files kept")
+ok   scanner finds: say(f"{n} of these old copies were kept")
+ok   scanner finds: say("%s rows" % n if m == 1 else "")
+ok   scanner finds: if k == 1: |     say("%s rows" % n)
+ok   scanner finds: def f(n, k): |     one = k == 1 |     say("%s files%s" % (n, "" if one else "!"))
+ok   scanner finds: say("%d things; it" % n, len(xs) == 1)
+ok   scanner leaves: say("1 row" if n == 1 else "%s rows" % n)
+ok   scanner leaves: say(("1 file" if r["files"] == 1 else "%s files") % num(r["files"]))
+ok   scanner leaves: if n == 1: |     say("one") | else: |     say("%s files" % num(n))
+ok   scanner leaves: say("%s" % plural(n, "file"))
+ok   scanner leaves: def f(n): |     one = n == 1 |     say("%s of these need%s" % (num(n), "s" if one else ""))
+ok   scanner leaves: say("%s keeps it" % name)
+ok   scanner leaves: say("Some %s goes" % v)
+ok   scanner leaves: log("%s files" % n)
+ok   scanner leaves: say("%d things" % len(xs) if len(xs) > 1 else "1 thing")
+FAIL static: every count sentence in skd/*.py and ui/words.py says 1 apart (or is allowed with its reason): 5 without: skd/adapters.py:1353 '%s rows' (its number: t.get("rows")); skd/adapters.py:1349 '%s rows' (its number: t.get("rows")); skd/cli.py:1746 '%s files' (its number: num(r["files"])); skd/pgtrash.py:2945 '%s rows' (its number: t["rows"]); ui/words.py:319 "{num(to_int(g['admin_only']))} of these old copies were" (its number: num(to_int(g['admin_only'])))
+ok   mac.made_after_words: 1 -> "1 of these was made after that time ... does not remove it."; 2 -> "2 of these were ... them.": '1 of these was made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove it.' / '2 of these were made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove them.'
+ok   mac.old_copies_say: 1 -> "1 old copy was kept ... put it back"; 3 -> "3 old copies were kept ... put them back": '1 old copy was kept before ScriptKitty marked copies with their owner, so only 
+ok   pgtrash._rows: 1 row, 2 rows
+ok   win._n_copies: 1 copy, 3 copies, 1 shadow copy
+ok   window preview (words.back_plan) with the Mac's line for 1 file made after the time: "1 of these was made": I tried a go-back to Dec 31 1969 19:00 just now, changing nothing. It would leave 1 file put back. 1 of these was made after that time. ScriptKitty on a Mac leaves new files as they are; it does not r
+FAIL pgtrash._plain (the database undo's report): "1 row now there", "2 rows now there":   shop.public.t: rows restored, 1 rows now there. /   shop.public.t: rows restored, 2 rows now there.
+FAIL adapters._db_report (the go-back's steps): "restored ... (1 row now there)", "put back ... (1 row now there; ...", "(2 rows now there)": restored shop.t in database shop (1 rows now there) | put back shop.u in database shop (1 rows now there; its rows were not checked: x) | restored shop.v in database shop (2 rows now there)
+FAIL cli `sk` (the short picture): "1 file", "2 files": '=^..^=  ScriptKitty is keeping old versions.\n1 files\n\nLatest changes\nNothing has changed yet.\n\nFull picture and every li' / '=^..^=  ScriptKitty is keeping old versions.\n2 files\n\nLatest changes\nNothing has changed yet.\n\nFull picture and every li'
+FAIL words.line (a change's card): "1 of these old copies was kept ... put it back"; 2 -> "were ... put them back": 1 of these old copies were kept before ScriptKitty marked copies with their owner. Only an administrator can p / 2 of these old copies were kept before ScriptKitty marked copies with their owner. Only an administrator can p
+26 ok, 5 FAIL
+
+===== FIX (this branch), this branch's check (rc 0): =====
+ok   scanner finds: say("  %s.%s: %s, %s rows now there." % (db, t, act, t_rows))
+ok   scanner finds: say("%s files" % num(n))
+ok   scanner finds: say("%r files" % n)
+ok   scanner finds: say("%(n)s files" % {"n": n})
+ok   scanner finds: say("{} files".format(n))
+ok   scanner finds: say("{n:,} files".format(n=n))
+ok   scanner finds: say(f"{num(n)} files kept")
+ok   scanner finds: say(f"{n} of these old copies were kept")
+ok   scanner finds: say("%s rows" % n if m == 1 else "")
+ok   scanner finds: if k == 1: |     say("%s rows" % n)
+ok   scanner finds: def f(n, k): |     one = k == 1 |     say("%s files%s" % (n, "" if one else "!"))
+ok   scanner finds: say("%d things; it" % n, len(xs) == 1)
+ok   scanner leaves: say("1 row" if n == 1 else "%s rows" % n)
+ok   scanner leaves: say(("1 file" if r["files"] == 1 else "%s files") % num(r["files"]))
+ok   scanner leaves: if n == 1: |     say("one") | else: |     say("%s files" % num(n))
+ok   scanner leaves: say("%s" % plural(n, "file"))
+ok   scanner leaves: def f(n): |     one = n == 1 |     say("%s of these need%s" % (num(n), "s" if one else ""))
+ok   scanner leaves: say("%s keeps it" % name)
+ok   scanner leaves: say("Some %s goes" % v)
+ok   scanner leaves: log("%s files" % n)
+ok   scanner leaves: say("%d things" % len(xs) if len(xs) > 1 else "1 thing")
+ok   static: every count sentence in skd/*.py and ui/words.py says 1 apart (or is allowed with its reason): 0 without: 
+ok   mac.made_after_words: 1 -> "1 of these was made after that time ... does not remove it."; 2 -> "2 of these were ... them.": '1 of these was made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove it.' / '2 of these were made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove them.'
+ok   mac.old_copies_say: 1 -> "1 old copy was kept ... put it back"; 3 -> "3 old copies were kept ... put them back": '1 old copy was kept before ScriptKitty marked copies with their owner, so only 
+ok   pgtrash._rows: 1 row, 2 rows
+ok   win._n_copies: 1 copy, 3 copies, 1 shadow copy
+ok   window preview (words.back_plan) with the Mac's line for 1 file made after the time: "1 of these was made": I tried a go-back to Dec 31 1969 19:00 just now, changing nothing. It would leave 1 file put back. 1 of these was made after that time. ScriptKitty on a Mac leaves new files as they are; it does not r
+ok   pgtrash._plain (the database undo's report): "1 row now there", "2 rows now there":   shop.public.t: rows restored, 1 row now there. /   shop.public.t: rows restored, 2 rows now there.
+ok   adapters._db_report (the go-back's steps): "restored ... (1 row now there)", "put back ... (1 row now there; ...", "(2 rows now there)": restored shop.t in database shop (1 row now there) | put back shop.u in database shop (1 row now there; its rows were not checked: x) | restored shop.v in database shop (2 rows now there)
+ok   cli `sk` (the short picture): "1 file", "2 files": '=^..^=  ScriptKitty is keeping old versions.\n1 file\n\nLatest changes\nNothing has changed yet.\n\nFull picture and every lim' / '=^..^=  ScriptKitty is keeping old versions.\n2 files\n\nLatest changes\nNothing has changed yet.\n\nFull picture and every li'
+ok   words.line (a change's card): "1 of these old copies was kept ... put it back"; 2 -> "were ... put them back": 1 of these old copies was kept before ScriptKitty marked copies with their owner. Only an administrator can pu / 2 of these old copies were kept before ScriptKitty marked copies with their owner. Only an administrator can p
+31 ok, 0 FAIL

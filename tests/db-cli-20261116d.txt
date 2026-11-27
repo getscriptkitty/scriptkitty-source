@@ -1,0 +1,129 @@
+VM 114 (sk-sandbox), 16 Nov 2026, real Linux + real PostgreSQL 17, branch bld-linreal off main dfbe86e (code pushed with sbx sync, installed with install.sh, run as root through sbx; script tests/dblines/vm-linreal.sh). Rows n8l (part A), n9d (part B), n9h (part C). A first run of the same script (not kept) passed part A including the failure path, but its database setup failed ('template1 is being accessed by other users'), so parts B and C ran on nothing; the script now retries the create. This is the second run, unedited. No secrets were printed; nothing to redact. The A1 file lines show the first 12 hex digits of each sha256 plus the name (the full hashes were compared in the VM). In A2 the 'second script' is an ordinary-user loop appending to the file by name while sk back runs; the failure was caused by that race, not by a seam in the code.
+
+
+Session terminated, killing shell... ...killed.
+install rc=0
+service up: active active
+built from: sbx sync of the branch bld-linreal working tree
+===== PART A: n8l, files =====
+record before:
+1ae7e45ce9de  big.bin
+be59e032bbab  del1.bin
+49c8f303fa2e  del2.bin
+a901e631ccd6  note.txt
+a485c6e890ce  over1.bin
+c795731a28cc  over2.bin
+29dc9f02351c  trunc1.bin
+0c994ee7b141  trunc2.bin
+bookmark m26
+== the agent-like script (ordinary user): overwrite in place, truncate, delete
+after damage:
+1ae7e45ce9de  big.bin
+a901e631ccd6  note.txt
+35bce4eae54e  over1.bin
+ea487484f397  over2.bin
+e3b0c44298fc  trunc1.bin
+9cab6edb9bcb  trunc2.bin
+No.  When      What happened                                     Size  Who      Where
+  3  10 s ago  removed 8 files and 1 folder, changed 4 fil...  205 MB  qemu-ga  /home/bench/lr
+ 27  just now  removed 2 files and changed 4 files             4.5 MB  qemu-ga  /home/bench/lr
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m
+
+#27 removed a lot: sk undo 27
+== $ sudo sk back m26
+rc=0
+Put back 6 files (4.5 MB) in 0.4 s.
+To take this back:  sk back m33   (how things are now is bookmark m40)
+Bookmark saved: m40  (use it with: sk back m40)
+after the put-back:
+1ae7e45ce9de  big.bin
+be59e032bbab  del1.bin
+49c8f303fa2e  del2.bin
+a901e631ccd6  note.txt
+a485c6e890ce  over1.bin
+c795731a28cc  over2.bin
+29dc9f02351c  trunc1.bin
+0c994ee7b141  trunc2.bin
+A1 VERDICT: all 8 sha256 equal to the record made before
+A1 control: damaged differs from before
+== A2: failure path: damage the big file again, then put back while a second script keeps appending to it by name
+-- try 1: sk back rc=1
+Put nothing back in 32.9 s.
+Could not put back:
+  /home/bench/lr/big.bin  it came back different from the copy from 10:29: it is 200000002 bytes long and the copy is 200000000
+A2 VERDICT: failure path seen on the real VM (rc non-zero, reply names 'came back different')
+===== databases: setup =====
+sdb wdb 
+== state s0
+customers 1000 md5 8a5f207a5d82e7b4cf95220e153228b7
+orders 1000 md5 863a6103b8e566758bbdb9d165b06a41
+items 500 md5 99cafb0b8f09c6bbe52913739c2ba9a7
+===== PART B: n9d =====
+== changed (same count, other values)
+customers 1000 md5 a1689e97b26f918c30e4b0d615c501a1
+orders 1000 md5 863a6103b8e566758bbdb9d165b06a41
+items 500 md5 99cafb0b8f09c6bbe52913739c2ba9a7
+the database line: 122
+#122  just now  changed 20 rows in customers in sdb
+    by database user, not recorded
+    in sdb
+== $ sudo sk undo 122
+rc=0
+Restored 1 database table in 1.9 s.
+  - restored sdb.public.customers in database sdb (1000 rows now there)
+  - database note: Only transaction 762 is undone, and it touched this table: public.customers goes back whole, as it was just before it. No other table is touched.
+  - database note: Nothing else changed these tables after it, so nothing later goes with them.
+  - database note: Table public.customers held 1000 rows as it was just now; it was put back to its 1000 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.customers-1794825079.copy (to see those rows again, this makes a table beside it an
+  - database note: Programs reading or writing this table waited while it was put back (0.0 seconds), and what they were saving is in it now.
+== state after the undo
+customers 1000 md5 8a5f207a5d82e7b4cf95220e153228b7
+orders 1000 md5 863a6103b8e566758bbdb9d165b06a41
+items 500 md5 99cafb0b8f09c6bbe52913739c2ba9a7
+== B2: the refill is corrupted on its way in (ALWAYS trigger)
+bookmark m125
+the database line: 127
+== $ sudo sk undo 127
+rc=1
+Put nothing back in 2.0 s.
+Could not put back:
+  database sdb, table public.customers  customers in sdb came back different from the copy: it holds the same 1000 rows, but their values are not the copy's
+== state after (count unchanged)
+customers 1000 md5 9d2c17911b6046bd92daa204192f75d0
+orders 1000 md5 863a6103b8e566758bbdb9d165b06a41
+items 500 md5 99cafb0b8f09c6bbe52913739c2ba9a7
+== the corrupted row
+7|CORRUPT
+heal rc=0
+===== PART C: n9h =====
+2840:HASH_MAX_ROWS = 700
+bookmark m132
+customers 900 md5 9bd78e21028c3f2c3c8c97ef38280d06
+orders 1000 md5 863a6103b8e566758bbdb9d165b06a41
+items 500 md5 99cafb0b8f09c6bbe52913739c2ba9a7
+== $ sudo sk back m132   (customers: 1000 rows in the copy, over the limit of 700; wdb: a table made since, so the database goes back whole)
+rc=0
+-- the whole reply, each line cut at 420:
+Put back 1 database table without checking their rows (too big) and put 1 database back whole; not checked row by row in 3.5 s.
+  - put back sdb.public.customers in database sdb (1000 rows now there; its rows were not checked: too big to check its rows (1,000 rows, 0 MB; the limit is 700 rows and 1024 MB))
+  - database note: Table public.customers held 900 rows as it was just now; it was put back to its 1000 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.customers-1794825104.copy (to see those rows again, this makes a table beside it and loads them: sudo -u postgres psql -v ON_ERROR_STOP=1 -d sdb -c 'create table sk_1794825104_public_customers (like publi
+  - database note: customers in sdb: put back; too big to check its rows (1,000 rows, 0 MB; the limit is 700 rows and 1024 MB)
+  - database note: Programs reading or writing this table waited while it was put back (0.1 seconds), and what they were saving is in it now.
+  - put database wdb back whole, as it was at that moment (made since: rule w2 w2_pkey, table w2); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/wdb-whole-1794825104.dump (to see it again, this makes a database beside it and loads the copy: sudo -u postgres createdb sk_was_1794825104 && sudo -u postgres pg_restore -d sk_was_17
+To take this back:  sk back m133   (how things are now is bookmark m134)
+Bookmark saved: m134  (use it with: sk back m134)
+== state after
+customers 1000 md5 8a5f207a5d82e7b4cf95220e153228b7
+orders 1000 md5 863a6103b8e566758bbdb9d165b06a41
+items 500 md5 99cafb0b8f09c6bbe52913739c2ba9a7
+wdb tables now: w1
+2840:HASH_MAX_ROWS = 2000000
+===== VERDICT =====
+B1 n9d: undo gave back the content: md5 of the rows in key order SAME as before the change
+B1 control: damaged customers differs while the count is the same: ok; counts 1000 and 1000
+B2: the reply named it: customers in sdb came back different from the copy: it holds the same 1000 rows, but their values are not the copy's
+B2: the reply does not say Restored
+B2: customers now differs from the copy: customers 1000 md5 9d2c17911b6046bd92daa204192f75d0
+B2 heal: SAME as before
+C: headline (first line of the reply): Put back 1 database table without checking their rows (too big) and put 1 database back whole; not checked row by row in 3.5 s.
+C: customers SAME as before its delete

@@ -1,0 +1,14 @@
+== after the grant; first look done: yes, 0 s
+== sk status
+diary: 353 lines, last number 353
+service: last seen 20:25:26
+snapshots listed: 0, taken by us: 0
+This Mac isn't letting me take snapshots, so edits made inside files can't be undone; deleted and replaced files still can. (since 20:24: Failed to create local snapshot)
+files protected: 25782, could not protect: 2
+== the delete of /Users/runner/Documents/sk-fda-after.txt in the diary: 353
+{"n": 353, "t": 1795292729.9, "op": "delete", "path": "/Users/runner/Documents/sk-fda-after.txt", "size": 4001, "fx": "gone", "kept": {"kind": "link", "name": "16777230-3649971", "vol": "/System/Volumes/Data", "size": 4001, "mt": 1795292723638262653}}
+== notes since line 336
+snapshot failed: Failed to create local snapshot
+put back: /Users/runner/Documents/sk-fda-after.txt (from the kept link)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m354
+RESULT after: the deleted ~/Documents file came back, same SHA-256 (undo rc 0)

@@ -1,0 +1,6 @@
+== clone-probe.py (Platform.clone_out of /private/tmp/sk-clprobe/kept.txt, 0444, owned by runner)
+branch mac.py: 4f16740ffea596af (installed); parent d7b88bf4682260ac37ca43f2589c8abb883becd8: 7f6eeaecd2456512
+PROBE person branch: euid 501; SRC mode 0o444 uid 501; clone_out -> 'clone'; new file mode 0o444, uid 501, SHA-256 equal to SRC's, another inode than SRC
+PROBE person parent: euid 501; SRC mode 0o444 uid 501; clone_out -> ERROR PermissionError: [Errno 13] Permission denied: '/private/tmp/sk-clprobe/new-person-parent.txt'; nothing at DST
+PROBE root branch: euid 0; SRC mode 0o444 uid 501; clone_out -> 'clone'; new file mode 0o444, uid 501, SHA-256 equal to SRC's, another inode than SRC
+PROBE root parent: euid 0; SRC mode 0o444 uid 501; clone_out -> 'clone'; new file mode 0o444, uid 501, SHA-256 equal to SRC's, another inode than SRC

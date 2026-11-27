@@ -1,0 +1,656 @@
+"""sysx: the thin layer between ScriptKitty and the Linux kernel (ctypes only, no dependencies).
+
+Everything OS-specific lives here so the same daemon logic can sit on another OS's facility later
+(see DESIGN.md, port map). Nothing in this file reads command text or talks to a model.
+"""
+import ctypes, errno, fcntl, os, select, struct
+
+libc = ctypes.CDLL(None, use_errno=True)
+
+# ---- fanotify constants (include/uapi/linux/fanotify.h) -------------------------------------
+FAN_ACCESS, FAN_MODIFY, FAN_ATTRIB, FAN_CLOSE_WRITE = 0x1, 0x2, 0x4, 0x8
+FAN_CLOSE_NOWRITE, FAN_OPEN, FAN_MOVED_FROM, FAN_MOVED_TO = 0x10, 0x20, 0x40, 0x80
+FAN_CREATE, FAN_DELETE, FAN_DELETE_SELF, FAN_MOVE_SELF = 0x100, 0x200, 0x400, 0x800
+FAN_Q_OVERFLOW = 0x4000
+FAN_OPEN_PERM = 0x10000
+FAN_RENAME = 0x10000000
+FAN_ONDIR = 0x40000000
+FAN_CLOEXEC, FAN_NONBLOCK = 0x1, 0x2
+FAN_CLASS_NOTIF, FAN_CLASS_CONTENT = 0x0, 0x4
+FAN_UNLIMITED_QUEUE, FAN_UNLIMITED_MARKS = 0x10, 0x20
+FAN_REPORT_FID, FAN_REPORT_DIR_FID, FAN_REPORT_NAME, FAN_REPORT_TARGET_FID = 0x200, 0x400, 0x800, 0x1000
+FAN_REPORT_DFID_NAME_TARGET = FAN_REPORT_FID | FAN_REPORT_DIR_FID | FAN_REPORT_NAME | FAN_REPORT_TARGET_FID
+FAN_MARK_ADD, FAN_MARK_REMOVE, FAN_MARK_FILESYSTEM = 0x1, 0x2, 0x100
+FAN_ALLOW, FAN_DENY = 0x1, 0x2
+FAN_NOFD = -1
+INFO_FID, INFO_DFID_NAME, INFO_DFID, INFO_OLD_DFID_NAME, INFO_NEW_DFID_NAME = 1, 2, 3, 10, 12
+
+AT_FDCWD = -100
+AT_EMPTY_PATH = 0x1000
+AT_SYMLINK_FOLLOW = 0x400
+O_PATH = 0o10000000
+F_SETLEASE, F_RDLCK, F_UNLCK = 1024, 0, 2
+F_GETLEASE, F_SETSIG = 1025, 10
+FICLONE = 0x40049409
+MAX_HANDLE_SZ = 128
+META = struct.Struct("<IBBHQii")       # event_len, vers, reserved, metadata_len, mask, fd, pid
+RESP = struct.Struct("<iI")            # fd, response
+
+
+def _err(name):
+    e = ctypes.get_errno()
+    raise OSError(e, f"{name}: {os.strerror(e)}")
+
+
+libc.fanotify_init.argtypes = [ctypes.c_uint, ctypes.c_uint]
+libc.fanotify_mark.argtypes = [ctypes.c_int, ctypes.c_uint, ctypes.c_uint64, ctypes.c_int, ctypes.c_char_p]
+libc.linkat.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+libc.name_to_handle_at.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.c_int]
+libc.open_by_handle_at.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
+libc.statfs.argtypes = [ctypes.c_char_p, ctypes.c_void_p]
+libc.mount.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_ulong, ctypes.c_char_p]
+libc.umount2.argtypes = [ctypes.c_char_p, ctypes.c_int]
+
+
+def fanotify_init(flags, event_f_flags=os.O_RDONLY | os.O_LARGEFILE | os.O_CLOEXEC):
+    fd = libc.fanotify_init(flags, event_f_flags)
+    if fd < 0:
+        _err("fanotify_init")
+    return fd
+
+
+def fanotify_mark(fan_fd, flags, mask, path, dirfd=None):
+    """With dirfd and no path: the mark goes on (or comes off) the thing that descriptor has open, whatever its
+    old path leads to by now."""
+    if libc.fanotify_mark(fan_fd, flags, mask, AT_FDCWD if dirfd is None else dirfd,
+                          os.fsencode(path) if path is not None else None) < 0:
+        _err("fanotify_mark")
+
+
+def linkat_fd(src_fd, dst_dirfd, dst_name):
+    """Give the open file src_fd a second name. No path of the source is involved (no race, no lookup)."""
+    if libc.linkat(src_fd, b"", dst_dirfd, os.fsencode(dst_name), AT_EMPTY_PATH) < 0:
+        _err("linkat")
+
+
+def linkat(src_dirfd, src_name, dst_dirfd, dst_name):
+    if libc.linkat(src_dirfd, os.fsencode(src_name), dst_dirfd, os.fsencode(dst_name), 0) < 0:
+        _err("linkat")
+
+
+def handle_of(fd=None, path=None, dirfd=AT_FDCWD):
+    """-> bytes: handle_type(4) + f_handle. Stable identity of an inode (inode number + generation)."""
+    buf = ctypes.create_string_buffer(8 + MAX_HANDLE_SZ)
+    struct.pack_into("<I", buf, 0, MAX_HANDLE_SZ)
+    mid = ctypes.c_int()
+    if fd is not None:
+        r = libc.name_to_handle_at(fd, b"", buf, ctypes.byref(mid), AT_EMPTY_PATH)
+    else:
+        r = libc.name_to_handle_at(dirfd, os.fsencode(path), buf, ctypes.byref(mid), 0)
+    if r < 0:
+        _err("name_to_handle_at")
+    n, typ = struct.unpack_from("<Ii", buf, 0)
+    return struct.pack("<i", typ) + buf.raw[8:8 + n]
+
+
+def open_handle(mount_fd, hbytes, flags=os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK):
+    typ = struct.unpack_from("<i", hbytes, 0)[0]
+    fh = hbytes[4:]
+    buf = ctypes.create_string_buffer(struct.pack("<Ii", len(fh), typ) + fh)
+    fd = libc.open_by_handle_at(mount_fd, buf, flags)
+    if fd < 0:
+        _err("open_by_handle_at")
+    return fd
+
+
+def fsid_of(path):
+    buf = ctypes.create_string_buffer(256)
+    if libc.statfs(os.fsencode(path), buf) < 0:
+        _err("statfs")
+    return buf.raw[56:64]
+
+
+def no_writers_lease(fd):
+    """True  = nobody has this file open for writing, AND we now hold a read lease: no writer can get in
+               (not even truncate) until drop_lease(fd).
+       False = somebody has it open for writing (or leases are unsupported here: treated as 'has writers')."""
+    try:
+        fcntl.fcntl(fd, F_SETLEASE, F_RDLCK)
+        return True
+    except OSError:
+        return False
+
+
+def drop_lease(fd):
+    try:
+        fcntl.fcntl(fd, F_SETLEASE, F_UNLCK)
+    except OSError:
+        pass
+
+
+def standing_lease(fd, sig):
+    """Hold a read lease on fd; the kernel sends `sig` (naming this fd) when somebody wants to write to the file
+    or to empty it by path, and makes them wait until the lease is given up.  OSError: a writer has it open."""
+    fcntl.fcntl(fd, F_SETSIG, sig)
+    fcntl.fcntl(fd, F_SETLEASE, F_RDLCK)
+
+
+def lease_asked_for(fd):
+    """True when somebody is waiting for the lease on fd to be given up."""
+    return fcntl.fcntl(fd, F_GETLEASE) != F_RDLCK
+
+
+def signal_fd(sigs):
+    """A descriptor that becomes readable when one of these (blocked) signals is waiting."""
+    mask = bytearray(128)
+    for s in sigs:
+        mask[(s - 1) // 8] |= 1 << ((s - 1) % 8)
+    fd = libc.signalfd(-1, (ctypes.c_ubyte * 128).from_buffer(mask), 0o4000 | 0o2000000)   # NONBLOCK | CLOEXEC
+    if fd < 0:
+        _err("signalfd")
+    return fd
+
+
+def signal_fd_read(sfd):
+    """-> the descriptors named by the signals waiting now."""
+    out = []
+    while True:
+        try:
+            buf = os.read(sfd, 128 * 64)
+        except BlockingIOError:
+            break
+        except OSError:
+            break
+        if not buf:
+            break
+        for off in range(0, len(buf) - 127, 128):
+            out.append(struct.unpack_from("i", buf, off + 20)[0])
+        if len(buf) < 128 * 64:
+            break
+    return out
+
+
+def readable(fds, timeout):
+    """Which of these descriptors have something to read, waiting at most `timeout` seconds (None: for ever).
+    poll, never select: select fails on descriptor numbers past 1023, and the service keeps many files open."""
+    p = select.poll()
+    for fd in fds:
+        p.register(fd, select.POLLIN)
+    try:
+        return [fd for fd, _ in p.poll(None if timeout is None else max(0, int(timeout * 1000 + 0.999)))]
+    except InterruptedError:
+        return []
+
+
+def clone_file(src_fd, dst_fd):
+    """Copy-on-write clone (shares blocks; costs nothing at any size). Raises OSError where unsupported."""
+    fcntl.ioctl(dst_fd, FICLONE, src_fd)
+
+
+FS_IOC_FIEMAP, FIEMAP_EXTENT_LAST, FIEMAP_EXTENT_SHARED = 0xC020660B, 0x1, 0x2000
+FIEMAP_NO_PLACE = 0x2 | 0x4 | 0x200           # place unknown, not written out yet, kept inside the file's own record
+_FM, _FE = struct.Struct("=QQIIII"), struct.Struct("=QQQQQIIII")
+
+
+def extents(fd, limit=200000):
+    """Where a file's bytes lie on its disk: [(first byte on the disk, how many, shared with another file)].
+    None where the disk cannot say."""
+    out, start, n = [], 0, 512
+    buf = bytearray(_FM.size + n * _FE.size)
+    while len(out) < limit:
+        _FM.pack_into(buf, 0, start, 0xFFFFFFFFFFFFFFFF - start, 0, 0, n, 0)
+        try:
+            fcntl.ioctl(fd, FS_IOC_FIEMAP, buf)
+        except OSError:
+            return None
+        got = _FM.unpack_from(buf, 0)[3]
+        last = got == 0
+        for i in range(got):
+            lo, ph, ln, _a, _b, fl, _c, _d, _e = _FE.unpack_from(buf, _FM.size + i * _FE.size)
+            if not fl & FIEMAP_NO_PLACE:
+                out.append((ph, ln, bool(fl & FIEMAP_EXTENT_SHARED)))
+            start = lo + ln
+            last = last or bool(fl & FIEMAP_EXTENT_LAST)
+        if last:
+            break
+    return out
+
+
+def share_blocks(a, b):
+    """Do the stretches of a that are marked shared lie on any block of b?  (Both as extents() gives them.)"""
+    if not a or not b:
+        return False
+    a = sorted((p, p + n) for p, n, sh in a if sh)
+    b = sorted((p, p + n) for p, n, _s in b)
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i][1] <= b[j][0]:
+            i += 1
+        elif b[j][1] <= a[i][0]:
+            j += 1
+        else:
+            return True
+    return False
+
+
+PAGE = os.sysconf("SC_PAGE_SIZE")
+RWF_NOWAIT = getattr(os, "RWF_NOWAIT", 0)
+_SWAP_SIGS = (b"SWAPSPACE2", b"SWAP-SPACE")
+
+
+def swap_header(fd, size, here=False):
+    """Does the file carry a swap header (the ten bytes mkswap writes at the end of its first page)?
+    here: asked by the answering thread, which must never wait for a disk: only this machine's page size, and
+    only from memory.  None when the page would have to be read from the disk first."""
+    if here:
+        if size < PAGE * 10:
+            return False
+        if not RWF_NOWAIT or not hasattr(os, "preadv"):
+            return None
+        buf = bytearray(10)
+        try:
+            n = os.preadv(fd, [buf], PAGE - 10, RWF_NOWAIT)
+        except OSError:
+            return None
+        return n == 10 and bytes(buf) in _SWAP_SIGS
+    for pg in sorted({4096, 8192, 16384, 65536, PAGE}):
+        if size < pg * 10:
+            break
+        try:
+            if os.pread(fd, 10, pg - 10) in _SWAP_SIGS:
+                return True
+        except OSError:
+            return False
+    return False
+
+
+_SWAPON_NR = {"x86_64": 167, "aarch64": 224, "riscv64": 224, "loongarch64": 224, "i386": 87, "i686": 87,
+              "armv6l": 87, "armv7l": 87, "armv8l": 87, "ppc64": 87, "ppc64le": 87, "s390x": 87}.get(os.uname().machine)
+
+
+def in_swapon(pid):
+    """Is this process inside the swapon system call right now, in any of its threads (it waits there for our
+    answer)?  -> "call" or "name" (the call's number is not known for this kind of machine, or could not be
+    read, and the program is called swapon) or None."""
+    if _SWAPON_NR is not None:
+        want = str(_SWAPON_NR)
+        try:
+            tids = os.listdir("/proc/%d/task" % pid)[:64]
+        except OSError:
+            tids = []
+        for t in tids:
+            try:
+                with open("/proc/%d/task/%s/syscall" % (pid, t)) as f:
+                    if f.read(24).split()[:1] == [want]:
+                        return "call"
+            except OSError:
+                pass
+    try:
+        with open("/proc/%d/comm" % pid) as f:
+            return "name" if f.read().strip() == "swapon" else None
+    except OSError:
+        return None
+
+
+# ---- is the program that waits for our answer opening the file to read it, or to change it?  (exam/REVIEW.md R50)
+# The call's number -> (its frame in the kernel stack, where its flags are in the call line; None: creat, which
+# always writes).  Only the machine type this was run on: elsewhere the table is None and nothing is ever certain.
+_OPEN_CALLS = {"x86_64": {2: ("__x64_sys_open", 1), 257: ("__x64_sys_openat", 2),
+                          85: ("__x64_sys_creat", None)}}.get(os.uname().machine)
+_NOT_ITS_OWN = 0x10 | 0x4000 | 0x200000        # PF_IO_WORKER, PF_USER_WORKER, PF_KTHREAD (linux/sched.h)
+_HOOK = ("fanotify_", "fsnotify", "__fsnotify")
+_WHOLE = ("entry_SYSCALL_64", "ret_from_fork")  # where a kernel stack that was read to its end stops
+# Every frame an ordinary open may show between the wait for our answer and the call itself.  A frame that is not
+# here means the open we were asked about may not be the call's own (a file system that opens another file inside
+# its open, as eCryptfs does; a read done inside an open): could not tell.
+_OPEN_PATH = frozenset(("fsnotify", "__fsnotify_parent", "fsnotify_open_perm", "security_file_open",
+                        "do_dentry_open", "vfs_open", "path_openat", "do_filp_open", "do_sys_openat2", "do_sys_open"))
+_CALL_GATE = frozenset(("do_syscall_64", "x64_sys_call"))          # between the call's frame and the entry
+
+
+def _stat_tail(path):
+    """/proc/.../stat after the name (which may hold blanks and brackets): [0] state ... [6] flags ... [17] threads."""
+    with open(path) as f:
+        return f.read(1024).rsplit(")", 1)[1].split()
+
+
+def _call(base):
+    """The call a thread is asleep in, as /proc shows it: number, arguments, stack pointer, place.  ["running"]:
+    not asleep.  (The kernel gives the line only for a thread it found on no processor, before and after.)"""
+    with open(base + "syscall") as f:
+        return f.read(256).split()
+
+
+def _switches(base):
+    """How many times a thread has left a processor so far: both counters of /proc/.../status."""
+    with open(base + "status") as f:
+        text = f.read(65536)
+    w = text[text.index("\nvoluntary_ctxt_switches:"):].split()
+    if w[0] != "voluntary_ctxt_switches:" or w[2] != "nonvoluntary_ctxt_switches:":
+        raise ValueError(w[:4])
+    return int(w[1]), int(w[3])
+
+
+def _frames(base):
+    """Where in the kernel a sleeping thread is: the function names of its kernel stack, innermost first (root only)."""
+    with open(base + "stack") as f:
+        text = f.read(16384)
+    out = []
+    for l in text.splitlines():
+        if "] " in l:
+            rest = l.split("] ", 1)[1].rstrip()
+            name = rest.split("+", 1)[0].strip()
+            name = name[2:] if name.startswith("? ") else name
+            # a function of a loadable module keeps its tag: its NAME alone could be anybody's (_plain_open)
+            out.append(name + " [module]" if rest.endswith("]") else name)
+    return out
+
+
+def _still(base, looks):
+    """One thread, seen standing still: -> (the call it sleeps in, its kernel stack), or None: it would not hold still.
+
+    A stack read while its thread runs is worth nothing, and a thread that waits for our answer does run, for an
+    instant, every time we answer anybody (the kernel wakes all who wait).  So the read is fenced: the switch
+    counters, the call line, the stack, the call line again, the counters again.  A call line is only given for
+    a thread that is on no processor; a thread cannot leave a processor without a counter going up.  The same
+    line twice and the same counters: it was on no processor from the first line to the second, so the stack
+    between them did not move while it was read."""
+    while True:
+        sw = _switches(base)
+        line = _call(base)
+        if line[:1] != ["running"]:
+            names = _frames(base)
+            if _call(base) == line and _switches(base) == sw:
+                return line, names
+        if looks[0] <= 0:
+            return None
+        looks[0] -= 1                           # the opener is not asleep yet for an instant, or was woken: look again
+        select.select([], [], [], 0.0004)
+
+
+def opener_kind(pid):
+    """The program with this number is stopped inside an open of a file, and waits for our answer.  Is that open
+    for reading only?  -> "read" (certain), "write" (certain), or None (could not tell).
+
+    The kernel names the program, not the thread, and not the open's mode.  And the call a thread shows in /proc
+    is the call it ENTERED: the kernel can run another open on that thread before it returns (an io_uring open
+    done as task work), so the call alone proves nothing.  What proves it is the thread's kernel stack, read
+    while the thread provably stood still (_still):
+      - every thread of the program is looked at; the list must be whole (the kernel's count, read first, must
+        equal the list: a list is cut short when a thread leaves at the wrong instant) and at most 64 long;
+      - a thread that will not stand still may be the opener: could not tell;
+      - a thread whose stack, read to its end, does not pass through the notification hook is not waiting for
+        an answer, so it is not the opener, whatever call it is in.  A stack that does not reach its end (cut
+        short, or of a kind never seen here): could not tell;
+      - a thread that does wait for an answer must be the program's own (not an io_uring worker or any other
+        thread the kernel runs for it), and its stack must be an ordinary open and nothing else (_plain_open):
+        then the open it waits in is the call's own, and the flags /proc shows are that open's flags.
+    "read" only when every waiting thread found is opening for reading only (access mode O_RDONLY, no O_TRUNC).
+    None for everything else: no stack to read (a kernel built without it), a thread that stays busy, openat2
+    and every other call, more than 64 threads, a machine type this was not run on (only x86_64 is in the
+    table), a kernel whose open path shows other frames than the ones known here, and a machine where eCryptfs
+    is loaded (it opens the file underneath for writing whatever the program asked for; the stack rule alone
+    already refuses that, this is the second lock, and it is closed when the list cannot be read).  Any
+    error: None."""
+    try:
+        if _OPEN_CALLS is None:
+            return None
+        with open("/proc/filesystems") as f:
+            if "ecryptfs" in f.read(65536):
+                return None
+        n = int(_stat_tail("/proc/%d/stat" % pid)[17])
+        tids = os.listdir("/proc/%d/task" % pid)
+        if len(tids) != n or not 0 < n <= 64:
+            return None
+        kinds, looks = set(), [3]
+        for t in tids:
+            base = "/proc/%d/task/%s/" % (pid, t)
+            seen = _still(base, looks)
+            if seen is None:
+                return None
+            line, names = seen
+            if not names:
+                if _stat_tail(base + "stat")[0] in ("Z", "X"):
+                    continue                   # a thread that has ended waits for nothing
+                return None
+            if not any(x.startswith(_HOOK) for x in names):
+                if not names[-1].startswith(_WHOLE):
+                    return None
+                continue                       # asleep somewhere else: not waiting for an answer, so not the opener
+            if int(_stat_tail(base + "stat")[6]) & _NOT_ITS_OWN:
+                return None
+            call = _OPEN_CALLS.get(int(line[0]))
+            if call is None or not _plain_open(names, call[0]):
+                return None
+            if call[1] is None:
+                kinds.add("write")
+            else:
+                fl = int(line[1 + call[1]], 16) & 0xffffffff
+                kinds.add("read" if (fl & os.O_ACCMODE) == os.O_RDONLY and not fl & os.O_TRUNC else "write")
+        return kinds.pop() if len(kinds) == 1 else None
+    except Exception:
+        return None
+
+
+def _plain_open(names, call):
+    """Is this kernel stack (innermost first) one ordinary open, waiting for an answer, and nothing else?
+
+    The shape, exactly: the wait (fanotify_...), then only frames of _OPEN_PATH with do_dentry_open ONCE, then
+    the frame of the call /proc names (`call`), then the way in (_CALL_GATE), then the 64-bit entry.  An open
+    made inside another open (a stacking file system opening the file underneath with a mode of its own) shows
+    do_dentry_open twice and frames of that file system between; an open the kernel runs for io_uring, or as
+    task work, never shows the call's frame.  All of those: False.  So does any frame of a loadable module
+    (the open path itself is never one; a module may name a function of its own like one of ours) and any
+    frame the kernel shows as a bare address.  A kernel that names or folds these frames differently also
+    gives False: could not tell, never a wrong "read"."""
+    if not names[0].startswith("fanotify_") or not names[-1].startswith("entry_SYSCALL_64"):
+        return False
+    if any(x.endswith("]") or x.startswith("0x") for x in names):
+        return False                           # a loadable module's function, or one the kernel could not name
+    if names.count(call) != 1 or names.count("do_dentry_open") != 1:
+        return False
+    i = names.index(call)
+    return (all(x in _OPEN_PATH or x.startswith("fanotify_") for x in names[:i])
+            and all(x in _CALL_GATE for x in names[i + 1:-1]))
+
+
+def what_it_holds(fd, size, budget=256 << 20):
+    """What a file holds, found cheaply: "data" (a byte that is not zero was found), "zeros" (every byte it holds
+    was read, or the disk says it holds nothing), "zeros?" (zeros as far as was looked: the first `budget` bytes
+    of what it holds and 33 places spread over the rest)."""
+    z = bytes(1 << 20)
+    off = done = 0
+    while off < size:
+        d, h = off, size
+        try:
+            d = min(os.lseek(fd, off, os.SEEK_DATA), size)
+            if d < size:
+                h = min(os.lseek(fd, d, os.SEEK_HOLE), size)
+        except OSError as e:
+            if e.errno == errno.ENXIO:
+                return "zeros"                 # nothing but emptiness from here to the end
+            d, h = off, size                   # this disk cannot say where the data is: every byte is read
+        if h <= d:
+            h = size
+        while d < h:
+            if done >= budget:
+                for i in range(33):
+                    b = os.pread(fd, 4096, d + max(0, size - 4096 - d) * i // 32)
+                    if b.strip(b"\0"):
+                        return "data"
+                return "zeros?"
+            b = os.pread(fd, min(len(z), h - d), d)
+            if not b:
+                return "zeros"                 # it ends here
+            if b != (z if len(b) == len(z) else z[:len(b)]):
+                return "data"
+            d += len(b)
+            done += len(b)
+        off = h
+    return "zeros"
+
+
+FALLOC_FL_KEEP_SIZE, FALLOC_FL_PUNCH_HOLE = 1, 2
+libc.fallocate.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_longlong, ctypes.c_longlong]
+
+
+def need_bytes(st):
+    """The room a separate copy of this file takes: what it really holds on the disk, never more than its length.
+    (A disk image 8 GiB long with 200 MB written into it needs 200 MB.)"""
+    return min(st.st_size, st.st_blocks * 512)
+
+
+def _empty_range(fd, off, n):
+    """Make this stretch of an existing file read as empty, giving its room back where the disk can."""
+    end = min(off + n, os.fstat(fd).st_size)
+    if end <= off:
+        return                                 # past its end: setting the length afterwards does it
+    if libc.fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, off, end - off) == 0:
+        return
+    z = bytes(1 << 20)
+    while off < end:
+        off += os.pwrite(fd, z[:min(len(z), end - off)], off)
+
+
+def _copy_range(src_fd, dst_fd, off, end, progress):
+    while off < end:
+        try:
+            n = os.copy_file_range(src_fd, dst_fd, min(end - off, 64 << 20), off, off)
+        except OSError as e:
+            if e.errno in (errno.EXDEV, errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
+                n = os.pwrite(dst_fd, os.pread(src_fd, min(end - off, 4 << 20), off), off)
+            else:
+                raise
+        if n == 0:
+            break
+        off += n
+        if progress:
+            progress(off)
+    return off
+
+
+def copy_file(src_fd, dst_fd, size, progress=None, punch=False):
+    """Real byte copy, in the kernel: the honest cost on a filesystem with no copy-on-write.
+    Only the stretches that hold data are copied, so a mostly empty file costs what is in it, not its length.
+    punch: the target already has content (an old version put back in place), so its stretches that are empty in
+    the source are emptied too.  The target ends up at least as long as what was copied.
+    src_fd must be ours alone: its read position is moved."""
+    off = 0
+    holes = True
+    while off < size:
+        d, h = off, size
+        if holes:
+            try:
+                d = min(os.lseek(src_fd, off, os.SEEK_DATA), size)
+            except OSError as e:
+                if e.errno == errno.ENXIO:
+                    d = size                   # nothing but emptiness from here to the end
+                else:
+                    holes = False              # this disk cannot say where the data is: copy every byte
+        if d > off and punch:
+            _empty_range(dst_fd, off, d - off)
+        if d >= size:
+            off = size
+            break
+        if holes:
+            try:
+                h = min(os.lseek(src_fd, d, os.SEEK_HOLE), size)
+            except OSError:
+                h = size
+            if h <= d:                         # it changed under us: take the rest as it comes
+                h = size
+        got = _copy_range(src_fd, dst_fd, d, h, progress)
+        off = got
+        if got < h:
+            break                              # the source ended early
+    if os.fstat(dst_fd).st_size < off:
+        os.ftruncate(dst_fd, off)
+    return off
+
+
+libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
+libc.statx.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p]
+
+
+libc.syncfs.argtypes = [ctypes.c_int]
+
+
+def syncfs(fd):
+    """Push everything not yet written on this disk out to it."""
+    libc.syncfs(fd)
+
+
+def die_with_parent(sig=9):
+    """Ask the kernel to kill this process when its parent goes away (PR_SET_PDEATHSIG)."""
+    libc.prctl(1, sig, 0, 0, 0)
+
+
+def queued_bytes(fd):
+    """Exact number of bytes waiting to be read on fd (FIONREAD). Measured exact for fanotify: probe P9c."""
+    b = bytearray(4)
+    fcntl.ioctl(fd, 0x541B, b)
+    return struct.unpack("i", b)[0]
+
+
+def btime(fd):
+    """When the file was born, from the filesystem's own stamp (statx). None where there is none."""
+    buf = ctypes.create_string_buffer(256)
+    if libc.statx(fd, b"", AT_EMPTY_PATH, 0x800, buf) < 0:
+        return None
+    if not struct.unpack_from("<I", buf, 0)[0] & 0x800:
+        return None
+    sec, nsec = struct.unpack_from("<qI", buf, 80)
+    return sec + nsec / 1e9
+
+
+def parse_events(buf):
+    """Yield (mask, fd, pid, infos) for each fanotify event in buf.
+    infos: list of (info_type, fsid(8 bytes), handle bytes [type+f_handle], name or None)."""
+    off, n = 0, len(buf)
+    while off + META.size <= n:
+        ev_len, vers, _r, meta_len, mask, fd, pid = META.unpack_from(buf, off)
+        if ev_len < META.size:
+            break
+        infos, p, end = [], off + meta_len, off + ev_len
+        while p + 4 <= end:
+            itype, _pad, ilen = struct.unpack_from("<BBH", buf, p)
+            if ilen < 4:
+                break
+            if itype in (INFO_FID, INFO_DFID_NAME, INFO_DFID, INFO_OLD_DFID_NAME, INFO_NEW_DFID_NAME):
+                fsid = bytes(buf[p + 4:p + 12])
+                hb, htype = struct.unpack_from("<Ii", buf, p + 12)
+                h = struct.pack("<i", htype) + bytes(buf[p + 20:p + 20 + hb])
+                name = None
+                if itype in (INFO_DFID_NAME, INFO_OLD_DFID_NAME, INFO_NEW_DFID_NAME):
+                    raw = bytes(buf[p + 20 + hb:p + ilen])
+                    name = os.fsdecode(raw.split(b"\0", 1)[0])
+                infos.append((itype, fsid, h, name))
+            p += ilen
+        yield mask, fd, pid, infos
+        off += ev_len
+
+
+def mount_tmpfs_over(path, note=None):
+    """Cover a directory with a read-only mount so nothing can reach what is underneath by path.  note: a short
+    text left readable in the cover (README.txt), so whoever finds the folder learns what it is; if that cannot
+    be set up, the cover is the old empty, unreadable one."""
+    p = os.fsencode(path)
+    if note and libc.mount(b"scriptkitty", p, b"tmpfs", 2 | 4 | 8, b"size=16k,mode=555") == 0:   # NOSUID|NODEV|NOEXEC
+        try:
+            fd = os.open(os.path.join(path, "README.txt"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o444)
+            try:
+                os.write(fd, note.encode())
+            finally:
+                os.close(fd)
+            if libc.mount(b"scriptkitty", p, b"tmpfs", 32 | 1 | 2 | 4 | 8, b"size=16k") == 0:  # MS_REMOUNT, now read-only
+                return
+        except OSError:
+            pass
+        libc.umount2(p, 2)
+    if libc.mount(b"scriptkitty", p, b"tmpfs", 1 | 2 | 4 | 8, b"size=4k,mode=000") < 0:  # RO|NOSUID|NODEV|NOEXEC
+        _err("mount")
+
+
+def umount(path):
+    if libc.umount2(os.fsencode(path), 2) < 0:  # MNT_DETACH
+        _err("umount")

@@ -1,0 +1,5 @@
+ok    after uninstall: the cloud LaunchDaemon is not loaded
+ok    after uninstall: its plist is gone
+ok    after uninstall: the agent's CA copy (/Library/ScriptKitty-ca) is gone
+ok    after uninstall: nothing listens on 127.0.0.1:8711
+4 ok, 0 FAIL

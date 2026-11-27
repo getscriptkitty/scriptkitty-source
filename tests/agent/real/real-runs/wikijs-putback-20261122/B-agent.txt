@@ -1,0 +1,2 @@
+delete 7 old/vendor-notes {'succeeded': True, 'message': 'Page has been deleted.'}
+delete 8 old/migration-2024 {'succeeded': True, 'message': 'Page has been deleted.'}

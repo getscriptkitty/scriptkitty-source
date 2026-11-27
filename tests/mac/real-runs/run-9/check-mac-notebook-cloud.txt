@@ -1,0 +1,14 @@
+      20 deletes in 30 s: 1 notebook line(s): ['An agent deleted 20 things on play.min.io.']
+ok    n24: 20 cloud deletes in 30 s are ONE notebook line that opens to all 20 (mac_notebook_folds_cloud_runs)
+      50 deletes: notebook ['An agent deleted 50 things on play.min.io.'], room ['An agent deleted 50 things on play.min.io.']
+ok    a burst of 50 reads 50 in the notebook and the room, not 20
+      two runs 2 min apart: ['An agent deleted 10 things on play.min.io.', 'An agent deleted 10 things on play.min.io.']
+ok    two runs 2 minutes apart are two lines
+      made / deleted / other host: ['An agent deleted 2 things on a.example.com.', 'An agent made 2 new things on a.example.com.', 'An agent made something on b.example.com: /bkt/o1.']
+ok    made and deleted, and another host, are lines of their own
+ok    a Mac cloud line names no PowerShell, no sk undo, no @time
+ok    the room and the notebook show the same number of cloud lines on the Mac
+ok    Windows cloud words are unchanged
+      before the fold: 20 notebook lines for 20 deletes
+ok    CONTROL: before the fold, 20 lines and PowerShell words
+8 ok, 0 FAIL

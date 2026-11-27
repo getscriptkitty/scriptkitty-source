@@ -1,0 +1,54 @@
+install rc=0
+watching rc=0
+=== A: new 5 MB file, settled, emptied by path
+   stats: {'leases': 17346, 'leases_taken': 17346, 'lease_pictures': None, 'lease_wait_ms': None, 'lease_skipped': None, 'lease_errors': None, 'unprotected': None, 'lost': None, 'hook_pictures': None}
+   truncate rc=0 took 0.023 s size now 0
+   | Put back 1 file (5.2 MB) in under 0.1 s.
+   | Bookmark saved: m8  (use it with: sk back m8)
+   back rc=0
+   A SAME
+   stats: {'leases': 17346, 'leases_taken': 17347, 'lease_pictures': 1, 'lease_wait_ms': 1, 'lease_skipped': None, 'lease_errors': None, 'unprotected': None, 'lost': None, 'hook_pictures': None}
+=== C: new 5 MB file, no wait, clock time
+   | Put back 1 file (5.2 MB) in under 0.1 s.
+   | Bookmark saved: m13  (use it with: sk back m13)
+   back rc=0
+   C SAME
+=== D: cut twice (5 MB -> 1 MB -> 200 KB), then go back
+   | Put back 1 file (5.2 MB) in under 0.1 s.
+   | Bookmark saved: m19  (use it with: sk back m19)
+   back rc=0
+   D SAME
+   stats: {'leases': 17348, 'leases_taken': 17353, 'lease_pictures': 4, 'lease_wait_ms': 5, 'lease_skipped': None, 'lease_errors': None, 'unprotected': None, 'lost': None, 'hook_pictures': None}
+=== E: ordinary use of a leased file must not change
+   non-blocking open for writing: ok
+   rc=0 took 0.021 s
+   read, append, rename, chmod, link: rc=0 took 0.021 s
+=== G: files that were there before the service started (40 KB and 3 MB), emptied by path
+   stats: {'leases': 17350, 'leases_taken': 17350, 'lease_pictures': None, 'lease_wait_ms': None, 'lease_skipped': None, 'lease_errors': None, 'unprotected': None, 'lost': None, 'hook_pictures': None}
+   | Put back 2 files (3.0 MB) in under 0.1 s.
+   | Bookmark saved: m37  (use it with: sk back m37)
+   back rc=0
+   G1 SAME
+   G2 SAME
+=== H: delete, go back, then empty by path, go back
+   back after delete rc=0
+   | Put back 1 file (2.0 MB) in under 0.1 s.
+   | Bookmark saved: m47  (use it with: sk back m47)
+   back rc=0
+   H SAME
+=== I: 200 MB file emptied by path: how long does the caller wait?
+   truncate took 0.373 s
+   | Put back 1 file (210 MB) in 0.1 s.
+   | Bookmark saved: m53  (use it with: sk back m53)
+   back rc=0 took 0.202 s
+   I SAME
+=== numbers
+   stats: {'leases': 17352, 'leases_taken': 17356, 'lease_pictures': 3, 'lease_wait_ms': 155, 'lease_skipped': None, 'lease_errors': None, 'unprotected': None, 'lost': None, 'hook_pictures': None}
+   descriptors open in the service: 17379; memory: 88304 kB; restarts: 0
+MemAvailable:    1472468 kB Slab:             200544 kB SUnreclaim:        67984 kB 
+1794476160.706 watching /vol/xfs (xfs, free clones: yes, store hidden: True): 9 files in 0.0 s
+1794476160.717 watching /vol/btrfs (btrfs, free clones: yes, store hidden: True): 9 files in 0.0 s
+1794476160.741 was not running from 1794476159.3 to 1794476159.4; wrote down 0 things that happened in that time
+1794476160.764 wrote down what exists (50601 names, 4.9 MB, 23 ms)
+1794476160.764 caught up; watching /, /vol/xfs, /vol/btrfs
+1794476160.770 adapters: systemd start/stop watch ended: ValueError: filedescriptor out of range in select()

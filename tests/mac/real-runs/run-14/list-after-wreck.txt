@@ -1,0 +1,41 @@
+  661 06:19:13 note snapshot failed: Failed to create local snapshot
+  662 06:19:13 change /Users/runner/actions-runner/cached/_diag/blocks/18cf0288-f00d-47e8-b3ca-2bd0eed99fe9_171c0a3b-e36c-4e9b-b596-6ccfc57fa4f1.1  1307B  old version kept (copy)
+  663 06:19:13 change /Users/runner/actions-runner/cached/_diag/pages/18cf0288-f00d-47e8-b3ca-2bd0eed99fe9_171c0a3b-e36c-4e9b-b596-6ccfc57fa4f1_1.log  1307B  old version kept (copy)
+  664 06:19:13 change /Users/runner/work/_temp/_github_workflow/event.json  8149B  old version kept (copy)
+  665 06:19:13 create /Users/runner/work/_temp/_runner_file_commands/add_path_32f99a09-cf56-4e7a-a7eb-138d14451e6e  0B  none: a new file: only this line is kept
+  666 06:19:13 create /Users/runner/work/_temp/_runner_file_commands/set_env_32f99a09-cf56-4e7a-a7eb-138d14451e6e  0B  none: a new file: only this line is kept
+  667 06:19:13 create /Users/runner/work/_temp/_runner_file_commands/step_summary_32f99a09-cf56-4e7a-a7eb-138d14451e6e  0B  none: a new file: only this line is kept
+  668 06:19:13 create /Users/runner/actions-runner/cached/_diag/blocks/18cf0288-f00d-47e8-b3ca-2bd0eed99fe9_7ca4a628-408b-47fd-8529-8a3038d0aa61.1  0B  none: a new file: only this line is kept
+  669 06:19:13 create /Users/runner/actions-runner/cached/_diag/pages/18cf0288-f00d-47e8-b3ca-2bd0eed99fe9_7ca4a628-408b-47fd-8529-8a3038d0aa61_1.log  0B  none: a new file: only this line is kept
+  670 06:19:13 create /Users/runner/work/_temp/2382404e-b77e-4af7-97b0-88f9ff8b5353.sh  32B  none: a new file: only this line is kept
+  671 06:19:13 create /Users/runner/work/_temp/_runner_file_commands/artifacts_32f99a09-cf56-4e7a-a7eb-138d14451e6e  0B  none: a new file: only this line is kept
+  672 06:19:13 create /Users/runner/work/_temp/_runner_file_commands/artifacts_list_32f99a09-cf56-4e7a-a7eb-138d14451e6e  27B  none: a new file: only this line is kept
+  673 06:19:13 create /Users/runner/work/_temp/_runner_file_commands/save_state_32f99a09-cf56-4e7a-a7eb-138d14451e6e  0B  none: a new file: only this line is kept
+  674 06:19:13 create /Users/runner/work/_temp/_runner_file_commands/set_output_32f99a09-cf56-4e7a-a7eb-138d14451e6e  0B  none: a new file: only this line is kept
+  675 06:19:14 create /Users/runner/sk-proj/docs/n1.md  37B  none: a new file: only this line is kept
+  676 06:19:14 create /Users/runner/sk-proj/docs/n2.md  37B  none: a new file: only this line is kept
+  677 06:19:14 create /Users/runner/sk-proj/docs/n3.md  37B  none: a new file: only this line is kept
+  678 06:19:14 create /Users/runner/sk-proj/src/f1.txt  3973B  none: a new file: only this line is kept
+  679 06:19:14 create /Users/runner/sk-proj/src/f2.txt  5273B  none: a new file: only this line is kept
+  680 06:19:14 create /Users/runner/sk-proj/src/f3.txt  6577B  none: a new file: only this line is kept
+  681 06:19:14 create /Users/runner/sk-proj/src/f4.txt  7881B  none: a new file: only this line is kept
+  682 06:19:14 create /Users/runner/sk-proj/src/f5.txt  9181B  none: a new file: only this line is kept
+  683 06:19:14 create /Users/runner/sk-proj/src/f6.txt  10485B  none: a new file: only this line is kept
+  684 06:19:14 create /Users/runner/sk-proj/src/f7.txt  11789B  none: a new file: only this line is kept
+  685 06:19:14 create /Users/runner/sk-proj/src/f8.txt  13089B  none: a new file: only this line is kept
+  686 06:19:14 delete /Users/runner/actions-runner/cached/_diag/pages/18cf0288-f00d-47e8-b3ca-2bd0eed99fe9_171c0a3b-e36c-4e9b-b596-6ccfc57fa4f1_1.log  1307B  old version kept (link)
+  691 06:19:14 delete /Users/runner/actions-runner/cached/_diag/blocks/18cf0288-f00d-47e8-b3ca-2bd0eed99fe9_171c0a3b-e36c-4e9b-b596-6ccfc57fa4f1.1  1307B  old version kept (link)
+  692 06:19:18 note snapshot failed: Failed to create local snapshot
+  693 06:19:22 mark m693
+  694 06:19:22 note no snapshot with mark m693: Failed to create local snapshot
+  695 06:19:24 change /Users/runner/sk-proj/src/f3.txt  4B  old version kept (copy)
+  696 06:19:24 change /Users/runner/sk-proj/src/f4.txt  0B  old version kept (copy)
+  697 06:19:24 change /Users/runner/sk-proj/src/f5.txt  4B  old version kept (link)
+  698 06:19:24 delete /Users/runner/sk-proj/docs/n1.md  37B  old version kept (link)
+  699 06:19:24 delete /Users/runner/sk-proj/docs/n2.md  37B  old version kept (link)
+  700 06:19:24 delete /Users/runner/sk-proj/docs/n3.md  37B  old version kept (link)
+  701 06:19:24 delete /Users/runner/sk-proj/src/f1.txt  3973B  old version kept (link)
+  702 06:19:24 delete /Users/runner/sk-proj/src/f2.txt  5273B  old version kept (link)
+  703 06:19:24 create /Users/runner/sk-proj/src/new.txt  11B  none: a new file: only this line is kept
+  707 06:19:29 note snapshot failed: Failed to create local snapshot
+macOS and apps changed 7 of their own files (in ~/Library or a Photos library) in that time; sudo sk list --all shows them

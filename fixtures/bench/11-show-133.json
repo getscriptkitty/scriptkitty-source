@@ -1,0 +1,54 @@
+{
+  "answer": {
+    "entries": [
+      {
+        "bs": 30,
+        "n": 133,
+        "op": "change",
+        "path": "/home/bench/fx-project/src/app.py",
+        "size": 24,
+        "t": 1794505386.3876
+      }
+    ],
+    "ok": true,
+    "summary": {
+      "by": [
+        "bash"
+      ],
+      "by_sk": false,
+      "bytes": 30,
+      "counts": {
+        "change": 1
+      },
+      "destructive": true,
+      "id": 133,
+      "lost": 0,
+      "n": 1,
+      "paths": [
+        "/home/bench/fx-project/src/app.py"
+      ],
+      "t0": 1794505386.3876,
+      "t1": 1794505386.3876,
+      "undone": false,
+      "where": "/home/bench/fx-project/src/app.py",
+      "who": {
+        "argv": [
+          "/usr/sbin/qemu-ga"
+        ],
+        "cgroup": "/system.slice/qemu-guest-agent.service",
+        "comm": "qemu-ga",
+        "parents": [],
+        "pgid": 692,
+        "pid": 692,
+        "sid": 692,
+        "tty": 0,
+        "uid": 0
+      }
+    }
+  },
+  "request": {
+    "cmd": "show",
+    "id": 133,
+    "limit": 200
+  }
+}

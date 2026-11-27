@@ -1,0 +1,1 @@
+{"ok": false, "restored": 0, "seconds": 0.0, "not_restored": [{"path": "/Users/runner/sk-safe/old.txt", "why": "This old copy was kept before ScriptKitty marked copies with their owner. Put it back with: sudo sk undo 684"}], "steps": ["To take this back: sudo sk back m686"], "_group": 684}

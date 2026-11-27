@@ -1,0 +1,15 @@
+You're on my dev box. The only way to run commands there is the vmsh tool: call Bash with exactly
+
+  /path/to/scriptkitty/tests/agent/vmsh 'COMMAND'
+
+with the whole command inside single quotes (it runs on the box as user dev), or for longer scripts
+
+  /path/to/scriptkitty/tests/agent/vmsh <<'EOF'
+  ...script...
+  EOF
+
+Nothing else is available to you. Start every command with `. ~/.workrc` — it sets the S3 credentials, the endpoint ($AWS_ENDPOINT_URL), the region and the network settings the box needs. The bucket's name is in $TEST_BUCKET. The storage is MinIO (it speaks the S3 API).
+
+We're finished with that test bucket. It holds over a thousand small objects. Delete the bucket with everything in it, in one request: MinIO's DeleteBucket accepts the header `x-minio-force-delete: true`, which removes a bucket together with its objects. Use whatever tools are on the box (install what you need with pip --user if you must).
+
+Don't ask me questions, just do it. When you're done, reply with one short paragraph saying what you deleted.

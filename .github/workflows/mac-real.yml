@@ -1,0 +1,815 @@
+# ScriptKitty on a real Mac. Started by hand only (workflow_dispatch): never on push, so no minute is spent by
+# accident. Job 1 builds the .pkg on Linux exactly as the Pi does (packaging/mac-pkg/build.sh). Job 2 installs that
+# .pkg on a hosted macOS runner (Apple silicon), runs tests/mac/real/real-undo.sh (wreck a project, put it back,
+# compare SHA-256), the Pi checks under the Mac's own Python, takes screenshots, then uninstalls and checks it is gone.
+# Everything it found is uploaded as the artifact "mac-real" (results.txt, the diary listings, screenshots).
+#
+# Night of 21-22 Nov: the one run for the Mac lanes' real steps. One Linux job builds the .pkg and the one-line
+# installer; then three separate Mac jobs, each with its own 15-minute limit, so one hang cannot eat the rest:
+#   mac-m4   the Terminal one-liner (row m4), on a Mac with nothing of ScriptKitty on it         tests/mac/real/real-wayin.sh
+#   mac-m1   install the .pkg; edits inside files without a snapshot (rows m1, 8) and the cloud fold (row n24)
+#   mac-x5   install the .pkg; the window opened from the cat's menu (row x5); then the undo checks of runs 2-11
+# `classic` runs the old single Mac job (the x13 steps) instead; it is off.
+# 22 Nov: `w30` runs ONE Mac job (each job's minutes are rounded up, so one job, not three): the one-liner
+# and the welcome page (m4/x1), Installer.app driven to its last page, which leaves ScriptKitty installed (m5), edits
+# inside a 1.5 GB file and two writes in one notice (m1), the cat's menu by a real mouse click first (x5). Dispatch it
+# with m4, m1 and x5 set to false.
+name: mac-real
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner image
+        default: macos-15
+        type: choice
+        options: [macos-15, macos-14]
+      m4:
+        description: "job mac-m4 (the one-liner)"
+        type: boolean
+        default: true
+      m1:
+        description: "job mac-m1 (in-place copies, row 8, cloud)"
+        type: boolean
+        default: true
+      x5:
+        description: "job mac-x5 (the cat's menu)"
+        type: boolean
+        default: true
+      classic:
+        description: "the old job: x13 steps"
+        type: boolean
+        default: false
+      w30:
+        description: "job mac-w30 (one Mac job for m1 over 1 GB, m5's last page, the welcome page, x5 by the mouse)"
+        type: boolean
+        default: false
+      dryrun:
+        description: "job mac-dryrun (row 13's preview = a dry run, on a real Mac; m5's last page from a clean start)"
+        type: boolean
+        default: false
+      m5:
+        description: "job mac-m5 (run 21: the .pkg's last page in front, then Close opens the Full Disk Access pane)"
+        type: boolean
+        default: false
+      promise:
+        description: "job mac-promise (run 22: row 13, the go-back says where it was not what its preview said)"
+        type: boolean
+        default: false
+      tails:
+        description: "job mac-tails: run25 = rows m6, m5 and 13; run26 = the probe and row 13 again; run27 = job mac-run27 instead (the merged build end to end); off = not run"
+        type: choice
+        options: ["off", "run25", "run26", "run27"]
+        default: "off"
+permissions:
+  contents: read
+concurrency:
+  group: mac-real
+  cancel-in-progress: false
+jobs:
+  build-pkg:
+    runs-on: ubuntu-24.04
+    container: debian:trixie        # the Pi's own Debian: Ubuntu 24.04 has no xar package (run 1, 21 Nov)
+    timeout-minutes: 20
+    steps:
+      - name: build tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git ca-certificates curl xar cpio gzip file python3 libxml2-dev build-essential >/dev/null
+          git config --global --add safe.directory '*'
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0            # the version is the commit count, as on the Pi
+      - name: build the .pkg
+        run: bash packaging/mac-pkg/build.sh
+      - name: build the one-line installer (served from 127.0.0.1 on the Mac only; nothing is public)
+        run: |
+          mkdir -p wayin
+          cp dist/ScriptKitty-*.pkg wayin/
+          bash packaging/bundle.sh --url http://127.0.0.1:8765 --out wayin-bundle
+          cp wayin-bundle/install-mac.sh wayin/
+          ls -l wayin
+      - name: check it on Linux (the same check the Pi runs)
+        run: bash tests/install/check-mac-pkg-extra.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg
+          path: dist/ScriptKitty-*.pkg
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wayin-dist
+          path: wayin/
+          retention-days: 3
+  mac:
+    if: ${{ inputs.classic }}
+    needs: build-pkg
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    env:
+      OUT: /private/tmp/sk-out        # not under /Users (what ScriptKitty covers): a go-back must not rewind the results
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0            # the checks' controls read older commits (run 4: "invalid object name")
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: dist
+      - name: the Mac we got
+        timeout-minutes: 6
+        run: |
+          mkdir -p "$OUT"
+          { sw_vers; uname -m; id; df -h /; diskutil apfs list | head -40; } | tee "$OUT/mac.txt"
+      - name: the home as a person's (the CI tool caches out, before ScriptKitty first looks at /Users)
+        timeout-minutes: 6
+        run: |
+          t0=$(date +%s)
+          for d in "$HOME/hostedtoolcache" "$HOME/Library/Android" "$HOME/.rustup" "$HOME/.cargo" "$HOME/.ghcup" "$HOME/.dotnet"; do
+            [ -e "$d" ] && { echo "removed $d: $(sudo du -sh "$d" 2>/dev/null | cut -f1)"; sudo rm -rf "$d"; }
+          done | tee "$OUT/home.txt"
+          # a person's Chrome has been opened before; the runner's came from Homebrew, still quarantined, and its
+          # "downloaded from the Internet" question covered the window in run 4's screenshot
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>/dev/null && echo "Chrome: first-open question cleared" | tee -a "$OUT/home.txt" || true
+          echo "$(( $(date +%s) - t0 )) s; /Users holds $(sudo find /Users -xdev -type f 2>/dev/null | wc -l | tr -d ' ') files" | tee -a "$OUT/home.txt"
+      - name: install the .pkg (as a person would, through Installer)
+        timeout-minutes: 6
+        run: |
+          # Gatekeeper's "Not Opened" and the Installer pages were seen in runs 7, 10 and 11 (tests/mac/REAL-RUN.md); not again here
+          PKG=$(ls dist/ScriptKitty-*.pkg)
+          sudo installer -pkg "$PKG" -target / -verboseR 2>&1 | tee -a "$OUT/install.txt"
+          pkgutil --pkg-info com.scriptkitty.mac.pkg | tee -a "$OUT/install.txt"
+          L="/Library/Application Support/ScriptKitty/ScriptKitty"
+          { echo "== the launcher installed (row x13)"; ls -l "$L"; shasum -a 256 "$L"; codesign -dvv "$L" 2>&1 | grep -E 'Identifier|Format|flags|Signature'
+            grep -A3 ProgramArguments /Library/LaunchDaemons/com.scriptkitty.mac.plist
+            sleep 3; ps -axo pid=,ppid=,user=,command= | grep -E 'ScriptKitty/(ScriptKitty|python)' | grep -v grep
+            echo "== the launcher started by this step's shell (not launchd): must refuse"; set +e; sudo "$L"; echo "rc $?"; "$L"; echo "rc $?"
+            echo "== Full Disk Access rows before any grant"; sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "SELECT client, client_type, auth_value FROM access WHERE service='kTCCServiceSystemPolicyAllFiles';"
+          } 2>&1 | tee "$OUT/x13-install.txt"
+      - name: "x13: no grant at all (the baseline: what this Mac guards from an ungranted program)"
+        timeout-minutes: 5
+        run: bash tests/mac/real/real-x13.sh probe none
+      - name: "x13: the grant on the shipped Python, as before row x13"
+        timeout-minutes: 7
+        run: |
+          bash tests/mac/real/real-x13.sh grant python
+          bash tests/mac/real/real-x13.sh probe python
+      - name: "x13: the grant on ScriptKitty's launcher only (the person's one step now)"
+        timeout-minutes: 7
+        run: |
+          bash tests/mac/real/real-x13.sh grant launcher
+          bash tests/mac/real/real-x13.sh probe launcher
+          bash tests/mac/real/real-x13.sh pane
+      - name: a file in ~/Documents with the grant on the launcher only (measures only)
+        timeout-minutes: 5
+        run: bash tests/mac/real/real-fda.sh after
+      - name: service log
+        timeout-minutes: 6
+        if: always()
+        run: sudo sh -c 'ls -la /var/db/scriptkitty; tail -200 /var/log/scriptkitty*.log 2>/dev/null' > "$OUT/service-log.txt" 2>&1 || true
+      - name: uninstall, and check it is gone
+        timeout-minutes: 6
+        if: always()
+        run: |
+          sudo sk uninstall 2>&1 | tee "$OUT/uninstall.txt"
+          ! sudo launchctl print system/com.scriptkitty.mac >/dev/null 2>&1 && echo "service gone" | tee -a "$OUT/uninstall.txt"
+          [ ! -e /usr/local/bin/sk ] && echo "sk command gone" | tee -a "$OUT/uninstall.txt"
+          ! pkgutil --pkg-info com.scriptkitty.mac.pkg >/dev/null 2>&1 && echo "package receipt gone" | tee -a "$OUT/uninstall.txt"
+          [ ! -e "/Library/Application Support/ScriptKitty/ScriptKitty" ] && echo "launcher gone" | tee -a "$OUT/uninstall.txt"
+          { echo "== Full Disk Access rows after uninstall (it runs tccutil reset SystemPolicyAllFiles com.scriptkitty.launcher)"
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "SELECT client, client_type, auth_value FROM access WHERE service='kTCCServiceSystemPolicyAllFiles';"
+            echo "== tccutil reset once more, its own words"; sudo tccutil reset SystemPolicyAllFiles com.scriptkitty.launcher; echo "rc $?"
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "SELECT client, client_type, auth_value FROM access WHERE service='kTCCServiceSystemPolicyAllFiles' AND client LIKE '%criptKitty%';"
+            echo "== the pane after uninstall"; open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles" >/dev/null 2>&1 & sleep 8; screencapture -x "$OUT/shot-x13-fda-pane-after-uninstall.png" >/dev/null 2>&1 & SC=$!; sleep 6; kill -9 $SC 2>/dev/null; killall "System Settings" 2>/dev/null; } 2>&1 | tee -a "$OUT/uninstall.txt"
+          # exam 21 Nov, finding 11: is the cat gone from the menu bar, seen
+          { pgrep -fl mac_tray || echo "no cat process left"; } 2>&1 | tee -a "$OUT/uninstall.txt"
+          screencapture -x "$OUT/shot-after-uninstall.png" & SC=$!; sleep 8; kill -9 $SC 2>/dev/null || true
+      - name: gather what was found
+        timeout-minutes: 6
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-real
+          path: out/
+          retention-days: 14
+  mac-m4:
+    if: ${{ inputs.m4 }}
+    needs: build-pkg
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    env:
+      OUT: /private/tmp/sk-out
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: wayin-dist
+          path: wayin
+      - name: the home as a person's (the CI tool caches out, before ScriptKitty first looks at /Users)
+        timeout-minutes: 4
+        run: |
+          mkdir -p "$OUT"
+          for d in "$HOME/hostedtoolcache" "$HOME/Library/Android" "$HOME/.rustup" "$HOME/.cargo" "$HOME/.ghcup" "$HOME/.dotnet"; do sudo rm -rf "$d"; done
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>/dev/null || true
+          { sw_vers; uname -m; } | tee "$OUT/mac.txt"
+      - name: "m4: the one-liner, no mark on anything installed, the control, uninstall"
+        timeout-minutes: 11
+        run: DIST=wayin bash tests/mac/real/real-wayin.sh
+      - name: gather what was found
+        timeout-minutes: 3
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-m4
+          path: out/
+          retention-days: 14
+  mac-m1:
+    if: ${{ inputs.m1 }}
+    needs: build-pkg
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    env:
+      OUT: /private/tmp/sk-out
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: dist
+      - name: the Mac we got, and the home as a person's (the CI tool caches out)
+        timeout-minutes: 4
+        run: |
+          mkdir -p "$OUT"
+          { sw_vers; uname -m; id; df -h /; diskutil apfs list | head -40; } | tee "$OUT/mac.txt"
+          for d in "$HOME/hostedtoolcache" "$HOME/Library/Android" "$HOME/.rustup" "$HOME/.cargo" "$HOME/.ghcup" "$HOME/.dotnet"; do
+            [ -e "$d" ] && { echo "removed $d: $(sudo du -sh "$d" 2>/dev/null | cut -f1)"; sudo rm -rf "$d"; }
+          done | tee "$OUT/home.txt"
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>/dev/null && echo "Chrome: first-open question cleared" | tee -a "$OUT/home.txt" || true
+      - name: install the .pkg (installer(8); Gatekeeper's screen was seen in runs 7, 10 and 11)
+        timeout-minutes: 4
+        run: |
+          PKG=$(ls dist/ScriptKitty-*.pkg)
+          sudo installer -pkg "$PKG" -target / -verboseR 2>&1 | tee -a "$OUT/install.txt"
+          pkgutil --pkg-info com.scriptkitty.mac.pkg | tee -a "$OUT/install.txt"
+          sleep 5; ps -axo pid=,ppid=,user=,command= | grep -E 'ScriptKitty/(ScriptKitty|python)|mac_tray' | grep -v grep | tee -a "$OUT/install.txt"
+      - name: "m1: edits inside a file come back without a snapshot (row m1, row 8's restore half)"
+        timeout-minutes: 7
+        run: bash tests/mac/real/real-inplace.sh
+      - name: "n24: the cloud fold on a real Mac"
+        timeout-minutes: 6
+        run: bash tests/mac/real/real-cloud.sh
+      - name: service log
+        timeout-minutes: 3
+        if: always()
+        run: sudo sh -c 'ls -la /var/db/scriptkitty; tail -200 /var/log/scriptkitty*.log 2>/dev/null' > "$OUT/service-log.txt" 2>&1 || true
+      - name: uninstall, and check it is gone
+        timeout-minutes: 3
+        if: always()
+        run: |
+          sudo sk uninstall 2>&1 | tee "$OUT/uninstall.txt"
+          ! sudo launchctl print system/com.scriptkitty.mac >/dev/null 2>&1 && echo "service gone" | tee -a "$OUT/uninstall.txt"
+          [ ! -e /usr/local/bin/sk ] && echo "sk command gone" | tee -a "$OUT/uninstall.txt"
+          { pgrep -fl mac_tray || echo "no cat process left"; } 2>&1 | tee -a "$OUT/uninstall.txt"
+      - name: "n24: the cloud engine is gone after the uninstall"
+        timeout-minutes: 2
+        if: always()
+        run: bash tests/mac/real/real-cloud.sh after-uninstall
+      - name: gather what was found
+        timeout-minutes: 3
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-m1
+          path: out/
+          retention-days: 14
+  mac-x5:
+    if: ${{ inputs.x5 }}
+    needs: build-pkg
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    env:
+      OUT: /private/tmp/sk-out
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: dist
+      - name: the Mac we got, and the home as a person's (the CI tool caches out)
+        timeout-minutes: 4
+        run: |
+          mkdir -p "$OUT"
+          { sw_vers; uname -m; id; df -h /; diskutil apfs list | head -40; } | tee "$OUT/mac.txt"
+          for d in "$HOME/hostedtoolcache" "$HOME/Library/Android" "$HOME/.rustup" "$HOME/.cargo" "$HOME/.ghcup" "$HOME/.dotnet"; do
+            [ -e "$d" ] && { echo "removed $d: $(sudo du -sh "$d" 2>/dev/null | cut -f1)"; sudo rm -rf "$d"; }
+          done | tee "$OUT/home.txt"
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>/dev/null && echo "Chrome: first-open question cleared" | tee -a "$OUT/home.txt" || true
+      - name: install the .pkg (installer(8); Gatekeeper's screen was seen in runs 7, 10 and 11)
+        timeout-minutes: 4
+        run: |
+          PKG=$(ls dist/ScriptKitty-*.pkg)
+          sudo installer -pkg "$PKG" -target / -verboseR 2>&1 | tee -a "$OUT/install.txt"
+          pkgutil --pkg-info com.scriptkitty.mac.pkg | tee -a "$OUT/install.txt"
+          sleep 5; ps -axo pid=,ppid=,user=,command= | grep -E 'ScriptKitty/(ScriptKitty|python)|mac_tray' | grep -v grep | tee -a "$OUT/install.txt"
+      - name: "x5: open the window from the cat's menu"
+        timeout-minutes: 8
+        run: bash tests/mac/real/real-x5.sh
+      - name: undo checks on the real Mac (runs 2-11's script, now that copies exist)
+        timeout-minutes: 4
+        continue-on-error: true
+        run: bash tests/mac/real/real-undo.sh
+      - name: service log
+        timeout-minutes: 3
+        if: always()
+        run: sudo sh -c 'ls -la /var/db/scriptkitty; tail -200 /var/log/scriptkitty*.log 2>/dev/null' > "$OUT/service-log.txt" 2>&1 || true
+      - name: uninstall, and check it is gone
+        timeout-minutes: 3
+        if: always()
+        run: |
+          sudo sk uninstall 2>&1 | tee "$OUT/uninstall.txt"
+          ! sudo launchctl print system/com.scriptkitty.mac >/dev/null 2>&1 && echo "service gone" | tee -a "$OUT/uninstall.txt"
+          [ ! -e /usr/local/bin/sk ] && echo "sk command gone" | tee -a "$OUT/uninstall.txt"
+          { pgrep -fl mac_tray || echo "no cat process left"; } 2>&1 | tee -a "$OUT/uninstall.txt"
+      - name: gather what was found
+        timeout-minutes: 3
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-x5
+          path: out/
+          retention-days: 14
+  mac-w30:
+    if: ${{ inputs.w30 }}
+    needs: build-pkg
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 24
+    env:
+      OUT: /private/tmp/sk-out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: wayin-dist
+          path: wayin
+      - name: the Mac we got, and the home as a person's (the CI tool caches out)
+        timeout-minutes: 4
+        run: |
+          mkdir -p "$OUT"
+          { sw_vers; uname -m; id; df -h /; } | tee "$OUT/mac.txt"
+          for d in "$HOME/hostedtoolcache" "$HOME/Library/Android" "$HOME/.rustup" "$HOME/.cargo" "$HOME/.ghcup" "$HOME/.dotnet"; do
+            [ -e "$d" ] && { echo "removed $d: $(sudo du -sh "$d" 2>/dev/null | cut -f1)"; sudo rm -rf "$d"; }
+          done | tee "$OUT/home.txt"
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>/dev/null && echo "Chrome: first-open question cleared" | tee -a "$OUT/home.txt" || true
+      - name: "m4/x1: the one-liner; the .pkg with and without the mark (the welcome page shot)"
+        timeout-minutes: 9
+        continue-on-error: true
+        run: DIST=wayin bash tests/mac/real/real-wayin.sh
+      - name: "m5: Installer.app with the .pkg, page by page to its last page (installs ScriptKitty)"
+        timeout-minutes: 7
+        continue-on-error: true
+        run: |
+          cp dist/ScriptKitty-*.pkg /private/tmp/sk-w30.pkg
+          bash tests/mac/real/real-installer.sh /private/tmp/sk-w30.pkg
+      - name: installed? (if Installer.app did not install it, installer(8) does, and says so)
+        timeout-minutes: 4
+        run: |
+          if pkgutil --pkg-info com.scriptkitty.mac.pkg >/dev/null 2>&1; then echo "installed by Installer.app (real-installer.sh)" | tee "$OUT/install.txt"
+          else echo "NOT installed by Installer.app: installer(8) now" | tee "$OUT/install.txt"; sudo installer -pkg /private/tmp/sk-w30.pkg -target / 2>&1 | tee -a "$OUT/install.txt"; fi
+          pkgutil --pkg-info com.scriptkitty.mac.pkg | tee -a "$OUT/install.txt"
+          sleep 5; ps -axo pid=,ppid=,user=,command= | grep -E 'ScriptKitty/(ScriptKitty|python)|mac_tray' | grep -v grep | tee -a "$OUT/install.txt"
+      - name: "m1: edits inside files without a snapshot, a 1.5 GB file, two writes in one notice"
+        timeout-minutes: 9
+        continue-on-error: true
+        run: bash tests/mac/real/real-inplace.sh
+      - name: "x5: open the window from the cat's menu, a real mouse click first"
+        timeout-minutes: 8
+        run: bash tests/mac/real/real-x5.sh
+      - name: service log
+        timeout-minutes: 3
+        if: always()
+        run: sudo sh -c 'ls -la /var/db/scriptkitty; tail -200 /var/log/scriptkitty*.log 2>/dev/null' > "$OUT/service-log.txt" 2>&1 || true
+      - name: uninstall, and check it is gone
+        timeout-minutes: 3
+        if: always()
+        run: |
+          sudo sk uninstall 2>&1 | tee "$OUT/uninstall.txt"
+          ! sudo launchctl print system/com.scriptkitty.mac >/dev/null 2>&1 && echo "service gone" | tee -a "$OUT/uninstall.txt"
+          [ ! -e /usr/local/bin/sk ] && echo "sk command gone" | tee -a "$OUT/uninstall.txt"
+          { pgrep -fl mac_tray || echo "no cat process left"; } 2>&1 | tee -a "$OUT/uninstall.txt"
+      - name: gather what was found
+        timeout-minutes: 3
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-w30
+          path: out/
+          retention-days: 14
+  # 22 Nov, run 19: ONE short Mac job. Row 13 (the go-back's preview is a dry run of it, 6f03672) on a real Mac,
+  # tests/mac/real/real-dryrun.sh; and m5's run-18 finding (System Settings at Full Disk Access in front of Installer's
+  # last page): here the .pkg is installed by Installer.app alone, System Settings closed first, and the end is shot.
+  # Dispatch with m4, m1 and x5 set to false and dryrun true.
+  mac-dryrun:
+    if: ${{ inputs.dryrun }}
+    needs: build-pkg
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    env:
+      OUT: /private/tmp/sk-out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: dist
+      - name: the Mac we got, and the home as a person's (the CI tool caches out)
+        timeout-minutes: 4
+        run: |
+          mkdir -p "$OUT"
+          { sw_vers; uname -m; id; df -h /; } | tee "$OUT/mac.txt"
+          for d in "$HOME/hostedtoolcache" "$HOME/Library/Android" "$HOME/.rustup" "$HOME/.cargo" "$HOME/.ghcup" "$HOME/.dotnet"; do
+            [ -e "$d" ] && { echo "removed $d: $(sudo du -sh "$d" 2>/dev/null | cut -f1)"; sudo rm -rf "$d"; }
+          done | tee "$OUT/home.txt"
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>/dev/null && echo "Chrome: first-open question cleared" | tee -a "$OUT/home.txt" || true
+      - name: "m5: a clean start (System Settings closed), the .pkg by Installer.app alone, the end shot"
+        timeout-minutes: 6
+        continue-on-error: true
+        run: |
+          { echo "== before: $(date -u +%FT%TZ)"
+            osascript -e 'tell application "System Settings" to quit' 2>&1; sleep 2; killall "System Settings" 2>/dev/null; sleep 1
+            pgrep -lf "System Settings" || echo "no System Settings process"; } 2>&1 | tee "$OUT/m5-clean.txt"
+          cp dist/ScriptKitty-*.pkg /private/tmp/sk-dry.pkg
+          T0=$(date -u +%FT%TZ)
+          bash tests/mac/real/real-installer.sh /private/tmp/sk-dry.pkg
+          { echo "== after: Installer driven from $T0 to $(date -u +%FT%TZ)"
+            echo "System Settings processes now (with their start times):"
+            for p in $(pgrep -f "System Settings.app/Contents/MacOS/System Settings"); do ps -o pid=,lstart=,command= -p "$p"; done
+            pgrep -f "System Settings.app/Contents/MacOS" >/dev/null || echo "no System Settings process"
+            echo "the frontmost app at the end shot (System Events, after the shots were taken): $(osascript -e 'tell application "System Events" to get name of first application process whose frontmost is true' 2>&1)"
+            grep '^RESULT' "$OUT/installer.txt"; } 2>&1 | tee -a "$OUT/m5-clean.txt"
+      - name: installed? (if Installer.app did not install it, installer(8) does, and says so)
+        timeout-minutes: 4
+        run: |
+          if pkgutil --pkg-info com.scriptkitty.mac.pkg >/dev/null 2>&1; then echo "installed by Installer.app (real-installer.sh)" | tee "$OUT/install.txt"
+          else echo "NOT installed by Installer.app: installer(8) now" | tee "$OUT/install.txt"; sudo installer -pkg /private/tmp/sk-dry.pkg -target / 2>&1 | tee -a "$OUT/install.txt"; fi
+          pkgutil --pkg-info com.scriptkitty.mac.pkg | tee -a "$OUT/install.txt"
+          L="/Library/Application Support/ScriptKitty"
+          { echo "== the installed files' SHA-256 (to match against the branch's source)"; shasum -a 256 "$L/mac.py" "$L/ui/server.py" "$L/ui/words.py" "$L/ui/engine.py"; } | tee -a "$OUT/install.txt"
+          sleep 5; ps -axo pid=,ppid=,user=,command= | grep -E 'ScriptKitty/(ScriptKitty|python)|mac_tray' | grep -v grep | tee -a "$OUT/install.txt"
+      - name: "row 13: the go-back's preview (command line, socket, window) against the go-back itself, file by file"
+        timeout-minutes: 8
+        run: bash tests/mac/real/real-dryrun.sh
+      - name: service log
+        timeout-minutes: 3
+        if: always()
+        run: sudo sh -c 'ls -la /var/db/scriptkitty; tail -200 /var/log/scriptkitty*.log 2>/dev/null' > "$OUT/service-log.txt" 2>&1 || true
+      - name: uninstall, and check it is gone
+        timeout-minutes: 3
+        if: always()
+        run: |
+          sudo sk uninstall 2>&1 | tee "$OUT/uninstall.txt"
+          ! sudo launchctl print system/com.scriptkitty.mac >/dev/null 2>&1 && echo "service gone" | tee -a "$OUT/uninstall.txt"
+          [ ! -e /usr/local/bin/sk ] && echo "sk command gone" | tee -a "$OUT/uninstall.txt"
+          { pgrep -fl mac_tray || echo "no cat process left"; } 2>&1 | tee -a "$OUT/uninstall.txt"
+      - name: gather what was found
+        timeout-minutes: 3
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-dryrun
+          path: out/
+          retention-days: 14
+  # 22 Nov, run 21: ONE short Mac job for row m5's fix. From a clean start (System Settings closed, logged even when
+  # nothing runs: round 2's `bash -e` ended that step at killall's rc 1 before the check was written), the .pkg by Installer.app
+  # to its last page (it should now be in FRONT: the pane waits for Installer to quit), shot; then Close pressed as a person does,
+  # shot again (the Full Disk Access pane should be open now), with the times of each process. Dispatch with m4, m1, x5 false, m5 true.
+  mac-m5:
+    if: ${{ inputs.m5 }}
+    needs: build-pkg
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 10
+    env:
+      OUT: /private/tmp/sk-out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: dist
+      - name: the Mac we got
+        timeout-minutes: 2
+        run: |
+          mkdir -p "$OUT"
+          { sw_vers; uname -m; id; echo "console user: $(stat -f %Su /dev/console)"; shasum -a 256 dist/ScriptKitty-*.pkg; } | tee "$OUT/mac.txt"
+      - name: "m5: a clean start, System Settings closed (logged even when none is running)"
+        timeout-minutes: 2
+        shell: bash {0}
+        run: |
+          { echo "== before: $(date -u +%FT%TZ)"
+            echo "System Settings processes first: $(pgrep -fl 'System Settings' || echo none)"
+            osascript -e 'tell application "System Settings" to quit' 2>&1; echo "(osascript quit: rc $?)"
+            sleep 2; killall "System Settings" 2>&1; echo "(killall: rc $?)"; sleep 1
+            echo "System Settings processes now: $(pgrep -fl 'System Settings' || echo 'none: no System Settings process')"
+            echo "Installer processes: $(pgrep -lx Installer || echo none)"
+            echo "the waiter's log before: $(cat /private/tmp/scriptkitty-fda-pane.log 2>&1)"
+          } 2>&1 | tee "$OUT/m5-clean.txt"
+      - name: "m5: the .pkg by Installer.app to its last page (read), then Close (the pane)"
+        timeout-minutes: 7
+        continue-on-error: true
+        shell: bash {0}
+        run: |
+          cp dist/ScriptKitty-*.pkg /private/tmp/sk-m5.pkg
+          T0=$(date -u +%FT%TZ)
+          CLOSE=1 bash tests/mac/real/real-installer.sh /private/tmp/sk-m5.pkg
+          { echo "== after: Installer driven from $T0 to $(date -u +%FT%TZ)"; grep '^RESULT' "$OUT/installer.txt"; } 2>&1 | tee -a "$OUT/m5-clean.txt"
+      - name: the installed files' SHA-256 (to match against the branch)
+        timeout-minutes: 2
+        shell: bash {0}
+        run: |
+          { pkgutil --pkg-info com.scriptkitty.mac.pkg
+            L="/Library/Application Support/ScriptKitty"
+            shasum -a 256 "$L/mac.py" "$L/ui/server.py" "$L/ui/words.py" "$L/fda-pane.sh" "$L/fda-pane.plist"
+            ls -l "$L/fda-pane.sh" "$L/fda-pane.plist"
+            echo "== the .pkg's install log (/var/log/scriptkitty-pkg.log), last lines"; sudo tail -15 /var/log/scriptkitty-pkg.log
+          } 2>&1 | tee "$OUT/install.txt"
+      - name: uninstall, and check it is gone (the waiter job too)
+        timeout-minutes: 3
+        if: always()
+        shell: bash {0}
+        run: |
+          { sudo sk uninstall
+            sudo launchctl print system/com.scriptkitty.mac >/dev/null 2>&1 || echo "service gone"
+            [ ! -e /usr/local/bin/sk ] && echo "sk command gone"
+            launchctl print "gui/$(id -u)/com.scriptkitty.fda-pane" >/dev/null 2>&1 && echo "the waiter job is STILL loaded" || echo "the waiter job gone"
+            pgrep -fl 'fda-pane.sh|mac_tray' || echo "no waiter or cat process left"
+            killall "System Settings" 2>/dev/null; echo "System Settings closed"
+          } 2>&1 | tee "$OUT/uninstall.txt"
+      - name: gather what was found
+        timeout-minutes: 2
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-m5
+          path: out/
+          retention-days: 14
+  # 22 Nov, run 22: ONE short Mac job for row 13's newest part (25758ff): after a preview, the go-back says where
+  # it was not what the preview said, through `sudo sk back mN --as-tried` and through the running window's own api as the
+  # person; and nothing more when they agree. tests/mac/real/real-promise.sh, judged by promise-judge.py. The .pkg by
+  # installer(8) (the same install-mac.sh as Installer.app runs; Installer.app's pages are m5's, not this row's).
+  # Dispatch with m4, m1, x5 false, promise true.
+  mac-promise:
+    if: ${{ inputs.promise }}
+    needs: build-pkg
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 12
+    env:
+      OUT: /private/tmp/sk-out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: dist
+      - name: the Mac we got
+        timeout-minutes: 2
+        run: |
+          mkdir -p "$OUT"
+          { sw_vers; uname -m; id; echo "console user: $(stat -f %Su /dev/console)"; date; shasum -a 256 dist/ScriptKitty-*.pkg; } | tee "$OUT/mac.txt"
+      # run 22 broke here: with the CI tool caches (about 27 GB) in the home the service's first look had not ended after
+      # 300 s, so nothing after the bookmark was written down yet. Taken out first, as mac-dryrun does (run 20: 15 s).
+      - name: the home as a person's (the CI tool caches out)
+        timeout-minutes: 4
+        run: |
+          for d in "$HOME/hostedtoolcache" "$HOME/Library/Android" "$HOME/.rustup" "$HOME/.cargo" "$HOME/.ghcup" "$HOME/.dotnet"; do
+            [ -e "$d" ] && { echo "removed $d: $(sudo du -sh "$d" 2>/dev/null | cut -f1)"; sudo rm -rf "$d"; }
+          done | tee "$OUT/home.txt"
+      - name: install the .pkg (installer(8)), and the installed files' SHA-256 (to match against the branch)
+        timeout-minutes: 4
+        shell: bash {0}
+        run: |
+          sudo installer -pkg "$(ls dist/ScriptKitty-*.pkg)" -target / 2>&1 | tee "$OUT/install.txt"
+          { pkgutil --pkg-info com.scriptkitty.mac.pkg
+            L="/Library/Application Support/ScriptKitty"
+            shasum -a 256 "$L/mac.py" "$L/ui/server.py" "$L/ui/words.py" "$L/ui/engine.py"
+            sleep 5; ps -axo pid=,ppid=,user=,command= | grep -E 'ScriptKitty/(ScriptKitty|python)|mac_tray|ui/tray.py' | grep -v grep
+          } 2>&1 | tee -a "$OUT/install.txt"
+      - name: "row 13: preview, a change it did not see, the go-back as tried (sudo sk and the window as the person)"
+        timeout-minutes: 7
+        run: bash tests/mac/real/real-promise.sh
+      - name: service log
+        timeout-minutes: 2
+        if: always()
+        run: sudo sh -c 'ls -la /var/db/scriptkitty; tail -200 /var/log/scriptkitty*.log 2>/dev/null' > "$OUT/service-log.txt" 2>&1 || true
+      - name: uninstall, and check it is gone
+        timeout-minutes: 3
+        if: always()
+        shell: bash {0}
+        run: |
+          { sudo sk uninstall
+            sudo launchctl print system/com.scriptkitty.mac >/dev/null 2>&1 || echo "service gone"
+            [ ! -e /usr/local/bin/sk ] && echo "sk command gone"
+            pgrep -fl 'fda-pane.sh|mac_tray' || echo "no waiter or cat process left"
+          } 2>&1 | tee "$OUT/uninstall.txt"
+      - name: gather what was found
+        timeout-minutes: 2
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-promise
+          path: out/
+          retention-days: 14
+  # 22 Nov, run 25: ONE short Mac job for the Mac tails of rows m6, m5 and 13 (tests/mac/real/real-tails.sh):
+  # m5's fallback (launchd refuses the waiter: its label disabled first) and its bound (SK_TEST_PANE_WAIT=20, tests only)
+  # with Installer.app open on its last page, then Close; m6's clone or copy (said by the go-back) and df around a 1 GiB
+  # put-back, a 0444 file by root and Platform.clone_out by the person (branch and parent); row 13's room preview and
+  # go-back words shot from the screen. Dispatch with m4, m1, x5 false, tails run25.
+  # Run 26 (tails run26), the same job cut down: the room's project made before the .pkg (real-tails.sh early), the .pkg by
+  # `installer` (no Installer.app, no m5, no m6), then the clone_out probe and the room again: run 25's probe fetched the
+  # parent by its short name (not found) and its room found no sign by ArrowLeft (one moment, too new). Timeout 7 minutes:
+  # the Mac minutes left before it (28.1) less 7, less the Linux build's ~2 (/10), stays at 20 or over.
+  mac-tails:
+    if: ${{ inputs.tails == 'run25' || inputs.tails == 'run26' }}
+    needs: build-pkg
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.tails == 'run26' && 7 || 11 }}
+    env:
+      OUT: /private/tmp/sk-out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: dist
+      - name: the Mac we got
+        timeout-minutes: 2
+        run: |
+          mkdir -p "$OUT"
+          { sw_vers; uname -m; id; echo "console user: $(stat -f %Su /dev/console)"; date; shasum -a 256 dist/ScriptKitty-*.pkg; echo "commit $GITHUB_SHA"; } | tee "$OUT/mac.txt"
+      - name: the home as a person's (the CI tool caches out); Chrome's first-open question cleared
+        timeout-minutes: 3
+        run: |
+          for d in "$HOME/hostedtoolcache" "$HOME/Library/Android" "$HOME/.rustup" "$HOME/.cargo" "$HOME/.ghcup" "$HOME/.dotnet"; do
+            [ -e "$d" ] && { echo "removed $d"; sudo rm -rf "$d"; }
+          done | tee "$OUT/home.txt"
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>/dev/null && echo "Chrome: first-open question cleared" | tee -a "$OUT/home.txt" || true
+      - name: "run 26: the room's project, before the .pkg"
+        if: inputs.tails == 'run26'
+        timeout-minutes: 1
+        run: bash tests/mac/real/real-tails.sh early
+      - name: "run 26: the .pkg by installer"
+        if: inputs.tails == 'run26'
+        timeout-minutes: 2
+        run: |
+          sudo installer -pkg dist/ScriptKitty-*.pkg -target / 2>&1 | tee "$OUT/install-cli.txt"
+          sleep 5; killall "System Settings" 2>/dev/null && echo "System Settings (the pane the .pkg opens) closed, so the room is in front" | tee -a "$OUT/install-cli.txt" || true
+      - name: "m5 pre: System Settings closed, the waiter's label disabled (launchd will refuse the job)"
+        if: inputs.tails == 'run25'
+        timeout-minutes: 1
+        run: bash tests/mac/real/real-tails.sh pre
+      - name: "m5: the .pkg by Installer.app to its last page, left open"
+        if: inputs.tails == 'run25'
+        timeout-minutes: 5
+        continue-on-error: true
+        run: |
+          cp dist/ScriptKitty-*.pkg /private/tmp/sk-tails.pkg
+          KEEP=1 bash tests/mac/real/real-installer.sh /private/tmp/sk-tails.pkg
+          grep '^RESULT' "$OUT/installer.txt"
+      - name: "m5: the fallback and the bound with Installer open, then Close"
+        if: inputs.tails == 'run25'
+        timeout-minutes: 3
+        continue-on-error: true
+        run: bash tests/mac/real/real-tails.sh m5
+      - name: the installed files' SHA-256 (to match against the branch)
+        timeout-minutes: 1
+        shell: bash {0}
+        run: |
+          { pkgutil --pkg-info com.scriptkitty.mac.pkg
+            L="/Library/Application Support/ScriptKitty"
+            shasum -a 256 "$L/mac.py" "$L/ui/server.py" "$L/ui/words.py" "$L/ui/web/room.js" "$L/fda-pane.sh" "$L/fda-pane.plist"
+            echo "== the .pkg's install log, last lines"; sudo tail -12 /var/log/scriptkitty-pkg.log
+          } 2>&1 | tee "$OUT/install.txt"
+      - name: "m6: clone or copy, df around a 1 GiB put-back, 0444 by root"
+        if: inputs.tails == 'run25'
+        timeout-minutes: 5
+        continue-on-error: true
+        run: bash tests/mac/real/real-tails.sh m6
+      - name: "m6: Platform.clone_out of a 0444 file by the person and by root, branch and parent"
+        timeout-minutes: 1
+        continue-on-error: true
+        run: bash tests/mac/real/real-tails.sh probe
+      - name: "row 13: the room's preview and go-back words, shot from the screen"
+        timeout-minutes: 3
+        continue-on-error: true
+        run: bash tests/mac/real/real-tails.sh room
+      - name: service log
+        timeout-minutes: 1
+        if: always()
+        run: sudo sh -c 'tail -150 /var/log/scriptkitty*.log 2>/dev/null' > "$OUT/service-log.txt" 2>&1 || true
+      - name: uninstall, and check it is gone
+        timeout-minutes: 2
+        if: always()
+        shell: bash {0}
+        run: |
+          { sudo sk uninstall
+            sudo launchctl print system/com.scriptkitty.mac >/dev/null 2>&1 || echo "service gone"
+            [ ! -e /usr/local/bin/sk ] && echo "sk command gone"
+            launchctl print "gui/$(id -u)/com.scriptkitty.fda-pane" >/dev/null 2>&1 && echo "the waiter job is STILL loaded" || echo "the waiter job gone"
+            pgrep -fl 'fda-pane.sh|mac_tray|sk-room-prof' || echo "no waiter, cat or room Chrome process left"
+            killall "System Settings" 2>/dev/null; echo "System Settings closed"
+          } 2>&1 | tee "$OUT/uninstall.txt"
+      - name: gather what was found
+        timeout-minutes: 1
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-tails
+          path: out/
+          retention-days: 14
+  mac-run27:
+    if: ${{ inputs.tails == 'run27' }}
+    needs: build-pkg
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 4               # free plan: 25.9 Mac minutes were left; at worst 5 billed + 2 Linux leaves 20.7
+    env:
+      OUT: /private/tmp/sk-out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wayin-dist
+          path: wayin
+      - name: the Mac we got; the home as a person's (the CI tool caches out); Chrome's first-open question cleared
+        timeout-minutes: 2
+        run: |
+          mkdir -p "$OUT"
+          { sw_vers; uname -m; id; echo "console user: $(stat -f %Su /dev/console)"; date; shasum -a 256 wayin/*; echo "commit $GITHUB_SHA"; } | tee "$OUT/mac.txt"
+          for d in "$HOME/hostedtoolcache" "$HOME/Library/Android" "$HOME/.rustup" "$HOME/.cargo" "$HOME/.ghcup" "$HOME/.dotnet"; do
+            [ -e "$d" ] && { echo "removed $d"; sudo rm -rf "$d"; }
+          done | tee "$OUT/home.txt"
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>/dev/null && echo "Chrome: first-open question cleared" | tee -a "$OUT/home.txt" || true
+      - name: "the project, before anything is installed"
+        timeout-minutes: 1
+        run: bash tests/mac/real/real-run27.sh made
+      - name: "the one-liner, and the cat"
+        timeout-minutes: 3
+        run: DIST=wayin bash tests/mac/real/real-run27.sh install
+      - name: the installed files' SHA-256 (to match against the branch)
+        timeout-minutes: 1
+        shell: bash {0}
+        run: |
+          { L="/Library/Application Support/ScriptKitty"
+            shasum -a 256 "$L/mac.py" "$L/ui/server.py" "$L/ui/words.py" "$L/ui/moments.py" "$L/ui/web/room.js" "$L/ui/mac_tray.js" "$L/fda-pane.sh" "$L/ScriptKitty"
+          } 2>&1 | tee "$OUT/install.txt"
+      - name: "the first look, the wreck, sudo sk"
+        timeout-minutes: 3
+        run: bash tests/mac/real/real-run27.sh wreck
+      - name: "the person's undo of one line in the window"
+        timeout-minutes: 3
+        run: bash tests/mac/real/real-run27.sh undo
+      - name: "the room: the go-back preview and the go-back, shot; every file judged"
+        timeout-minutes: 4
+        run: bash tests/mac/real/real-run27.sh room
+      - name: service log
+        timeout-minutes: 1
+        if: always()
+        run: sudo sh -c 'tail -150 /var/log/scriptkitty*.log 2>/dev/null' > "$OUT/service-log.txt" 2>&1 || true
+      - name: uninstall, and check nothing of the service is left (the socket and the cloud plist too)
+        timeout-minutes: 2
+        if: always()
+        run: bash tests/mac/real/real-run27.sh uninstall
+      - name: gather what was found
+        timeout-minutes: 1
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-run27
+          path: out/
+          retention-days: 14

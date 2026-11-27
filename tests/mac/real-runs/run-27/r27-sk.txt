@@ -1,0 +1,10 @@
+ScriptKitty keeps the old version of your files first, so a change can be put back.
+  sk window              open the window (the cat's room), where you can put things back
+  sudo sk list           the latest changes, each with its number
+  sudo sk undo 12        put back change number 12
+  sudo sk back 10m       put everything back as it was ten minutes ago (or 14:32, or a bookmark m1234)
+  sudo sk mark           make a bookmark
+  sudo sk status         what it covers and how much it keeps
+  sudo sk cloud setup    also keep a copy before an agent's cloud call deletes something (sudo sk cloud for the rest)
+  sudo sk uninstall      remove ScriptKitty (the old versions it kept stay)
+On a Mac, all but sk window need sudo: the diary is readable only by an administrator.

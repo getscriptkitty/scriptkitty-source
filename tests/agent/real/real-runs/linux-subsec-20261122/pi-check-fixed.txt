@@ -1,0 +1,10 @@
+ok   back_at_time_linux: a small file (copy in the pack), T read in the same breath: the delete line is later than T and `sk back @T` takes it: line.t - T = +0.21 ms, taken=True
+ok   back_at_time_linux: a small file (copy in the pack), T read 4 ms before: the delete line is later than T and `sk back @T` takes it: line.t - T = +4.29 ms, taken=True
+ok   back_at_time_linux: a small file (copy in the pack), T read 50 ms AFTER the delete: not taken (nothing before it): T - line.t = +50.14 ms, taken=False
+ok   back_at_time_linux: a big file (held by a second name), T read in the same breath: the delete line is later than T and `sk back @T` takes it: line.t - T = +0.10 ms, taken=True
+ok   back_at_time_linux: a big file (held by a second name), T read 4 ms before: the delete line is later than T and `sk back @T` takes it: line.t - T = +4.24 ms, taken=True
+ok   back_at_time_linux: a big file (held by a second name), T read 50 ms AFTER the delete: not taken (nothing before it): T - line.t = +50.18 ms, taken=False
+ok   back_at_time_linux: an overwrite stamped by the coarse clock is later than a T read just before it: ev_t - T = +3.50 ms
+ok   back_at_time_linux: an overwrite made 200 ms before T is still older than T: T - ev_t = +192.0 ms
+ok   all passed
+rc 0

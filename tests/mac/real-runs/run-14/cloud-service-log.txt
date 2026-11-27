@@ -1,0 +1,3 @@
+scriptkitty-cloud: listening on 127.0.0.1:8711
+scriptkitty-cloud: listening on 127.0.0.1:8711
+scriptkitty-cloud: a stand-in was sent to a host it is not for (API_TOKEN): GET example.com

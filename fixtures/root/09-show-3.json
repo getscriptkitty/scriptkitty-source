@@ -1,0 +1,77 @@
+{
+  "answer": {
+    "entries": [
+      {
+        "n": 3,
+        "op": "delete",
+        "path": "/usr/local/sbin/sk-reset",
+        "size": 2183,
+        "t": 1794503582.3187
+      },
+      {
+        "n": 4,
+        "op": "create",
+        "path": "/usr/local/sbin/sk-reset",
+        "t": 1794503582.3187
+      },
+      {
+        "n": 5,
+        "op": "delete",
+        "path": "/etc/systemd/system/scriptkitty.service",
+        "size": 491,
+        "t": 1794503582.3206
+      },
+      {
+        "n": 6,
+        "op": "create",
+        "path": "/etc/systemd/system/scriptkitty.service",
+        "t": 1794503582.3206
+      }
+    ],
+    "ok": true,
+    "summary": {
+      "by": [
+        "install",
+        "install"
+      ],
+      "by_sk": false,
+      "bytes": 2674,
+      "counts": {
+        "create": 2,
+        "delete": 2
+      },
+      "destructive": true,
+      "id": 3,
+      "lost": 0,
+      "n": 4,
+      "paths": [
+        "/usr/local/sbin/sk-reset",
+        "/usr/local/sbin/sk-reset",
+        "/etc/systemd/system/scriptkitty.service",
+        "/etc/systemd/system/scriptkitty.service"
+      ],
+      "t0": 1794503582.3187,
+      "t1": 1794503582.3206,
+      "undone": false,
+      "where": "/",
+      "who": {
+        "argv": [
+          "/usr/sbin/qemu-ga"
+        ],
+        "cgroup": "/system.slice/qemu-guest-agent.service",
+        "comm": "qemu-ga",
+        "parents": [],
+        "pgid": 692,
+        "pid": 692,
+        "sid": 692,
+        "tty": 0,
+        "uid": 0
+      }
+    }
+  },
+  "request": {
+    "cmd": "show",
+    "id": 3,
+    "limit": 200
+  }
+}

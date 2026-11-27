@@ -1,0 +1,7 @@
+== before: 2026-11-22T14:17:07Z
+== after: Installer driven from 2026-11-22T14:17:09Z to 2026-11-22T14:18:04Z
+System Settings processes now (with their start times):
+ 3966 Sun Nov 22 14:17:55 2026     /System/Applications/System Settings.app/Contents/MacOS/System Settings
+the frontmost app at the end shot (System Events, after the shots were taken): 40:97: execution error: System Events got an error: Can’t get application process 1 whose frontmost = true. Invalid index. (-1719)
+RESULT installer the welcome page: shot-installer-welcome.png taken (the Terminal line should show without scrolling; read the shot)
+RESULT installer the LAST page reached after pressing: Continue Continue Install (password box seen: no); package receipt there: yes; shots: shot-installer-last.png taken (as it was), shot-installer-last-front.png taken (Installer brought to the front); its texts are in installer.txt; read the shots

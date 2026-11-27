@@ -1,0 +1,15 @@
+[Unit]
+Description=ScriptKitty cloud engine (keeps a copy before an agent's cloud call deletes or overwrites something)
+After=network.target scriptkitty.service
+# an agent pointed at it cannot reach the web while it is down: never give up starting it
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -u /usr/local/lib/scriptkitty/cloud.py serve
+Restart=always
+RestartSec=1
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

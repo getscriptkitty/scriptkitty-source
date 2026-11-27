@@ -1,0 +1,13 @@
+#!/bin/bash
+# ScriptKitty .pkg: runs as root after the files are laid down in "/Library/Application Support/ScriptKitty-pkg".
+# It hands over to the installer script that is in that folder, the same install-mac.sh the one-line install runs: it uses
+# the Python tarball and mac.py and ui/ next to it (no download), writes the service and the cat's LaunchAgent, loads them.
+STAGE="/Library/Application Support/ScriptKitty-pkg"
+LOGF=/var/log/scriptkitty-pkg.log
+[ -f "$STAGE/install-mac.sh" ] || { echo "ScriptKitty: $STAGE/install-mac.sh is missing" >&2; exit 1; }
+# SK_FROM_PKG: Installer shows its last page now, so the Full Disk Access pane waits until Installer has quit (row m5)
+SK_FROM_PKG=1 /bin/bash "$STAGE/install-mac.sh" > "$LOGF" 2>&1
+rc=$?
+cat "$LOGF"
+rm -rf "$STAGE"
+exit $rc

@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "summary": {
+    "id": 2001,
+    "t0": -600,
+    "t1": -590,
+    "who": {
+      "pid": 4150,
+      "comm": "<b>bold</b>",
+      "argv": [
+        "rm",
+        "-rf",
+        "<img src=//outside.invalid/x.png>"
+      ],
+      "uid": 1000,
+      "sid": 3900,
+      "pgid": 4150,
+      "tty": "pts/1",
+      "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+    },
+    "by": [
+      "<b>bold</b>"
+    ],
+    "counts": {
+      "delete": 2
+    },
+    "bytes": 2000,
+    "where": "/home/sam/<img src=x onerror=window.__pwned=1>",
+    "paths": [
+      "/home/sam/<img src=x onerror=window.__pwned=1>/a\"b.txt",
+      "/home/sam/<img src=x onerror=window.__pwned=1>/<script>window.__pwned=2</script>.txt"
+    ],
+    "n": 2,
+    "destructive": true,
+    "lost": 0,
+    "undone": false,
+    "by_sk": false
+  },
+  "entries": [
+    {
+      "n": 2001,
+      "t": -600,
+      "op": "delete",
+      "path": "/home/sam/<img src=x onerror=window.__pwned=1>/a\"b.txt",
+      "size": 1000,
+      "how": "copy"
+    },
+    {
+      "n": 2002,
+      "t": -600,
+      "op": "delete",
+      "path": "/home/sam/<img src=x onerror=window.__pwned=1>/<script>window.__pwned=2</script>.txt",
+      "size": 1000,
+      "how": "copy"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+# try21.sh on the tree WITH the review fixes (synced 05:53:14 EST 12 Nov 2026), VM 114, ran once
+service up: active active
+
+== A. a container that takes about 8 s to stop, then stop + rm, then go back
+mark m72 ; before: slowstop Up 3 seconds
+docker stop took 8.0 s
+A| Put back 14 files (137 B) and 13 folders and made 1 container again in 1.3 s.
+A|   - made container slowstop again (it has a new id, 51301430bf83, the old one was bef43e896cd1)
+A|   - started container slowstop (it was running before)
+A| Bookmark saved: m190  (use it with: sk back m190)
+A rc=0
+after: slowstop Up 3 seconds
+
+== A2. the same container ended with docker kill -s TERM (no docker stop), removed a second after it went
+mark m288 ; before: slowstop Up 3 seconds
+it went after about 8 s
+A2| Put back 14 files (137 B) and 13 folders and made 1 container again in 1.3 s.
+A2|   - made container slowstop again (it has a new id, 8ee6c4a3604b, the old one was 9570777804c5)
+A2|   - copied the container's own files (its writable layer) from the old folder into the new one
+A2|   - started container slowstop (it was running before)
+A2| Bookmark saved: m406  (use it with: sk back m406)
+A2 rc=0
+after: slowstop Up 3 seconds
+
+== B1. parent table put back while a newer row of another table points at a newer parent row
+mark m435
+B1| Restored 1 database table in 0.7 s.
+B1|   - restored fkdb.public.parent in database fkdb (100 rows now there)
+B1|   - database note: Table public.parent still held 51 newer rows; they were replaced and a copy is in /var/lib/scriptkitty/pg/main/undo-saved/fkdb-public.parent-1794480853.copy.
+B1| Could not put back:
+B1|   database fkdb, table child  1 row of child now points at rows of parent that are not there (the tables were put back as they were; these rows were made or changed since). Nothing was removed: look at them before you rely on this table.
+B1| Bookmark saved: m436  (use it with: sk back m436)
+B1 rc=1
+parent rows 100 ; child rows 51 ; child rows pointing at nothing 1
+
+== B2. DROP TABLE parent CASCADE (takes the rules in child and solo along), then go back
+mark m437
+rules before: child.child_parent_fkey solo.solo_parent_fkey
+NOTICE:  drop cascades to 2 other objects
+DETAIL:  drop cascades to constraint child_parent_fkey on table child
+drop cascades to constraint solo_parent_fkey on table solo
+rules after the drop: none
+B2| Restored 1 database table in 0.7 s.
+B2|   - restored fkdb.public.parent in database fkdb (100 rows now there)
+B2|   - database note: The rule child_parent_fkey on table child (rows must point at a row that exists) was put back.
+B2|   - database note: The rule solo_parent_fkey on table solo (rows must point at a row that exists) was put back.
+B2| Bookmark saved: m438  (use it with: sk back m438)
+B2 rc=0
+rules after the go-back: child.child_parent_fkey solo.solo_parent_fkey ; parent rows 100
+
+== D. a 2 GiB file emptied by path while the system waits only 3 s for a lease
+mark m441
+truncate took 2.44 s
+Dstatus| Not kept
+Dstatus|   /lost+found                               the disk's own recovery folder
+Dstatus|   /var/cache                                caches can be made again
+Dstatus|   /var/lib/apt/lists                        package lists can be downloaded again
+Dstatus|   /var/lib/containerd                       container runtime bookkeeping
+D| Put nothing back in under 0.1 s.
+D| Could not put back:
+D|   /home/bench/big.bin  it was changed in a way that could not be saved first
+D|   /home/bench/big.bin  it was changed while no copy could be kept: it is too big to copy in the 3 s the system waits before it lets a file be emptied
+D| Bookmark saved: m444  (use it with: sk back m444)
+D rc=1
+big.bin now: 0 bytes
+DONE

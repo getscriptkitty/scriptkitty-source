@@ -1,0 +1,30 @@
+sk-lin-fresh
+2026-11-23T02:05:40Z
+6.12.101+deb13-cloud-amd64
+13.6
+bba437b0dd9882bf73a92a32a02754ff25b16ae65745fe112a84ad68740a3646  /opt/sk-e2e.tgz
+---- an old install is there: install.sh --uninstall
+Stopping ScriptKitty...
+ScriptKitty is removed.
+The old copies it kept and its diary were NOT deleted, so nothing is lost by removing it. They are in:
+  /.scriptkitty
+To delete them too:  sudo rm -rf /.scriptkitty
+---- sudo ./install.sh (from /opt/sk-e2e)
+Copying files...
+Starting ScriptKitty...
+
+ScriptKitty is on and keeping old versions on: /
+See what changed:   sk list
+Undo something:     sk undo NUMBER   (or go back in time: sk back 10m)
+Remove it:          sudo ./install.sh --uninstall
+install.sh exit 0
+---- installed program files against the tarball's skd/
+installed *.py: all 9 the same as the tarball's skd/*.py
+03a7692388b05ea21ddf074b83cfd3a86234bc988c2e64cf76ff183f28457bd0  cli.py
+900c135ea85ed70db688bfe488d29bd6a7eb065fc82d92d3cce88ca847c0c4a5  daemon.py
+019228fb0b95ee637872e9455a9299aa94235eebf254ed499e7e41b03e9bbfde  mac.py
+99ef0b55518134c9af6b7607aa0021e8be7d66a5c03b610f6b73ac1aaba7cdc2  win.py
+#!/bin/sh
+exec python3 -B /usr/local/lib/scriptkitty/cli.py "$@"
+active
+uid=1001(dev) gid=1001(dev) groups=1001(dev)

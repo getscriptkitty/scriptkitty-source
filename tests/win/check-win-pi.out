@@ -1,0 +1,10 @@
+ok    delete, then back (made file left, create is a diary line only)
+ok    replace by rename, then back
+ok    in-place edit, back from the fake shadow copy
+ok    in-place edit with no copy before it: named, exit 1, file untouched
+ok    48 cap deletes only our oldest; keep time; no copy in an empty minute
+ok    go-back keeps now first and can be taken back
+ok    go-back to a moment between two in-place edits of one copy interval: named, exit 1
+ok    CONTROL: missing link makes the go-back fail loudly (the checks can fail)
+ok    undo N, undo of a missing number, time words
+9 ok, 0 FAIL

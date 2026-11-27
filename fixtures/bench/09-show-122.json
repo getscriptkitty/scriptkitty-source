@@ -1,0 +1,118 @@
+{
+  "answer": {
+    "entries": [
+      {
+        "n": 122,
+        "op": "create",
+        "path": "/usr/local/lib/scriptkitty/__pycache__/cli.cpython-313.pyc.140571034394544",
+        "t": 1794505375.9874
+      },
+      {
+        "n": 123,
+        "op": "rename",
+        "path": "/usr/local/lib/scriptkitty/__pycache__/cli.cpython-313.pyc.140571034394544",
+        "t": 1794505375.9874,
+        "to": "/usr/local/lib/scriptkitty/__pycache__/cli.cpython-313.pyc"
+      },
+      {
+        "n": 124,
+        "op": "mkdir",
+        "path": "/home/bench/fx-project",
+        "t": 1794505376.2554
+      },
+      {
+        "n": 125,
+        "op": "mkdir",
+        "path": "/home/bench/fx-project/src",
+        "t": 1794505376.2574
+      },
+      {
+        "n": 126,
+        "op": "create",
+        "path": "/home/bench/fx-project/notes.txt",
+        "t": 1794505376.2575
+      },
+      {
+        "n": 127,
+        "op": "create",
+        "path": "/home/bench/fx-project/src/app.py",
+        "t": 1794505376.2575
+      },
+      {
+        "n": 128,
+        "op": "create",
+        "path": "/home/bench/fx-project/data.bin",
+        "t": 1794505376.2575
+      },
+      {
+        "bs": 16384,
+        "n": 129,
+        "op": "change",
+        "path": "/home/bench/fx-project/data.bin",
+        "size": 307200,
+        "t": 1794505376.2593
+      },
+      {
+        "n": 130,
+        "op": "create",
+        "path": "/etc/sk-fx.conf",
+        "t": 1794505376.2598
+      }
+    ],
+    "ok": true,
+    "summary": {
+      "by": [
+        "python3",
+        "mkdir",
+        "bash",
+        "head",
+        "bash"
+      ],
+      "by_sk": false,
+      "bytes": 16384,
+      "counts": {
+        "change": 1,
+        "create": 5,
+        "mkdir": 2,
+        "rename": 1
+      },
+      "destructive": true,
+      "id": 122,
+      "lost": 0,
+      "n": 9,
+      "paths": [
+        "/usr/local/lib/scriptkitty/__pycache__/cli.cpython-313.pyc.140571034394544",
+        "/usr/local/lib/scriptkitty/__pycache__/cli.cpython-313.pyc.140571034394544",
+        "/home/bench/fx-project",
+        "/home/bench/fx-project/src",
+        "/home/bench/fx-project/notes.txt",
+        "/home/bench/fx-project/src/app.py",
+        "/home/bench/fx-project/data.bin",
+        "/home/bench/fx-project/data.bin",
+        "/etc/sk-fx.conf"
+      ],
+      "t0": 1794505375.9874,
+      "t1": 1794505376.2598,
+      "undone": false,
+      "where": "/",
+      "who": {
+        "argv": [
+          "/usr/sbin/qemu-ga"
+        ],
+        "cgroup": "/system.slice/qemu-guest-agent.service",
+        "comm": "qemu-ga",
+        "parents": [],
+        "pgid": 692,
+        "pid": 692,
+        "sid": 692,
+        "tty": 0,
+        "uid": 0
+      }
+    }
+  },
+  "request": {
+    "cmd": "show",
+    "id": 122,
+    "limit": 200
+  }
+}

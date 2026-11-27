@@ -1,0 +1,38 @@
+Mac run 24 of 22 Nov, GitHub's macos-15 (15.8.2 24H232, arm64), private repo getscriptkitty/scriptkitty, workflow
+mac-real.yml, branch w30-promise-macrun at 9aee8e4, dispatched as for runs 22-23 (promise=true, all else false). One run.
+run 24  45050084606  build-pkg (Linux, 17:33:13-17:34:34) + ONE Mac job mac-promise, 17:34:36 to 17:36:53 UTC (2:17). success.
+Billing API before (17:33 UTC): 158 Mac + 45 Linux (37.5 Mac left), every netAmount 0. After (17:42 UTC): 161 Mac + 47 Linux
+(34.3 Mac left), every netAmount 0: this run cost 3 Mac minutes and 2 Linux minutes.
+
+Matched to the thing under test: the .pkg 0.2.627 (sha256 59b82bc1..., built by the run's own Linux job from the branch), installed
+by installer(8) (install.txt). Installed SHA-256 equal to the branch's source at 9aee8e4: mac.py 7f6eeaec... = skd/mac.py (row m6's
+fix, with ecb4791 and d1aad93 under it); ui/server.py b28f6df5...; ui/words.py ef962bb6...; ui/engine.py 09866cad.... Tool caches
+out (home.txt, about 27 GB); the service, the cat and the window ran; uninstall left no service, sk or cat (uninstall.txt).
+
+d1aad93 (first-look words) on a real Mac: as the script began the service's first look was going (no status.json); `sudo sk back 10m
+  --dry-run` then answered rc 2, "ScriptKitty is still taking its first look at your files. What changed since it started is not all
+  written down yet, so a go-back now could miss it: it was not tried. Nothing was changed. Try again in a minute."; status.json was
+  still not there after it (promise-m6.txt firstlook=probed status.json-not-there-after), so the words were said inside the first look.
+  The first look ended 18 s into the script. Not measured: the window's preview inside the first look (only root's sk was asked).
+
+Bookmark m52 (17:35:53). The same four rounds as run 23 (real-promise.sh): A1 sudo sk, differ; A2 sudo sk, agree (over.txt edited IN
+PLACE after A1 put it back from its kept link: row m6's sequence); W1 the window's api as runner, differ; W2 the window, agree.
+Row m6, measured on the Mac (promise-m6.txt; stat -f '%i %l', shasum -a 256 of the file and of its kept link in the store):
+  at the bookmark   over.txt inode 3673657, 2 names (itself and the service's link), SHA-256 81c1270d6d4b60de...
+  after A1's put-back from the kept link: over.txt inode 3675569 (a NEW file), SHA-256 81c1270d...; the kept link
+                    .scriptkitty/links/16777228-3673657 inode 3673657, 1 name, SHA-256 81c1270d... (apart from the person's file)
+  after A2's edit in place: over.txt the same inode 3675569, SHA-256 e9cdd9ef... (changed); the kept link still 81c1270d...
+  after A2's go-back: over.txt inode 3675926, SHA-256 81c1270d... = the bookmark's. "5 put back, 1 left, 0 could not be put back".
+  In run 23 the same step said "could not put back: over.txt: the kept file was changed in place after the copy ... no older copy of
+  it is kept". Not measured: whether the new file was an APFS clone or a byte copy (clone_out's answer was not logged; the inode
+  numbers show only that it is a new file); copy-on-write's room.
+ecb4791 (temp name) on a real Mac: no NAME.sk-tmp-* in the project after A1, A2, W1, W2 (find, promise-m6.txt temps-*); no go-back
+  said "File exists"; W2's go-back "Put back 6 files", sub/deep.bin among them (run 23's W2: "sub/deep.bin: the system said: File
+  exists", two deep.bin.sk-tmp-* left).
+W1: the window's preview planned over.txt (from the kept link) this time; after over.txt was written, the go-back said "over.txt changed
+  at 17:36:29, after the preview; the go-back put it back as the preview said, so that later change was undone too." and the keepB.txt
+  line, nothing else. The judge now picks the expected form from what that preview said (tests/mac/check-mac-promise-judge.py).
+Every round: the preview changed no project file; every project file held its SHA-256 at the bookmark after each go-back (7 of 7, 4 of 4
+rounds); each place the preview named with a SHA-256 held it.
+Judge as run (promise.txt): 29 ok, 0 FAIL.
+Not measured: a person pressing the window's buttons (its api was called as the page does); screenshots (none taken); a person's own Mac.

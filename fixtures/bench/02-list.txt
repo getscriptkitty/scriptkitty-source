@@ -1,0 +1,6 @@
+No.  When      What happened                                      Size  Who      Where
+122  40 s ago  changed 1 file, added 5 files, made 2 folde...  16.4 KB  qemu-ga  /
+132  35 s ago  removed 1 file                                     29 B  qemu-ga  /home/bench/fx-project/notes.txt
+133  30 s ago  changed 1 file                                     30 B  qemu-ga  /home/bench/fx-project/src/app.py
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m

@@ -1,0 +1,9 @@
+{
+  "answer": {
+    "ok": false,
+    "say": "ScriptKitty does not know that request."
+  },
+  "request": {
+    "cmd": "frobnicate"
+  }
+}

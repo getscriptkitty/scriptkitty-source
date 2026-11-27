@@ -1,0 +1,140 @@
+Thu Nov 12 04:55:41 EST 2026
+### control (service stopped)
+mode control
+free_mb_start 8095
+rss_kb_start 0
+big_write_2g_s 6.831
+big_settle_s 0
+big_read_all_s 0.617
+big_open_for_write_1_byte_s 0.016
+big_settle2_s 0
+free_mb_after_write_open 6047
+big_open_for_write_again_s 0.015
+big_settle3_s 0
+big_empty_by_path_s 0.070
+big_settle4_s 0
+big_delete_s 0.090
+big_settle5_s 0
+free_mb_after_delete 8095
+rss_kb_after_big 0
+small_make_20000_s 0.201
+small_settle_s 0
+rss_kb_after_make 0
+small_read_all_s 0.177
+small_rm_rf_s 0.098
+small_settle2_s 0
+open_read_1mb_us_r1 1.0
+open_read_2kb_us_r1 1.0
+open_write_1mb_unchanged_us_r1 1.0
+open_write_2kb_unchanged_us_r1 1.0
+open_folder_us_r1 1.0
+stat_us_r1 0.7
+open_read_1mb_us_r2 1.0
+open_read_2kb_us_r2 1.0
+open_write_1mb_unchanged_us_r2 1.0
+open_write_2kb_unchanged_us_r2 1.0
+open_folder_us_r2 1.0
+stat_us_r2 0.7
+open_read_1mb_us_r3 1.0
+open_read_2kb_us_r3 1.0
+open_write_1mb_unchanged_us_r3 1.0
+open_write_2kb_unchanged_us_r3 1.0
+open_folder_us_r3 1.0
+stat_us_r3 0.7
+opens_settle_s 0
+free_mb_end 8094
+rss_kb_end 0
+rc=0
+Thu Nov 12 04:56:08 EST 2026
+### with ScriptKitty running
+ScriptKitty is not running. Start it with: sudo systemctl start scriptkitty
+ScriptKitty is not running. Start it with: sudo systemctl start scriptkitty
+ScriptKitty is not running. Start it with: sudo systemctl start scriptkitty
+ScriptKitty is not running. Start it with: sudo systemctl start scriptkitty
+sha256sum: /home/bench/cost/big.bin: No such file or directory
+Traceback (most recent call last):
+  File "<string>", line 3, in <module>
+    d = json.load(sys.stdin)
+  File "/usr/lib/python3.13/json/__init__.py", line 293, in load
+    return loads(fp.read(),
+        cls=cls, object_hook=object_hook,
+        parse_float=parse_float, parse_int=parse_int,
+        parse_constant=parse_constant, object_pairs_hook=object_pairs_hook, **kw)
+  File "/usr/lib/python3.13/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/usr/lib/python3.13/json/decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/json/decoder.py", line 363, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+awk: cannot open "/proc/0/status" (No such file or directory)
+start_to_watching_after_reset_s 0.05
+mode sk
+free_mb_start 7922
+rss_kb_start 69624
+big_write_2g_s 13.061
+big_settle_s 0.061
+big_read_all_s 0.591
+big_open_for_write_1_byte_s 6.116
+big_settle2_s 0.056
+free_mb_after_write_open 1762
+big_open_for_write_again_s 
+big_settle3_s 0.058
+big_back_after_two_writes_s 0.072
+big_back_rc 0
+big_after_back DIFFERENT
+big_empty_by_path_s 0.100
+big_settle4_s 0.033
+0
+big_back_after_empty_s 0.035
+big_back2_rc 0
+big_after_back2 DIFFERENT
+big_delete_s 0.011
+big_settle5_s 0.035
+0
+free_mb_after_delete 3810
+big_back_after_delete_s 0.034
+big_back3_rc 0
+big_after_back3 DIFFERENT
+held_after_big -
+rss_kb_after_big 0
+small_make_20000_s 3.447
+small_settle_s 0.192
+rss_kb_after_make 79876
+small_read_all_s 0.521
+small_rm_rf_s 1.102
+small_settle2_s 0.056
+small_back_s 4.422
+small_back_rc 0
+small_after_back SAME
+small_files_back 20000
+held_after_small {"kept": {"bytes": 23792500, "things": 20000, "standing_bytes": 1267250}}
+rss_kb_after_small 148384
+store_mb 0
+open_read_1mb_us_r1 16.5
+open_read_2kb_us_r1 15.9
+open_write_1mb_unchanged_us_r1 37.2
+open_write_2kb_unchanged_us_r1 45.7
+open_folder_us_r1 17.6
+stat_us_r1 0.7
+open_read_1mb_us_r2 17.9
+open_read_2kb_us_r2 17.4
+open_write_1mb_unchanged_us_r2 31.6
+open_write_2kb_unchanged_us_r2 39.0
+open_folder_us_r2 15.8
+stat_us_r2 0.7
+open_read_1mb_us_r3 18.5
+open_read_2kb_us_r3 16.5
+open_write_1mb_unchanged_us_r3 34.9
+open_write_2kb_unchanged_us_r3 43.1
+open_folder_us_r3 16.1
+stat_us_r3 0.7
+opens_settle_s 0.078
+free_mb_end 7852
+rss_kb_end 147396
+stats {"events": 85592, "gate_waits": 409, "hook_pictures": 1, "hook_wait_ms": 0, "leases": 17347, "leases_taken": 17348, "picture_bytes": 2315826, "pictures": 53, "state_bytes": 5010382, "state_ms": 2719, "trackers": 17391}
+rc=0
+Thu Nov 12 05:01:33 EST 2026
+ALLDONE

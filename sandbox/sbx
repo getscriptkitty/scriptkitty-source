@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""sbx: the ONLY door into the throwaway sandbox VM (runs on the Pi, drives the Proxmox host's guest agent).
+
+  sbx run [-t SECONDS] [-u USER]      script on stdin, runs inside the VM (bash -s). No network path
+                                      from the VM back to the host is used: this goes over the
+                                      virtio guest-agent channel.
+  sbx put LOCAL REMOTE                copy one file in (any size, chunked)
+  sbx get REMOTE LOCAL                copy one file out (chunked)
+  sbx sync                            push this repo (minus .git) to /opt/scriptkitty-src in the VM
+  sbx up?                             exit 0 if the guest agent answers
+
+Which VM: SK_VMID (default 114) and SK_NAME (default sk-sandbox, must start with "sk-").
+Refuses unless that id carries that name on the Proxmox host (SK_PVE_HOST, see sandbox/site.sh). Never touches any other guest.
+"""
+import base64, json, os, subprocess, sys, tarfile, io, time
+
+VMID = os.environ.get("SK_VMID", "114")       # which sandbox: same variables as build.sh
+NAME = os.environ.get("SK_NAME", "sk-sandbox")
+if not VMID.isdigit() or not NAME.startswith("sk-") or not NAME.replace("-", "").isalnum():
+    raise SystemExit("sbx: SK_VMID must be a number and SK_NAME must start with sk-")
+def _site(key, default):
+    """A lab setting: the environment first, then SK_SANDBOX_CONF (~/.config/scriptkitty/sandbox.env, outside the repo)."""
+    if os.environ.get(key):
+        return os.environ[key]
+    try:
+        with open(os.environ.get("SK_SANDBOX_CONF") or os.path.expanduser("~/.config/scriptkitty/sandbox.env")) as f:
+            for ln in f:
+                k, _, v = ln.strip().removeprefix("export ").partition("=")
+                if k.strip() == key and v.strip():
+                    return v.strip().strip("'\"")
+    except OSError:
+        pass
+    return default
+
+
+PVE = _site("SK_PVE_HOST", "proxmox")   # the Proxmox host's ssh name
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GUARD = f'grep -q "^name: {NAME}$" /etc/pve/qemu-server/{VMID}.conf || {{ echo "sbx: VM {VMID} is not {NAME}" >&2; exit 97; }}; '
+
+
+def _ssh(remote_cmd, data=None, timeout=None):
+    return subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", PVE, GUARD + remote_cmd],
+                          input=data, capture_output=True, timeout=timeout)
+
+
+def guest_exec(script: bytes, timeout=120, user=None):
+    """Run a bash script in the guest. Returns (exitcode, stdout, stderr)."""
+    if len(script) > 900_000:
+        raise SystemExit("sbx: script over 900 KB; use put")
+    if user:
+        inner = f"runuser -u {user} -- bash -s"
+        argv = f"bash -c '{inner}'"
+    else:
+        argv = "bash -s"
+    r = _ssh(f"qm guest exec {VMID} --timeout {int(timeout)} --pass-stdin 1 -- {argv}", data=script,
+             timeout=timeout + 60)
+    out = r.stdout.decode("utf-8", "replace")
+    try:
+        j = json.loads(out[out.index("{"):])
+    except Exception:
+        return (r.returncode or 98, out, r.stderr.decode("utf-8", "replace"))
+    if not j.get("exited", 1):
+        return (124, j.get("out-data", ""), j.get("err-data", "") + "\n[sbx: still running at timeout]")
+    return (j.get("exitcode", 0), j.get("out-data", ""), j.get("err-data", ""))
+
+
+def cmd_run(args):
+    timeout, user = 120, None
+    while args and args[0] in ("-t", "-u"):
+        if args[0] == "-t":
+            timeout = int(args[1])
+        else:
+            user = args[1]
+        args = args[2:]
+    script = sys.stdin.buffer.read()
+    rc, out, err = guest_exec(script, timeout, user)
+    sys.stdout.write(out)
+    sys.stderr.write(err)
+    sys.exit(rc)
+
+
+def cmd_put(local, remote):
+    data = open(local, "rb").read()
+    CH = 500_000
+    rc, _, err = guest_exec(f"mkdir -p \"$(dirname '{remote}')\"; : > '{remote}.sbxpart'\n".encode())
+    if rc:
+        raise SystemExit(f"sbx put: {err}")
+    for i in range(0, max(len(data), 1), CH):
+        b = base64.b64encode(data[i:i + CH])
+        rc, _, err = guest_exec(b"base64 -d >> '" + remote.encode() + b".sbxpart' <<'SBXEOF'\n" + b + b"\nSBXEOF\n")
+        if rc:
+            raise SystemExit(f"sbx put: {err}")
+    rc, _, err = guest_exec(f"mv '{remote}.sbxpart' '{remote}'\n".encode())
+    if rc:
+        raise SystemExit(f"sbx put: {err}")
+
+
+def cmd_get(remote, local):
+    rc, out, err = guest_exec(f"stat -c %s '{remote}'\n".encode())
+    if rc:
+        raise SystemExit(f"sbx get: {err}")
+    size, CH, buf = int(out.strip()), 300_000, b""
+    for off in range(0, max(size, 1), CH):
+        rc, out, err = guest_exec(
+            f"dd if='{remote}' bs={CH} skip={off // CH} count=1 status=none | base64 -w0\n".encode())
+        if rc:
+            raise SystemExit(f"sbx get: {err}")
+        buf += base64.b64decode(out)
+    with open(local, "wb") as f:
+        f.write(buf)
+
+
+def cmd_sync():
+    bio = io.BytesIO()
+    with tarfile.open(fileobj=bio, mode="w:gz") as t:
+        for top in sorted(os.listdir(REPO)):
+            if top in (".git", "__pycache__"):
+                continue
+            t.add(os.path.join(REPO, top), arcname=top,
+                  filter=lambda ti: None if "__pycache__" in ti.name else ti)
+    tmp = f"/tmp/claude-1000/sk-sync-{VMID}.tgz"
+    os.makedirs(os.path.dirname(tmp), exist_ok=True)
+    open(tmp, "wb").write(bio.getvalue())
+    cmd_put(tmp, "/opt/scriptkitty-src.tgz")
+    rc, out, err = guest_exec(b"rm -rf /opt/scriptkitty-src && mkdir -p /opt/scriptkitty-src && "
+                              b"tar xzf /opt/scriptkitty-src.tgz -C /opt/scriptkitty-src && "
+                              b"chmod -R a+rX /opt/scriptkitty-src && echo synced $(find /opt/scriptkitty-src -type f | wc -l) files\n")
+    sys.stdout.write(out)
+    sys.stderr.write(err)
+    sys.exit(rc)
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        raise SystemExit(__doc__)
+    if a[0] == "run":
+        cmd_run(a[1:])
+    elif a[0] == "put":
+        cmd_put(a[1], a[2])
+    elif a[0] == "get":
+        cmd_get(a[1], a[2])
+    elif a[0] == "sync":
+        cmd_sync()
+    elif a[0] == "up?":
+        # (learned 2026-11-11: "qm guest ping" is not a command; it always failed and looked like a dead VM)
+        r = _ssh(f"qm guest cmd {VMID} ping", timeout=30)
+        sys.exit(0 if r.returncode == 0 else 1)
+    else:
+        raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

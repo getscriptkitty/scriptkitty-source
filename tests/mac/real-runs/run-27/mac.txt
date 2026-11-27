@@ -1,0 +1,10 @@
+ProductName:		macOS
+ProductVersion:		15.8.2
+BuildVersion:		24H232
+arm64
+uid=501(runner) gid=20(staff) groups=20(staff),12(everyone),61(localaccounts),79(_appserverusr),80(admin),81(_appserveradm),264(_webdeveloper),33(_appstore),98(_lpadmin),100(_lpoperator),204(_developer),250(_analyticsusers),395(com.apple.access_ftp),398(com.apple.access_screensharing),399(com.apple.access_ssh),400(com.apple.access_remote_ae),701(com.apple.sharepoint.group.1)
+console user: runner
+Mon Nov 23 05:20:54 UTC 2026
+025faedfe54eb4f6d1df0bbea6ebd9c34f0ffaed6c942064d5e91201e72362d2  wayin/install-mac.sh
+776cc4a3855b2b3969d4afdab375b301edf03688cc369b8473ce1590c7c68461  wayin/ScriptKitty-0.2.663.pkg
+commit bf8c52c3d9bdae9ef5faf18b6cd94f09a6275844

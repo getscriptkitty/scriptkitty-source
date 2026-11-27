@@ -1,0 +1,43 @@
+ScriptKitty cannot keep /tmp/t23: it is on a memory disk (tmpfs), and only ext4, xfs and btrfs disks can be kept. Nothing in it is kept, and no setting was changed.
+ScriptKitty cannot keep /tmp: it is on a memory disk (tmpfs), and only ext4, xfs and btrfs disks can be kept. Nothing in it is kept, and no setting was changed.
+ScriptKitty cannot keep /mnt/t23fat/proj: it is on a vfat disk, and only ext4, xfs and btrfs disks can be kept. Nothing in it is kept, and no setting was changed.
+ScriptKitty cannot keep /vol/btrfs/sub23: it is a separate volume inside its disk (a btrfs subvolume), and those are not kept yet. Nothing in it is kept, and no setting was changed.
+service watching: rc=0
+== A  a folder on the memory disk /tmp: expect a refusal in plain words, exit not 0
+exit 2
+exit 2 (/tmp itself)
+== B  a folder on a FAT disk: expect a refusal, exit not 0
+exit 2
+== C  a btrfs subvolume inside a watched disk: expect a refusal, exit not 0
+exit 2
+== D  control: a left-out folder on a watched disk (/var/cache/t23): expect yes, exit 0, and a deleted file comes back
+Now protecting /var/cache/t23.
+exit 0
+bookmark m8
+Put back 2 files (300 KB) in 0.1 s.
+Bookmark saved: m13  (use it with: sk back m13)
+exit 0
+bytes SAME
+== E  what the settings hold afterwards (only D's folder may be there)
+total 4
+d---------  2 root root   40 Nov 12 11:49 .
+drwxr-xr-x 20 root root 4096 Nov 12 11:49 ..
+== F  /tmp put into the settings file by hand, service restarted: status must say it cannot be kept
+Not kept
+  /tmp                 you asked to keep this, but it is on a memory disk (tmpfs), and only ext4, xfs and btrfs disks can be kept
+  /vol/btrfs/sub23     a separate volume inside this disk (a btrfs subvolume): nothing in it is kept yet
+  /lost+found          the disk's own recovery folder
+  /var/cache           caches can be made again
+  /var/lib/apt/lists   package lists can be downloaded again
+  /var/lib/containerd  container runtime bookkeeping
+  ...and 12 more
+
+Protected on purpose
+  /var/cache/t23
+
+Times it was not watching
+  Was not watching from 11:49 to 11:49.
+
+Latest changes
+== cleanup
+done

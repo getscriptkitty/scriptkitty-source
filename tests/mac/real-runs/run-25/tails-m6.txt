@@ -1,0 +1,63 @@
+== m6 (2026-11-22T23:57:14Z): df -k /System/Volumes/Data (Avail, KiB), 5 samples a step
+Filesystem   1024-blocks      Used Available Capacity iused     ifree %iused  Mounted on
+/dev/disk2s5   335032320 241351760  75243712    77% 1758088 752437120    0%   /System/Volumes/Data
+   Volume Name:               Data
+   File System Personality:   APFS
+   Container Total Space:     343.1 GB (343073095680 Bytes) (exactly 670064640 512-Byte-Units)
+   Container Free Space:      77.0 GB (77049548800 Bytes) (exactly 150487400 512-Byte-Units)
+   APFS Container:            disk2
+df-start: 75243700 75213104 75188732 75116336 75114640
+1024+0 records in
+1024+0 records out
+1073741824 bytes transferred in 2.442534 secs (439601588 bytes/sec)
+big.bin 1 GiB written in 3 s
+big.bin 3689207 2 644 1073741824 sha 5eebd5ef806be9e51217a54441f24b5314a4b5965213f240b271139eb2760bba
+ro.txt 3689248 2 444 1360 sha 86a74f359fc50082eee3854ae529d26ad9dbdb369f719d6cafb670d2a7eb01f9
+df-made: 74017620 74017620 74017616 74017572 74017572
+bookmark: m197
+df-wrecked: 74019584 74019584 73769692 73769692 73769692
+== sudo sk back m197 (rc 0, 0 s)
+6 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m197 --library
+put back: /Users/runner/sk-m6/big.bin (from the kept link, as a clone: it takes no new room until one of the two is changed)
+put back: /Users/runner/sk-m6/ro.txt (from the kept link, as a clone: it takes no new room until one of the two is changed)
+2 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m210
+df-back: 73769688 73769688 73769688 73769304 73769304
+big.bin after: 3689419 2 644 1073741824 sha 5eebd5ef806be9e51217a54441f24b5314a4b5965213f240b271139eb2760bba (bookmark 5eebd5ef806be9e51217a54441f24b5314a4b5965213f240b271139eb2760bba)
+ro.txt after: 3689420 2 444 1360 sha 86a74f359fc50082eee3854ae529d26ad9dbdb369f719d6cafb670d2a7eb01f9 (bookmark 86a74f359fc50082eee3854ae529d26ad9dbdb369f719d6cafb670d2a7eb01f9)
+1024+0 records in
+1024+0 records out
+1073741824 bytes transferred in 0.280947 secs (3821866131 bytes/sec)
+byte copy (dd) in 0 s
+df-bytecopy: 72720640 72720640 72720640 72720640 72720640
+cp -c: rc 0
+df-cpclone: 72720564 72720564 72720564 72720564 72720564
+df-removed: 73768360 73768360 73768360 73768360 73768360
+df start     median 75188732 KiB, spread 129060 KiB (0.123 GiB) over 5 samples
+df made      median 74017616 KiB, spread 48 KiB (0.000 GiB) over 5 samples
+df wrecked   median 73769692 KiB, spread 249892 KiB (0.238 GiB) over 5 samples
+df back      median 73769688 KiB, spread 384 KiB (0.000 GiB) over 5 samples
+df bytecopy  median 72720640 KiB, spread 0 KiB (0.000 GiB) over 5 samples
+df cpclone   median 72720564 KiB, spread 0 KiB (0.000 GiB) over 5 samples
+df removed   median 73768360 KiB, spread 0 KiB (0.000 GiB) over 5 samples
+STEP made-start -1.117 GiB (1 GiB file made)
+STEP wrecked-made -0.236 GiB (written over by a rename: its blocks kept by the kept link)
+STEP back-wrecked -0.000 GiB (the put-back from the kept link)
+STEP bytecopy-back -1.000 GiB (dd: a byte copy of the GiB)
+STEP cpclone-bytecopy -0.000 GiB (cp -c: a clone of the GiB)
+STEP removed-cpclone +0.999 GiB (both removed)
+fatal: couldn't find remote ref d7b88bf
+fatal: invalid object name 'd7b88bf'.
+== clone-probe.py (Platform.clone_out of /private/tmp/sk-clprobe/kept.txt, 0444, owned by runner)
+branch mac.py: 4f16740ffea596af (installed); parent d7b88bf: e3b0c44298fc1c14
+PROBE person branch: euid 501; SRC mode 0o444 uid 501; clone_out -> 'clone'; new file mode 0o444, uid 501, SHA-256 equal to SRC's, another inode than SRC
+PROBE person parent: Traceback (most recent call last):
+  File "/Users/runner/work/scriptkitty/scriptkitty/tests/mac/real/clone-probe.py", line 26, in <module>
+    how, err = mac.Platform().clone_out(src, dst), None
+               ^^^^^^^^^^^^
+AttributeError: module 'mac_probe' has no attribute 'Platform'
+PROBE root branch: euid 0; SRC mode 0o444 uid 501; clone_out -> 'clone'; new file mode 0o444, uid 501, SHA-256 equal to SRC's, another inode than SRC
+PROBE root parent: Traceback (most recent call last):
+  File "/Users/runner/work/scriptkitty/scriptkitty/tests/mac/real/clone-probe.py", line 26, in <module>
+    how, err = mac.Platform().clone_out(src, dst), None
+               ^^^^^^^^^^^^
+AttributeError: module 'mac_probe' has no attribute 'Platform'

@@ -1,0 +1,9 @@
+ProductName:		macOS
+ProductVersion:		15.8.2
+BuildVersion:		24H232
+arm64
+uid=501(runner) gid=20(staff) groups=20(staff),12(everyone),61(localaccounts),79(_appserverusr),80(admin),81(_appserveradm),264(_webdeveloper),33(_appstore),98(_lpadmin),100(_lpoperator),204(_developer),250(_analyticsusers),395(com.apple.access_ftp),398(com.apple.access_screensharing),399(com.apple.access_ssh),400(com.apple.access_remote_ae),701(com.apple.sharepoint.group.1)
+console user: runner
+Mon Nov 23 00:07:43 UTC 2026
+a2ff3a61f1fe8b99f8911b9edd56df9e852bb126ab3597423a325a8ac72f0ef3  dist/ScriptKitty-0.2.635.pkg
+commit 1f21e2740336d21a8bf8606933ed7eff8dafd1a1

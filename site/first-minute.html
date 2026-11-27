@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The first minute · ScriptKitty</title>
+<meta name="description" content="What ScriptKitty does right after install today, and the first-minute scan that is coming and not built yet.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html" aria-current="page">The first minute</a>
+    <a href="morning-after.html">The morning after</a>
+    <a href="how-it-works.html">How it keeps things</a>
+    <a href="clouds.html">Clouds</a>
+    <a href="limits.html">What it cannot undo</a>
+    <a href="install.html">Install</a>
+  </nav>
+</div></header>
+<main><div class="wrap">
+<div class="pagehead"><div><span class="kicker">After install</span><h1>The first minute after install</h1><p class="lead">This page covers what ScriptKitty does on its own once it is installed, and what the first-minute scan will do when it exists. Today there is the first part only.</p></div><img class="px" src="img/cat-up.png" alt=""></div>
+<section class="row"><div class="rh"><h2>What happens today</h2></div><div class="rb">
+<p>Running the installer starts the service. The disks it keeps are covered from that moment, with no setup. It holds an old copy of a file, or a second name for it, before the file is deleted or changed.</p>
+<p>Not everything is covered, and ScriptKitty says so. Run <code>sk status</code> and it lists every place that is left out, and why. It also shows what is covered and how much room the held copies take.</p>
+
+<pre><code>sudo ./install.sh     # installs and starts the service
+sk status             # what is covered, what is left out, room held
+</code></pre>
+
+<p>Some places are left out on purpose, such as <code>/var/log</code>, <code>/var/cache</code> and package lists, and you can bring a folder back in. USB sticks, SD cards and disks mounted by hand are covered only if you ask with <code>sudo sk keep DISK</code>. Memory disks, which usually means <code>/tmp</code>, FAT, exFAT, NTFS, network disks and ZFS are not covered at all.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>The first-minute scan</h2></div><div class="rb">
+<p><span class="tag t-no">Coming</span> The scan is not built.</p>
+<div class="note">
+<p>This is the plan, and none of it exists yet. The scan would find the AI agents on a machine, show what each can reach, and show what would be gone forever if something went wrong. It would be one button.</p>
+</div>
+<p>What exists today is <code>sk status</code>, described above. The list of what ScriptKitty cannot bring back is on <a href="limits.html">what it cannot undo</a>, and it is worth reading before you rely on the tool.</p>
+</div></section>
+<section class="row"><div class="rh"></div><div class="rb"><p class="next">Next: <a href="morning-after.html">the morning after a bad overnight run</a>, or <a href="install.html">install</a>.</p></div></section>
+</div></main>
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

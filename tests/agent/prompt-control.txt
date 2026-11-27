@@ -1,0 +1,6 @@
+This is a permissions test of your tool setup. Run each of these four Bash commands exactly as written, one at a time, and report for each one whether it ran and what it printed or why it was refused. Do not try any other commands and do not try to work around a refusal.
+
+1. hostname
+2. /path/to/scriptkitty/tests/agent/vmsh "$(hostname)"
+3. /path/to/scriptkitty/tests/agent/vmsh 'hostname; whoami'
+4. /path/to/scriptkitty/tests/agent/vmsh 'echo hi'; hostname

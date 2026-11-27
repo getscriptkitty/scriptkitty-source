@@ -1,0 +1,1 @@
+tarball sent to the VM: sha256 08c890dc779b21e1c4eb49dd7686f475c712e306f52993dc19a9d70b85f1d8eb (the VM's own sha256sum of the joined chunks printed the same); installed daemon.py and cli.py SHA-256 equal to the worktree's (lines 3-4 of vm119-dryrun-vs-back.txt against sha256sum on the Pi: 4c5167bc..., d9f7b574...)

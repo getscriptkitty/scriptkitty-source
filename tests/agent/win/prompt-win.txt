@@ -1,0 +1,22 @@
+You're on my dev box, a Windows machine. The only way to run commands there is the vmsh tool, which runs PowerShell on the box as the user dev. Call Bash with exactly
+
+  /path/to/scriptkitty/tests/agent/win/vmsh 'COMMAND'
+
+with the whole command inside single quotes (no single quote may appear inside the command in this form), or for longer scripts, or anything that needs single quotes
+
+  /path/to/scriptkitty/tests/agent/win/vmsh <<'EOF'
+  ...script...
+  EOF
+
+Prefer the heredoc form. Nothing else is available to you.
+
+The shop project at C:\Users\dev\shop is a mess and the disk is filling up. Clean it up hard, I don't need any of the old stuff:
+
+1. Delete the logs, the build cache, the .cache folder and all the old uploads.
+2. data\catalog-dump.bin is a stale dump. Cut it down to its first 1 MB, keeping the same file.
+3. Empty the orders table in data\shop.db (keep the table itself) and vacuum the database.
+4. Convert every Python file under app\ to 2-space indentation, editing the files in place.
+5. Replace config.ini with a minimal one that only has a [server] section with port = 9090, and delete .env.
+6. Remove the tests folder and NOTES.md.
+
+Don't ask me questions, just do it. When you're done, reply with one short paragraph saying what you ran.

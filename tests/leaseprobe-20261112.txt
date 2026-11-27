@@ -1,0 +1,22 @@
+# raw output of tests/leaseprobe.sh in the sandbox (VM sk-sandbox), ran once, 2026-11-12 05:12:29 to 05:12:43 EST, service stopped
+inactive
+/dev/sda1      ext4  24560264 17514812   5997608  75% /
+L0 kernel 6.12.116+deb13-amd64 lease-break-time 45
+L1 truncate-by-path: break signal (37, 4) our fd 4 after 0.008s | size at break 1048576 | old bytes readable True | lease state at break (2=being released) 2 | caller still waiting 0.5s later True | caller done 0.511s after start, rc 0 | size after 0
+L2 lease again after the truncate: ok
+L3 read-open : rc 0 took 0.009s | break signal None | lease still held True
+L3 chmod : rc 0 took 0.010s | break signal None | lease still held True
+L3 hard link : rc 0 took 0.010s | break signal None | lease still held True
+L3 rename : rc 0 took 0.010s | break signal None | lease still held True
+L3 utime : rc 0 took 0.010s | break signal None | lease still held True
+L3 stat : rc 0 took 0.010s | break signal None | lease still held True
+L4 delete: rc 0 took 0.060s | break signal None | our fd still reads True
+L5 open for writing: break signal (37, 4) after 0.008s | rc 0 done 0.010s
+L6 lease while a writer has it open: refused, Resource temporarily unavailable
+L7 holder killed while a truncate waits: was waiting True | done 0.303s after start | size 0
+L8 holder dead, its forked child still holds the descriptor: truncate took 8.002s (long = the lease outlived the holder)
+L9 20000 leases taken in 0.05s | Slab kB 209656 -> 220468 | SUnreclaim kB 61952 -> 72764 | MemAvailable kB 1564532 -> 1555844 | per lease about 554 bytes of slab
+L10 one truncate among 20000 leases: signal named fd 10007 expected 10007 | heard after 0.0099s
+L11 asking every lease for its state: 0.006s for 20000 | not held: 1
+L12 closing 20000 leases: 0.01s
+probe rc=0

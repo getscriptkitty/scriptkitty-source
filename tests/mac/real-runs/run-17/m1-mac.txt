@@ -1,0 +1,47 @@
+ProductName:		macOS
+ProductVersion:		15.8.2
+BuildVersion:		24H232
+arm64
+uid=501(runner) gid=20(staff) groups=20(staff),12(everyone),61(localaccounts),79(_appserverusr),80(admin),81(_appserveradm),264(_webdeveloper),33(_appstore),98(_lpadmin),100(_lpoperator),204(_developer),250(_analyticsusers),395(com.apple.access_ftp),398(com.apple.access_screensharing),399(com.apple.access_ssh),400(com.apple.access_remote_ae),701(com.apple.sharepoint.group.1)
+Filesystem        Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk2s1s1   320Gi    10Gi    44Gi    20%    426k  463M    0%   /
+APFS Containers (3 found)
+|
++-- Container disk2 8420F6D8-FE24-4364-A7A2-4DE64FD7DE6B
+|   ====================================================
+|   APFS Container Reference:     disk2
+|   Size (Capacity Ceiling):      343073095680 B (343.1 GB)
+|   Capacity In Use By Volumes:   295657455616 B (295.7 GB) (86.2% used)
+|   Capacity Not Allocated:       47415640064 B (47.4 GB) (13.8% free)
+|   |
+|   +-< Physical Store disk0s2 3BAD259C-A3D5-4116-BB51-5A747B85237B
+|   |   -----------------------------------------------------------
+|   |   APFS Physical Store Disk:   disk0s2
+|   |   Size:                       343073095680 B (343.1 GB)
+|   |
+|   +-> Volume disk2s1 13789735-0167-4F77-8944-7B486DF7E710
+|   |   ---------------------------------------------------
+|   |   APFS Volume Disk (Role):   disk2s1 (System)
+|   |   Name:                      Macintosh HD (Case-insensitive)
+|   |   Mount Point:               Not Mounted
+|   |   Capacity Consumed:         11265945600 B (11.3 GB)
+|   |   Sealed:                    Yes
+|   |   FileVault:                 No
+|   |   |
+|   |   Snapshot:                  801F50F5-AEB0-4DDA-8084-7F691E52BF6A
+|   |   Snapshot Disk:             disk2s1s1
+|   |   Snapshot Mount Point:      /
+|   |   Snapshot Sealed:           Yes
+|   |
+|   +-> Volume disk2s2 95880953-CF4E-447E-864D-69977C013735
+|   |   ---------------------------------------------------
+|   |   APFS Volume Disk (Role):   disk2s2 (Preboot)
+|   |   Name:                      Preboot (Case-insensitive)
+|   |   Mount Point:               /System/Volumes/Preboot
+|   |   Capacity Consumed:         6414749696 B (6.4 GB)
+|   |   Sealed:                    No
+|   |   FileVault:                 No
+|   |
+|   +-> Volume disk2s3 957395E3-56CF-4B9D-99CD-877FDA46E4E7
+|   |   ---------------------------------------------------
+|   |   APFS Volume Disk (Role):   disk2s3 (Recovery)

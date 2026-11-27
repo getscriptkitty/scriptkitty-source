@@ -1,0 +1,4 @@
+6 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m197 --library
+put back: /Users/runner/sk-m6/big.bin (from the kept link, as a clone: it takes no new room until one of the two is changed)
+put back: /Users/runner/sk-m6/ro.txt (from the kept link, as a clone: it takes no new room until one of the two is changed)
+2 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m210

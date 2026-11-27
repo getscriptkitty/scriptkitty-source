@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "filesystems": [
+    {
+      "mnt": "/",
+      "type": "ext4",
+      "cow": false,
+      "hidden": true,
+      "free_bytes": 31000000000,
+      "size_bytes": 120000000000,
+      "kept_bytes": 2400000000,
+      "standing_bytes": 300000000,
+      "packs_bytes": 0
+    },
+    {
+      "mnt": "/data",
+      "type": "btrfs",
+      "cow": true,
+      "hidden": true,
+      "free_bytes": 410000000000,
+      "size_bytes": 1000000000000,
+      "kept_bytes": 5100000000,
+      "standing_bytes": 0,
+      "packs_bytes": 800000000
+    }
+  ],
+  "biggest": [],
+  "keep_hours": 24.0,
+  "oldest": -80000,
+  "databases": null
+}

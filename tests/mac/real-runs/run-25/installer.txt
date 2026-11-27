@@ -1,0 +1,193 @@
+== Installer.app with the .pkg (2026-11-22T23:54:51Z, 15.8.2, arm64): /private/tmp/sk-tails.pkg
+quarantine marks on it: 0
+granted Accessibility: /usr/bin/osascript
+granted Accessibility: /bin/bash
+granted Accessibility: /bin/sh
+granted Accessibility: /bin/bash
+granted Accessibility: /Users/runner/actions-runner/cached/bin/Runner.Worker
+granted Accessibility: /Users/runner/actions-runner/cached/bin/Runner.Listener
+granted Accessibility: /opt/hca/hosted-compute-agent
+granted Accessibility: /bin/bash
+== authorizationdb system.install.software before:
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict>	<key>allow-root</key>	<true/>	<key>authenticate-user</key>	<true/>	<key>class</key>	<string>user</string>	<key>comment</key>	<string>Checked when user is installing new software.</string>	<key>created</key>	<real>815889723.91154099</real>	<key>group</key>	<string>admin</string>	<key>modified</key>	<real>815889723.91154099</real>	<key>session-owner</key>	<false/>	<key>shared</key>	<false/>	<key>timeout</key>	<integer>900</integer
+
+YES (0)
+(rc 0: sudo ...)
+== authorizationdb system.install.root.admin before:
+NO (-60005)
+YES (0)
+(rc 0: sudo ...)
+== authorizationdb system.install.root.user before:
+NO (-60005)
+YES (0)
+(rc 0: sudo ...)
+== authorizationdb system.install.admin.user before:
+NO (-60005)
+YES (0)
+(rc 0: sudo ...)
+== authorizationdb system.install.apple-software before:
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict>	<key>class</key>	<string>rule</string>	<key>comment</key>	<string>Checked when user is installing Apple software.</string>	<key>created</key>	<real>815889723.91154099</real>	<key>modified</key>	<real>815889723.91154099</real>	<key>rule</key>	<array>		<string>root-or-entitled-admin-or-authenticate-admin</string>	</array>	<key>version</key>	<integer>0</integer></dict></plist>YES (0)
+YES (0)
+(rc 0: sudo ...)
+(rc 0: open ...)
+Installer is running
+Installer activated
+(rc 0: osascript ...)
+(rc 0: screencapture ...)
+== page 1 (welcome)
+window: Install ScriptKitty
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: Go Back (cannot be pressed)
+button: Continue
+text: Introduction
+text: Destination Select
+text: Installation Type
+text: Installation
+text: Summary
+text: Welcome to the ScriptKitty Installer
+button: null
+button: null (cannot be pressed)
+button: null
+text: Install ScriptKitty
+RESULT installer the welcome page: shot-installer-welcome.png taken (the Terminal line should show without scrolling; read the shot)
+== page 2: before pressing Continue
+window: Install ScriptKitty
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: Go Back (cannot be pressed)
+button: Continue
+text: Introduction
+text: Destination Select
+text: Installation Type
+text: Installation
+text: Summary
+text: Welcome to the ScriptKitty Installer
+button: null
+button: null (cannot be pressed)
+button: null
+text: Install ScriptKitty
+(rc 0: screencapture ...)
+shot-installer-page-2.png taken
+pressed Continue
+== page 3: before pressing Continue
+window: Install ScriptKitty
+text: How do you want to install this software?
+text: Installing this software requires 51.9 MB of space.
+text: You have chosen to install this software for all users of this computer.
+button: Go Back
+button: Continue
+text: Introduction
+text: Destination Select
+text: Installation Type
+text: Installation
+text: Summary
+text: Select a Destination
+button: null
+button: null (cannot be pressed)
+button: null
+text: Install ScriptKitty
+(rc 0: screencapture ...)
+shot-installer-page-3.png taken
+pressed Continue
+== page 4: before pressing Install
+window: Install ScriptKitty
+button: Change Install Location…
+button: Go Back
+button: Install
+text: Introduction
+text: Destination Select
+text: Installation Type
+text: Installation
+text: Summary
+text: Standard Install on “Macintosh HD”
+button: null
+button: null (cannot be pressed)
+button: null
+text: Install ScriptKitty
+(rc 0: screencapture ...)
+shot-installer-page-4.png taken
+pressed Install
+== the last page
+window: Install ScriptKitty
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: Go Back (cannot be pressed)
+button: Close
+text: Introduction
+text: Destination Select
+text: Installation Type
+text: Installation
+text: Summary
+text: The installation was completed successfully.
+button: null
+button: null (cannot be pressed)
+button: null
+text: Install ScriptKitty
+(rc 0: screencapture ...)
+Installer activated
+(rc 0: osascript ...)
+(rc 0: screencapture ...)
+RESULT installer the LAST page reached after pressing: Continue Continue Install (password box seen: no); package receipt there: yes; shots: shot-installer-last.png taken (as it was), shot-installer-last-front.png taken (Installer brought to the front); its texts are in installer.txt; read the shots
+== processes
+ 8485     1 root             /Library/Application Support/ScriptKitty/ScriptKitty
+ 8487  8485 root             /Library/Application Support/ScriptKitty/python/bin/python3 -E -s -u /Library/Application Support/ScriptKitty/mac.py serve
+ 8514     1 runner           /Library/Application Support/ScriptKitty/python/bin/python3 /Library/Application Support/ScriptKitty/ui/tray.py
+ 8517     1 root             sudo -u #501 /bin/bash /Library/Application Support/ScriptKitty/fda-pane.sh --detached
+ 8521  8517 runner           /bin/bash /Library/Application Support/ScriptKitty/fda-pane.sh --detached
+ 8536  8514 runner           /usr/bin/osascript -l JavaScript /Library/Application Support/ScriptKitty/ui/mac_tray.js /var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/scriptkitty-cat-9r6d7h_l/state.json
+RESULT installer KEEP: Installer left open on its last page (the next step presses Close: real-installer.sh --close)
+== before Close (2026-11-22T23:56:07Z)
+Installer:  7448 Sun Nov 22 23:55:01 2026    
+System Settings: 
+no System Settings process
+Bad request.
+Could not find service "com.scriptkitty.fda-pane" in domain for user gui: 501
+the waiter job: 
+the waiter process: 8517 sudo -u #501 /bin/bash /Library/Application Support/ScriptKitty/fda-pane.sh --detached
+8521 /bin/bash /Library/Application Support/ScriptKitty/fda-pane.sh --detached
+frontmost (lsappinfo): "LSDisplayName"="Installer"
+Installer activated
+(rc 0: osascript ...)
+(rc 0: screencapture ...)
+== pressing Close at 2026-11-22T23:56:13Z
+/Users/runner/work/scriptkitty/scriptkitty/tests/mac/real/installer-drive.js: execution error: Error: Error: An error occurred. (-1743)
+== Installer still running 20 s after Close
+window: Install ScriptKitty
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: null (cannot be pressed)
+button: Go Back (cannot be pressed)
+button: Close
+text: Introduction
+text: Destination Select
+text: Installation Type
+text: Installation
+text: Summary
+text: The installation was completed successfully.
+button: null
+button: null (cannot be pressed)
+button: null
+text: Install ScriptKitty
+(rc 0: screencapture ...)
+shot-close-installer-still.png taken
+(rc 0: screencapture ...)
+== after Close
+Installer gone at: NOT gone within 20 s
+System Settings first seen at: NOT seen within 20 s of Installer going
+System Settings processes (start times): 
+frontmost (lsappinfo): "LSDisplayName"="Installer"
+the waiter's log (/private/tmp/scriptkitty-fda-pane.log):
+2026-11-22T23:55:38Z started detached, as runner: launchd did not take the job
+2026-11-22T23:55:38Z waiting for Installer to quit (at most 1800s)
+Bad request.
+Could not find service "com.scriptkitty.fda-pane" in domain for user gui: 501
+the waiter job now: 
+RESULT installer CLOSE: Close pressed at 2026-11-22T23:56:13Z (shot-close-before.png taken); Installer gone: NOT within 20 s; System Settings first seen: NOT within 20 s; shot-after-close.png taken; read the shots, times in installer.txt

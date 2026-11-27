@@ -1,0 +1,202 @@
+tests/db-cli-20261116.txt  VM 114 (sk-sandbox), 16 Nov 2026, code of branch bld-pgcheck (off main 3c9662e), synced with sbx sync and installed with install.sh. Everything ran as root through sbx (so "sudo sk" = "sk" here). No snapshot roll-back: neither sbx nor the README asks for one (VM had snapshot handson_a3f09c7, left as it was).
+Setup: fresh PostgreSQL 17 cluster as in tests/try26.sh; database sdb with customers (1000 rows), orders (1000), items (500); bookmark m11 taken; then DELETE FROM customers WHERE id > 600, UPDATE items (100 rows), DROP TABLE orders.
+
+RESULT
+Step 2 (sk and sk list show the database changes as lines, own numbers, plain words): FAIL. Measured: neither `sk` nor `sk list` (also after waiting 20 s, also `sk list --all`) showed any line for the DELETE, UPDATE or DROP; the only line was "3 ... removed 1 file and 2 folders, changed 1 fil... logrotate /etc/logrotate.conf". `sk list --databases` answered "I did not understand that." The database changes ARE kept: `python3 /usr/local/lib/scriptkitty/pgtrash.py list --plain` showed "transaction 746 in sdb deleted 400 row(s) from public.customers", "transaction 747 in sdb overwrote 100 row(s) in public.items", "transaction 748 in sdb dropped a table that no longer exists". So pgtrash sees them; the sk command line does not list them.
+Step 3 (sk undo N on the DROP TABLE line and on the DELETE line): FAIL, could not be tried as meant, because no line exists. `sk undo 748` and `sk undo 746` (the pgtrash transaction numbers) both answered "There is nothing numbered 748 in the list." / "There is nothing numbered 746 in the list.", rc=0 (rc 0 on a refusal is also worth noting). No compare was possible; no undo happened.
+Step 4 (sk back to a bookmark taken before step 1, compare): PASS. `sk back m11` answered "Restored 3 database tables in 2.9 s." with lines "restored sdb.public.customers ... (1000 rows now there)", "restored sdb.public.items ... (500 rows now there)", "restored sdb.public.orders ... (1000 rows now there)", rc=0. Compare (rows + md5 of ordered rows per table): before == after (customers 1000 bdfe7d5b..., orders 1000 dc4f14d0..., items 500 998e735d...). Control: the damaged state (customers 600, orders gone, items changed md5 a98acc9b...) differed from before. Not covered: tables only, no schema/index/sequence compare (the run did not change any); ran as root only; one run, not twice.
+
+===== RAW OUTPUT: setup, changes, sk, sk list =====
+NOTICE:  role "bench" does not exist, skipping
+install rc=0
+service up: active active
+== state s0 (start)
+customers 1000 md5 bdfe7d5b3b7f59feeec56dda8c8da675
+orders 1000 md5 dc4f14d032907be9f731fd189da2ff75
+items 500 md5 998e735d3e12139e742f40bcdb9bbc9d
+== bookmark
+bookmark m11
+== damaged
+customers 600 md5 9b371a7f7b50831408699645a25bd78e
+orders ERROR:  relation "orders" does not exist
+items 500 md5 a98acc9bb78c9cd6530754a2cde6cdd2
+== $ sk
+=^..^=  ScriptKitty is keeping old versions.
+Can go back to 01:07 | 63,151 files
+
+Latest changes
+  3  24 s ago  removed 1 file and 2 folders, changed 1 file, added 2 files an...
+   logrotate /etc/logrotate.conf in /
+
+Full picture and every limit: sk status
+Undo: sk undo NUMBER   Back: sk back 10m
+rc=0
+== $ sk list
+No.  When      What happened                                    Size  Who                           Where
+  3  24 s ago  removed 1 file and 2 folders, changed 1 fil...  683 B  logrotate /etc/logrotate....  /
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m
+rc=0
+
+===== RAW OUTPUT: after 20 s, pgtrash list, status, journal =====
+== sk list (after 20s)
+No.  When      What happened                                    Size  Who                           Where
+  3  49 s ago  removed 1 file and 2 folders, changed 1 fil...  683 B  logrotate /etc/logrotate....  /
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m
+rc=0
+== sk list --help
+=^..^=  sk - the undo button for your computer
+
+ScriptKitty quietly keeps old copies of what gets deleted or changed,
+so you can put things back, even after a mistake by you or an AI helper.
+(Tried with scripts only, never yet with a real AI helper.)
+Not every disk, place or kind of change is kept: sk status and DESIGN.md
+section 6 say which.
+
+Examples
+  sk                  how things are, and the latest changes
+  sk list             the changes it saw lately, newest at the bottom
+  sk undo 12          put back what change number 12 did to your files
+  sk back 10m         put what was kept back like it was 10 minutes ago
+
+More
+  sk undo --last      undo the most recent change
+  sk show 12          see which files change 12 touched
+  sk back 14:32       go back to a time today (also: 2h, 1d, m1234)
+                      (a file being written at that time is named and left; sk mark is more exact)
+  sk back 1h --only ~/project    go back, but only for one folder
+== pgtrash list --plain
+2026-11-16T06:07:47.924739+00:00  transaction 746 in sdb deleted 400 row(s) from public.customers
+2026-11-16T06:07:51.659863+00:00  transaction 747 in sdb overwrote 100 row(s) in public.items
+2026-11-16T06:07:54.775461+00:00  transaction 748 in sdb dropped a table that no longer exists
+== status
+active
+active
+=^..^=  ScriptKitty is keeping old versions.
+        Keeping since 58 s ago  |  Version 0.2
+
+Disks
+  /           ext4     7.8 GB free of  25.1 GB   holding 1.6 MB
+  /vol/xfs    xfs      6.2 GB free of   6.4 GB   holding 0 B
+              before you unmount it or take it out: sudo sk letgo /vol/xfs
+  /vol/btrfs  btrfs    5.8 GB free of   6.4 GB   holding 0 B
+              before you unmount it or take it out: sudo sk letgo /vol/btrfs
+  ScriptKitty holds a disk it keeps: until it lets go, umount answers "target is busy".
+
+Kept copies
+  Holding 0 B of old copies (2 things).
+  And 1.6 MB of copies of files as they are now, each ready for its next change (sk space has them per disk).
+  Old copies are kept for 1 day.
+  Changes in databases are kept longer: up to 2 days.
+  You can go back as far as 50 s ago.
+  Keeping 63,151 files in 7,588 folders.
+
+Not kept
+  /run                                      the system's own memory disk: nothing in it is kept, and a restart empties it
+  /tmp                                      the system's own memory disk: nothing in it is kept, and a restart empties it
+  /dev/shm                                  the system's own memory disk: nothing in it is kept, and a restart empties it
+  /boot/efi                                 the computer's own start-up partition: nothing on it is kept (this kind of disk, vfat, cannot be)
+  /lost+found                               the disk's own recovery folder
+  /var/cache                                caches can be made again
+  /var/log                                  logs change all the time
+  /var/lib/containerd                       container runtime bookkeeping
+  /var/lib/docker                           Docker's own bookkeeping, and its images (volumes and container files are kept)
+  /var/lib/postgresql                       database files: the database trash can looks after these
+Stopped scriptkitty-pg.service - ScriptKitty: keep a copy of every PostgreSQL change (pg_receivewal).
+Started scriptkitty-pg.service - ScriptKitty: keep a copy of every PostgreSQL change (pg_receivewal).
+pg_receivewal: not renaming "000000010000000000000028.partial", segment is not complete
+pg_receivewal: error: replication stream was terminated before stop point
+pg_receivewal: disconnected; waiting 5 seconds to try again
+pg_receivewal: not renaming "00000001000000000000002A.partial", segment is not complete
+Stopping scriptkitty-pg.service - ScriptKitty: keep a copy of every PostgreSQL change (pg_receivewal)...
+scriptkitty-pg.service: Deactivated successfully.
+Stopped scriptkitty-pg.service - ScriptKitty: keep a copy of every PostgreSQL change (pg_receivewal).
+Started scriptkitty-pg.service - ScriptKitty: keep a copy of every PostgreSQL change (pg_receivewal).
+pg_receivewal: not renaming "00000001000000000000002C.partial", segment is not complete
+Stopping scriptkitty-pg.service - ScriptKitty: keep a copy of every PostgreSQL change (pg_receivewal)...
+scriptkitty-pg.service: Deactivated successfully.
+Stopped scriptkitty-pg.service - ScriptKitty: keep a copy of every PostgreSQL change (pg_receivewal).
+Started scriptkitty-pg.service - ScriptKitty: keep a copy of every PostgreSQL change (pg_receivewal).
+
+===== RAW OUTPUT: other forms, sk undo 746/748 =====
+  sk back 1h --only ~/project    go back, but only for one folder
+  sk mark             save a bookmark in time; prints m1234 for sk back m1234
+  sk space            how much room the old copies take
+  sk keep 3d          keep old copies for 3 days
+  sk protect PATH     also protect a folder     sk forget PATH  stop doing that
+  sk held             files with no room for a copy, and changes waiting for room (sk release NUMBER lets one go)
+  sudo sk free PATH   let go, for good, of the old copies kept for a file or folder (frees room)
+  sudo sk free --disk DISK   the same for everything kept on a disk, oldest first: shows the cost,
+                      --yes does it, --oldest 500MB gives back only that much
+  sudo sk keep DISK   also keep old versions on a disk that is not kept by itself (a USB disk, one mounted by hand)
+  sudo sk letgo DISK  let go of a disk, so that it can be unmounted or taken out
+  sk wait             wait until ScriptKitty has caught up (for scripts)
+  sk window           open the window with the cat
+
+Add --json to any command to get the raw answer for scripts.
+== sk list --db / --all
+No.  When      What happened                                    Size  Who                           Where
+  1  57 s ago  made 2 folders                                      -  init                          ....service-EORECL
+  3  56 s ago  removed 1 file and 2 folders, changed 1 fil...  683 B  logrotate /etc/logrotate....  /
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m
+rc=0
+I did not understand that. Here are some things to try: sk help
+== sk show 3
+#3  56 s ago  removed 1 file and 2 folders, changed 1 file, added 2 files and moved 1 thing
+    by logrotate /etc/logrotate.conf
+    in /
+
+  added            /var/lib/logrotate/status.tmp
+  changed          /var/lib/logrotate/status.tmp  (683 B)
+  removed          /var/lib/logrotate/status  (683 B)
+  moved            /var/lib/logrotate/status.tmp  ->  /var/lib/logrotate/status
+  removed folder   /var/tmp/systemd-private-fee303c98e0b4f5fb42c34453150f7a9-logrotate.service-EORECL/tmp
+  removed folder   /var/tmp/systemd-private-fee303c98e0b4f5fb42c34453150f7a9-logrotate.service-EORECL
+== sudo sk undo 746 (a number only the pgtrash log knows)
+There is nothing numbered 746 in the list.
+rc=0
+== sk undo 748
+There is nothing numbered 748 in the list.
+rc=0
+== undo --last --help
+__pycache__
+adapters.py
+cli.py
+cloud.py
+cloudcert.py
+daemon.py
+mac.py
+pgtrash.py
+sysx.py
+win.py
+
+===== RAW OUTPUT: sk back m11 and compare =====
+== sudo sk back m11
+Restored 3 database tables in 2.9 s.
+  - restored sdb.public.customers in database sdb (1000 rows now there)
+  - restored sdb.public.items in database sdb (500 rows now there)
+  - restored sdb.public.orders in database sdb (1000 rows now there)
+  - database note: Table public.customers held 600 rows as it was just now; it was put back to its 1000 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.customers-1794809319.copy (to see those rows again, this makes a table beside it and loads them: sudo -u postgres psql -v ON_ERROR_STOP=1 -d sdb -c 'create table sk_1794809319_public_customers (like public.customers)' -c '\copy sk_1794809319_public_customers from /var/lib/scriptkitty
+  - database note: Table public.items held 500 rows as it was just now; it was put back to its 500 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/sdb-public.items-1794809319.copy (to see those rows again, this makes a table beside it and loads them: sudo -u postgres psql -v ON_ERROR_STOP=1 -d sdb -c 'create table sk_1794809319_public_items (like public.items)' -c '\copy sk_1794809319_public_items from /var/lib/scriptkitty/pg/main/undo-saved/s
+  - database note: Programs reading or writing these tables waited while they were put back (0.1 seconds), and what they were saving is in them now.
+To take this back:  sk back m14   (how things are now is bookmark m17)
+Bookmark saved: m17  (use it with: sk back m17)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /var/lib/apt/lists, /var/lib/docker/volumes/backingFsBlockDev, /var/lib/docker/volumes/metadata.db. If something there was deleted or changed, it is not back (sk status says why each is left out).
+rc=0
+== before (s0)
+customers 1000 md5 bdfe7d5b3b7f59feeec56dda8c8da675
+orders 1000 md5 dc4f14d032907be9f731fd189da2ff75
+items 500 md5 998e735d3e12139e742f40bcdb9bbc9d
+== after back
+customers 1000 md5 bdfe7d5b3b7f59feeec56dda8c8da675
+orders 1000 md5 dc4f14d032907be9f731fd189da2ff75
+items 500 md5 998e735d3e12139e742f40bcdb9bbc9d
+COMPARE: EQUAL
+control: damaged differs from before (ok)
+== sk list
+No.  When       What happened                                    Size  Who                           Where
+  3  1 min ago  removed 1 file and 2 folders, changed 1 fil...  683 B  logrotate /etc/logrotate....  /
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m

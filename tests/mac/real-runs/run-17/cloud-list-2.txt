@@ -1,0 +1,41 @@
+  258 06:46:49 note snapshot failed: Failed to create local snapshot
+  321 06:46:54 note snapshot failed: Failed to create local snapshot
+  324 06:46:54 mark m324
+  325 06:46:54 note no snapshot with mark m324: Failed to create local snapshot
+  326 06:46:54 back   /Users/runner/sk-inplace/a.txt  10B  old version kept (copy)
+  328 06:46:54 change /Users/runner/sk-inplace/a.txt  17B  old version kept (link)
+  331 06:46:55 delete /Users/Shared/sk-victim  10B  old version kept (link)
+  346 06:46:57 create /Users/runner/sk-inplace/big.bin  67108864B  none: a new file: only this line is kept
+  348 06:46:57 change /Users/runner/sk-inplace/big.bin  176160768B  none: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot); no copy of it had been made
+  349 06:46:57 change /Users/runner/sk-inplace/big.bin  283115520B  none: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot); no copy of it had been made
+  351 06:46:57 change /Users/runner/sk-inplace/big.bin  314572800B  none: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot); no copy of it had been made
+  361 06:46:59 note snapshot failed: Failed to create local snapshot
+  367 06:47:09 note snapshot failed: Failed to create local snapshot
+  368 06:47:10 change /Users/runner/sk-inplace/big.bin  314572800B  old version kept (copy)
+  370 06:47:15 note snapshot failed: Failed to create local snapshot
+  372 06:47:20 mark m372
+  373 06:47:21 note no snapshot with mark m372: Failed to create local snapshot
+  374 06:47:21 back   /Users/runner/sk-inplace/big.bin  314572800B  old version kept (copy)
+  375 06:47:21 change /Users/runner/sk-inplace/big.bin  3145728B  old version kept (copy)
+  376 06:47:21 change /Users/runner/sk-inplace/big.bin  214958080B  none: no snapshot had been taken before this change; no copy of it had been made
+  377 06:47:21 change /Users/runner/sk-inplace/big.bin  314572800B  none: no snapshot had been taken before this change; no copy of it had been made
+  379 06:47:22 delete /Users/runner/sk-inplace/big.bin  314572800B  old version kept (link)
+  380 06:47:22 change /Users/runner/actions-runner/cached/_diag/pages/90255faf-45a2-4d69-a170-beb04b686177_0282e7d0-c09d-47f0-af80-6e87800a818c_1.log  4155B  old version kept (copy)
+  381 06:47:22 change /Users/runner/actions-runner/cached/_diag/blocks/90255faf-45a2-4d69-a170-beb04b686177_0282e7d0-c09d-47f0-af80-6e87800a818c.1  4155B  old version kept (copy)
+  382 06:47:22 create /Users/runner/actions-runner/cached/_diag/blocks/90255faf-45a2-4d69-a170-beb04b686177_1c9c6c3b-6ce4-4970-8ae6-d1a74c761958.1  0B  none: a new file: only this line is kept
+  383 06:47:22 create /Users/runner/actions-runner/cached/_diag/pages/90255faf-45a2-4d69-a170-beb04b686177_1c9c6c3b-6ce4-4970-8ae6-d1a74c761958_1.log  0B  none: a new file: only this line is kept
+  384 06:47:22 change /Users/runner/work/_temp/_github_workflow/event.json  8151B  old version kept (copy)
+  385 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/add_path_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  386 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/artifacts_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  387 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/artifacts_list_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  27B  none: a new file: only this line is kept
+  388 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/save_state_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  389 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/set_env_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  390 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/set_output_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  391 06:47:22 create /Users/runner/work/_temp/_runner_file_commands/step_summary_ad5a9e22-5d0b-44fb-9472-5cbaccc1be76  0B  none: a new file: only this line is kept
+  392 06:47:22 create /Users/runner/work/_temp/f9abddbb-c2b4-42cd-96ba-cfe0ea31e32d.sh  33B  none: a new file: only this line is kept
+  393 06:47:22 delete /Users/runner/actions-runner/cached/_diag/pages/90255faf-45a2-4d69-a170-beb04b686177_0282e7d0-c09d-47f0-af80-6e87800a818c_1.log  4155B  old version kept (link)
+  395 06:47:23 delete /Users/runner/actions-runner/cached/_diag/blocks/90255faf-45a2-4d69-a170-beb04b686177_0282e7d0-c09d-47f0-af80-6e87800a818c.1  4155B  old version kept (link)
+  407 06:47:25 note snapshot failed: Failed to create local snapshot
+  413 06:47:32 cloud  an agent deleted 20 things on 127.0.0.1; put back
+  473 06:47:45 note snapshot failed: Failed to create local snapshot
+macOS and apps changed 111 of their own files (in ~/Library or a Photos library) in that time; sudo sk list --all shows them

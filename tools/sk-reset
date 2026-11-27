@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# sk-reset: forget everything ScriptKitty has kept and start fresh (for test scripts). Root only.
+#   sk-reset              stop, wipe, start again, wait until watching
+#   sk-reset --wipe-only  stop and wipe, leave it stopped
+set -u
+LIB=/usr/local/lib/scriptkitty
+say() { printf '%s\n' "$*"; }
+die() { printf 'sk-reset stopped: %s\n' "$*" >&2; exit 1; }
+
+[ "$(id -u)" -eq 0 ] || die "this needs to run as root."
+WIPE_ONLY=0
+case "${1:-}" in
+  "") ;;
+  --wipe-only) WIPE_ONLY=1 ;;
+  *) die "unknown option $1. Use: sk-reset or sk-reset --wipe-only" ;;
+esac
+[ -f "$LIB/daemon.py" ] || die "ScriptKitty is not installed here."
+
+pg_online() {
+  command -v pg_lsclusters >/dev/null 2>&1 \
+    && pg_lsclusters -h 2>/dev/null | awk '$4=="online"{f=1} END{exit !f}'
+}
+
+say "1. Stopping the Postgres helper (if there is one)"
+systemctl stop scriptkitty-pg.service >/dev/null 2>&1 || true
+say "2. Stopping ScriptKitty"
+systemctl stop scriptkitty.service >/dev/null 2>&1 || true
+systemctl is-active --quiet scriptkitty.service && die "could not stop ScriptKitty."
+say "3. Wiping everything ScriptKitty on this computer kept"
+python3 "$LIB/daemon.py" --wipe || die "the wipe did not finish."
+if [ -f "$LIB/pgtrash.py" ]; then
+  say "4. Resetting the Postgres side"
+  python3 "$LIB/pgtrash.py" reset >/dev/null 2>&1 || say "   (could not reset the Postgres side; carrying on)"
+fi
+if [ "$WIPE_ONLY" -eq 1 ]; then
+  say "Done. ScriptKitty is stopped and empty. Start it with: sudo systemctl start scriptkitty"
+  exit 0
+fi
+say "5. Starting ScriptKitty"
+systemctl start scriptkitty.service || die "could not start ScriptKitty."
+say "6. Waiting until it is watching"
+sk wait --watching --timeout 300 || die "it did not start watching in time."
+if [ -f "$LIB/pgtrash.py" ] && pg_online; then
+  say "7. Setting up Postgres undo again"
+  python3 "$LIB/pgtrash.py" setup || say "   (the Postgres part did not set up; the file side runs all the same)"
+fi
+if sk status --json 2>/dev/null | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("watching") else 1)'; then
+  say "Done. ScriptKitty is watching with a clean slate."
+  exit 0
+fi
+die "ScriptKitty is running but not watching."

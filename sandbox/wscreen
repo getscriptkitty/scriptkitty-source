@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""wscreen: the door to the SCREEN of the throwaway WINDOWS sandbox VM (runs on the Pi, drives QEMU through the Proxmox host).
+
+  wscreen shot OUT.png                 screenshot of the VM's real display (QEMU HMP screendump, so the UAC
+                                       secure desktop is captured too); prints WxH
+  wscreen click X Y [--right] [--double]
+                                       mouse click at screen pixel X,Y (QMP input-send-event, absolute: the
+                                       VM's USB tablet)
+  wscreen move X Y                     move the pointer only
+  wscreen type "text"                  type text through qm sendkey (shift for capitals and symbols)
+  wscreen key NAME [NAME...]           key chords, qm sendkey names: ret tab esc ctrl-alt-delete meta_l alt-f4 ...
+  wscreen typesecret --admin           type the admin ('bench') password from the passfile into whatever has focus;
+                                       the value goes over ssh stdin only, is never printed, logged or put in argv
+  wscreen rec DIR [--every 0.5] [--for SECONDS]
+                                       screenshots in a loop into DIR, named <epoch-ms>.png
+
+Which VM: SK_VMID (default 117) and SK_NAME (default sk-win, must start with "sk-").
+Refuses unless that id carries that name on the Proxmox host (SK_PVE_HOST, see sandbox/site.sh). Never touches any other guest.
+Passfile: SK_WIN_PASSFILE, else the build-win.sh default (id 117: .../sk-win-admin-pass, others: ...-<id>).
+"""
+import json, os, struct, subprocess, sys, time
+
+VMID = os.environ.get("SK_VMID", "117")
+NAME = os.environ.get("SK_NAME", "sk-win")
+if not VMID.isdigit() or not NAME.startswith("sk-") or not NAME.replace("-", "").isalnum():
+    raise SystemExit("wscreen: SK_VMID must be a number and SK_NAME must start with sk-")
+def _site(key, default):
+    """A lab setting: the environment first, then SK_SANDBOX_CONF (~/.config/scriptkitty/sandbox.env, outside the repo)."""
+    if os.environ.get(key):
+        return os.environ[key]
+    try:
+        with open(os.environ.get("SK_SANDBOX_CONF") or os.path.expanduser("~/.config/scriptkitty/sandbox.env")) as f:
+            for ln in f:
+                k, _, v = ln.strip().removeprefix("export ").partition("=")
+                if k.strip() == key and v.strip():
+                    return v.strip().strip("'\"")
+    except OSError:
+        pass
+    return default
+
+
+PVE = _site("SK_PVE_HOST", "proxmox")   # the Proxmox host's ssh name
+RT = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+PASSFILE = os.environ.get("SK_WIN_PASSFILE") or (f"{RT}/sk-win-admin-pass" if VMID == "117" else f"{RT}/sk-win-admin-pass-{VMID}")
+GUARD = f'grep -q "^name: {NAME}$" /etc/pve/qemu-server/{VMID}.conf || {{ echo "wscreen: VM {VMID} is not {NAME}" >&2; exit 97; }}; '
+
+
+def ssh(remote, data=None, timeout=60):
+    return subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", PVE, GUARD + remote],
+                          input=data, capture_output=True, timeout=timeout)
+
+
+def shot(out):
+    tmp = f"/tmp/wscreen-{VMID}-{os.getpid()}-{int(time.time()*1000)}.png"
+    r = ssh(f"echo 'screendump {tmp} -f png' | qm monitor {VMID} >/dev/null 2>&1; test -s {tmp} && cat {tmp}; rm -f {tmp}")
+    if r.returncode or not r.stdout.startswith(b"\x89PNG"):
+        raise SystemExit(f"wscreen: no screenshot (rc {r.returncode}) {r.stderr.decode('replace')[:200]}")
+    with open(out, "wb") as f:
+        f.write(r.stdout)
+    w, h = struct.unpack(">II", r.stdout[16:24])
+    return w, h
+
+
+def size():
+    p = f"{RT}/wscreen-{VMID}.size"
+    try:
+        w, h = open(p).read().split()
+        return int(w), int(h)
+    except Exception:
+        pass
+    w, h = shot(f"{RT}/wscreen-{VMID}.probe.png")
+    os.unlink(f"{RT}/wscreen-{VMID}.probe.png")
+    open(p, "w").write(f"{w} {h}")
+    return w, h
+
+
+# QMP through the VM's own qmp socket on the Proxmox host (HMP has no absolute mouse); a tiny python runs there
+QMP = r'''
+import socket, json, sys
+ev = json.loads(sys.stdin.read())
+s = socket.socket(socket.AF_UNIX); s.connect("/var/run/qemu-server/%s.qmp"); f = s.makefile("rw")
+f.readline()
+def cmd(c, a=None):
+    f.write(json.dumps({"execute": c, **({"arguments": a} if a else {})}) + "\n"); f.flush()
+    while True:
+        j = json.loads(f.readline())
+        if "return" in j or "error" in j: return j
+cmd("qmp_capabilities")
+for e in ev:
+    j = cmd("input-send-event", {"events": e["events"]})
+    if "error" in j: print(json.dumps(j)); sys.exit(1)
+    import time; time.sleep(e.get("sleep", 0.05))
+'''
+
+
+def qmp_events(batches):
+    code = QMP.replace("%s", VMID)
+    assert "'" not in code
+    r = ssh(f"python3 -c '{code}'", data=json.dumps(batches).encode())
+    if r.returncode:
+        raise SystemExit("wscreen: QMP failed: " + (r.stdout + r.stderr).decode("replace")[:300])
+
+
+def abs_events(x, y):
+    w, h = size()
+    ax, ay = round(x * 32767 / max(w - 1, 1)), round(y * 32767 / max(h - 1, 1))
+    return [{"type": "abs", "data": {"axis": "x", "value": ax}}, {"type": "abs", "data": {"axis": "y", "value": ay}}]
+
+
+def btn(name, down):
+    return {"type": "btn", "data": {"button": name, "down": down}}
+
+
+def click(x, y, right=False, double=False):
+    b = "right" if right else "left"
+    seq = [{"events": abs_events(x, y), "sleep": 0.15}]
+    for _ in range(2 if double else 1):
+        seq += [{"events": [btn(b, True)], "sleep": 0.08}, {"events": [btn(b, False)], "sleep": 0.12}]
+    qmp_events(seq)
+
+
+PLAIN = {" ": "spc", "-": "minus", "=": "equal", "[": "bracket_left", "]": "bracket_right", "\\": "backslash",
+         ";": "semicolon", "'": "apostrophe", "`": "grave_accent", ",": "comma", ".": "dot", "/": "slash",
+         "\n": "ret", "\t": "tab"}
+SHIFTED = {"!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9", ")": "0",
+           "_": "minus", "+": "equal", "{": "bracket_left", "}": "bracket_right", "|": "backslash", ":": "semicolon",
+           '"': "apostrophe", "~": "grave_accent", "<": "comma", ">": "dot", "?": "slash"}
+
+
+def keyname(c):
+    if c.isascii() and c.isalpha():
+        return c if c.islower() else "shift-" + c.lower()
+    if c.isdigit():
+        return c
+    if c in PLAIN:
+        return PLAIN[c]
+    if c in SHIFTED:
+        n = SHIFTED[c]
+        return "shift-" + PLAIN.get(n, n)
+    raise SystemExit(f"wscreen: no key mapping for {c!r}")
+
+
+def send_keys(names, gap=0.03, quiet_errors=False):
+    """names -> one ssh, one qm monitor session, one sendkey line each. stdout/stderr of qm monitor are dropped."""
+    lines = "".join(f"sendkey {n}\n" for n in names)
+    # sleep between lines so the guest sees each key; the text travels on stdin, never argv
+    script = f"while IFS= read -r l; do printf '%s\\n' \"$l\"; sleep {gap}; done | qm monitor {VMID} >/dev/null 2>&1"
+    r = ssh(script, data=lines.encode(), timeout=30 + int(len(names) * (gap + 0.4)))
+    if r.returncode and not quiet_errors:
+        raise SystemExit("wscreen: sendkey failed: " + r.stderr.decode("replace")[:200])
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        raise SystemExit(__doc__)
+    c = a[0]
+    if c == "shot" and len(a) == 2:
+        w, h = shot(a[1])
+        open(f"{RT}/wscreen-{VMID}.size", "w").write(f"{w} {h}")
+        print(f"{w}x{h}")
+    elif c in ("click", "move") and len(a) >= 3:
+        x, y = int(a[1]), int(a[2])
+        if c == "move":
+            qmp_events([{"events": abs_events(x, y)}])
+        else:
+            click(x, y, "--right" in a, "--double" in a)
+    elif c == "type" and len(a) == 2:
+        send_keys([keyname(ch) for ch in a[1]])
+    elif c == "key" and len(a) >= 2:
+        send_keys(a[1:])
+    elif c == "typesecret" and a[1:] == ["--admin"]:
+        pw = open(PASSFILE).read().strip()
+        send_keys([keyname(ch) for ch in pw], quiet_errors=True)   # errors are dropped: they could echo the stream
+        print("typed the admin password (value not shown)")
+    elif c == "rec" and len(a) >= 2:
+        d, every, dur = a[1], 0.5, 10.0
+        i = 2
+        while i < len(a):
+            if a[i] == "--every": every = float(a[i + 1]); i += 2
+            elif a[i] == "--for": dur = float(a[i + 1]); i += 2
+            else: raise SystemExit(__doc__)
+        os.makedirs(d, exist_ok=True)
+        end, n = time.time() + dur, 0
+        while time.time() < end:
+            t0 = time.time()
+            shot(os.path.join(d, f"{int(t0*1000)}.png"))
+            n += 1
+            time.sleep(max(0.0, every - (time.time() - t0)))
+        print(f"{n} frames in {d}")
+    else:
+        raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

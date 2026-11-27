@@ -1,0 +1,21 @@
+ok    store_swapped_after_check_is_not_written_through
+ok    store_calls_are_relative_to_the_held_folder
+ok    store_refused_when_the_system_has_no_at_calls
+ok    store_must_be_on_the_volumes_own_device
+ok    control_store_swap
+ok    root_goback_puts_a_link_back_only_into_its_owners_place
+ok    control_link_owner_rule
+ok    root_goback_does_not_write_through_another_hard_link
+ok    control_hard_link_rule
+ok    old_root_copy_refused_in_plain_words_and_counted
+ok    old_copies_are_counted_in_the_list_and_the_preview
+ok    control_old_copy_words
+ok    disk_that_keeps_no_owners_is_said_plainly_per_disk
+ok    disk_whose_top_folder_is_a_persons_names_the_way_on
+ok    control_top_folder_words
+ok    control_disk_words
+ok    putback_verifies_mac
+ok    control_putback_verifies_mac
+ok    overwrite_then_delete_gives_original_mac
+ok    control_overwrite_then_delete_gives_original_mac
+20 ok, 0 FAIL

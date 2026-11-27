@@ -1,0 +1,10 @@
+9 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m160 --library
+put back: /Users/runner/sk-promise/del.txt (from the kept link)
+put back: /Users/runner/sk-promise/inplace.txt (from a kept copy)
+put back: /Users/runner/sk-promise/keepA.txt (from a kept copy)
+put back: /Users/runner/sk-promise/over.txt (from the kept link)
+put back: /Users/runner/sk-promise/sub/deep.bin (from the kept link)
+made after that time; left as it is: /Users/runner/sk-promise/new.txt
+5 put back, 1 left, 0 could not be put back. To take this back: sudo sk back m183
+NOT AS PREVIEWED: inplace.txt changed at 16:19:08, after the preview; the go-back put it back as the preview said, so that later change was undone too.
+NOT AS PREVIEWED: keepA.txt was not in the preview: it changed at 16:19:08, after the preview; the go-back took it in too.

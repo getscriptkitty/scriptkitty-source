@@ -1,0 +1,70 @@
+Row n28's tail (real run 18 finding 144: a restore point deleted by hand was credited to Windows), Pi check with control.
+RE-MEASURED 22 Nov 2026 (round-1 finding 2): the earlier record here gave "parent f11b664: 1 ok, 5 FAIL" and "7ba8099: 4 ok,
+2 FAIL"; those were not what the final check file gives in those trees. Every section below is this run's output, unedited
+except that the fake drive's folder (/tmp/sk-winui/<case>/vol) is shown as <fake drive>.
+The check: tests/win/check-win-who-cleared.py in its final form (after the run 19 part 2 fix 173fe82; the file is the same at
+173fe82 and at 75b1b12, SHA-256 d6c9c6166a27f04cad909fa2002770b46a881c095f038a37bdc6cd67cd29d3eb). Each old tree is a whole
+git archive of that commit, extracted fresh, with this one check file copied over its own; then python3 <tree>/tests/win/
+check-win-who-cleared.py. Fakes only, not a Windows run.
+Measured: f11b664 0 ok 6 FAIL; 7ba8099 3 ok 3 FAIL; f96c056 4 ok 2 FAIL; this branch (75b1b12 + this worktree) 6 ok 0 FAIL.
+Why each FAILs (read off the lines below):
+  f11b664 (the parent): every case, its CONTROL included (no windows_took to swap): Windows is named for a hand delete, an
+    old record, another drive's event, and there is no Volsnap reader.
+  7ba8099 (first fix): the reader's KeyError 'dev' (no device match; f96c056 fixed it), the one-33-for-two case, and the
+    Volsnap 33 case: a restore point cleared by Windows is said as "one of its own restore copies" (173fe82 fixed it; the
+    earlier record had this case ok at 7ba8099, measured now as FAIL).
+  f96c056 (second fix): the same two words cases (173fe82's fix).
+
+######## parent f11b664
+FAIL  n28 tail c_hand_deleted_names_nobody: run 18's hand-deleted restore point (and a copy of ours) name nobody: AssertionError: a restore point deleted by hand is credited to Windows: "Windows cleared one of its own restore copies on <fake drive> (restore points, or another program's copies). My copies share that space with them; none of mine were cleared."
+FAIL  n28 tail c_windows_named_with_its_event: Volsnap 33 per copy / 25 for all: Windows named: AssertionError: restore point with Volsnap 33: ["Windows cleared one of its own restore copies on <fake drive> (restore points, or another program's copies). My copies share that space with them; none of mine were cleared."]
+FAIL  n28 tail c_evidence_must_match: other drive, 95, too early, unreadable log: nobody; one 33 for two: one: AssertionError: who-other-drive: ["Windows cleared one of its own restore copies on <fake drive> (restore points, or another program's copies). My copies share that space with them; none of mine were cleared."]
+FAIL  n28 tail c_old_record_names_nobody: a 0.2.557 cleared.json names nobody: AssertionError: old record, theirs: ["Windows cleared one of its own restore copies on <fake drive> (restore points, or another program's copies). My copies share that space with them; none of mine were cleared."]
+FAIL  n28 tail c_volsnap_reader: the System log query and its parse: AssertionError: no Volsnap reader
+FAIL  n28 tail CONTROL: the old rule (all credited to Windows) fails the hand-delete check: AttributeError: module 'win' has no attribute 'windows_took'
+0 ok, 6 FAIL
+rc 1
+
+######## first fix 7ba8099
+ok    n28 tail c_hand_deleted_names_nobody: run 18's hand-deleted restore point (and a copy of ours) name nobody
+FAIL  n28 tail c_windows_named_with_its_event: Volsnap 33 per copy / 25 for all: Windows named: AssertionError: restore point with Volsnap 33: ["Windows cleared one of its own restore copies on <fake drive> (restore points, or another program's copies). My copies share that space with them; none of mine were cleared."]
+FAIL  n28 tail c_evidence_must_match: other drive, 95, too early, unreadable log: nobody; one 33 for two: one: AssertionError: one Volsnap 33, two restore points gone: ["Windows cleared one of its own restore copies on <fake drive> (restore points, or another program's copies), and 1 more that isn't mine is gone. My copies share that space with them; none of mine are gone."]
+ok    n28 tail c_old_record_names_nobody: a 0.2.557 cleared.json names nobody
+FAIL  n28 tail c_volsnap_reader: the System log query and its parse: KeyError: 'dev'
+      control failed as it should: a restore point deleted by hand is credited to Windows: "Windows cleared one of its own restore copies on <fake drive> (restore points, or anot
+ok    n28 tail CONTROL: the old rule (all credited to Windows) fails the hand-delete check
+3 ok, 3 FAIL
+rc 1
+
+######## second fix f96c056
+ok    n28 tail c_hand_deleted_names_nobody: run 18's hand-deleted restore point (and a copy of ours) name nobody
+FAIL  n28 tail c_windows_named_with_its_event: Volsnap 33 per copy / 25 for all: Windows named: AssertionError: restore point with Volsnap 33: ["Windows cleared one of its own restore copies on <fake drive> (restore points, or another program's copies). My copies share that space with them; none of mine were cleared."]
+FAIL  n28 tail c_evidence_must_match: other drive, 95, too early, unreadable log: nobody; one 33 for two: one: AssertionError: one Volsnap 33, two restore points gone: ["Windows cleared one of its own restore copies on <fake drive> (restore points, or another program's copies), and 1 more that isn't mine is gone. My copies share that space with them; none of mine are gone."]
+ok    n28 tail c_old_record_names_nobody: a 0.2.557 cleared.json names nobody
+ok    n28 tail c_volsnap_reader: the System log query and its parse
+      control failed as it should: a restore point deleted by hand is credited to Windows: "Windows cleared one of its own restore copies on <fake drive> (restore points, or anot
+ok    n28 tail CONTROL: the old rule (all credited to Windows) fails the hand-delete check
+4 ok, 2 FAIL
+rc 1
+
+######## this branch (75b1b12 plus this round's worktree; skd/win.py as at 75b1b12)
+ok    n28 tail c_hand_deleted_names_nobody: run 18's hand-deleted restore point (and a copy of ours) name nobody
+ok    n28 tail c_windows_named_with_its_event: Volsnap 33 per copy / 25 for all: Windows named
+ok    n28 tail c_evidence_must_match: other drive, 95, too early, unreadable log: nobody; one 33 for two: one
+ok    n28 tail c_old_record_names_nobody: a 0.2.557 cleared.json names nobody
+ok    n28 tail c_volsnap_reader: the System log query and its parse
+      control failed as it should: a restore point deleted by hand is credited to Windows: "Windows cleared a restore copy on <fake drive> that isn't mine to make room (a restore
+ok    n28 tail CONTROL: the old rule (all credited to Windows) fails the hand-delete check
+6 ok, 0 FAIL
+rc 0
+
+Earlier notes from the first record (not re-run in this re-measure):
+Other suites on this branch (tests/pi-suites.sh run at 7ba8099 with TMPDIR off /tmp, which was full; the mac checks need a
+scratch whose parents only root can change, so they ran with TMPDIR=/var/tmp/sk-who): win 24, win-ui 40, win-exam2 7,
+win-cloud-ui 12, win-cloud-split 6, win-room-cloud 4, win-view-locked 3, win-mark-busy 4, win-back-reply 2, win-real-diary 9,
+win-full-notice 2, win-who-cleared 6, mac 42, mac-ui 56, mac-inplace-copies 16, the rest of the list as before: all 0 FAIL.
+After the run 19 fix, re-run: check-win 24, check-win-copies 16, check-win-full-notice 2, check-win-uninstall 3, who-cleared 6:
+0 FAIL. check-win-copies and check-win-ui were changed: their "Windows cleared" cases now remove the copy WITH a Volsnap 33 in
+the fake (plat.windows_clear), as real run 6 did; the control lambdas take *a (note_cleared gained the count Windows' log names).
+After the run 19 part 2 words fix (173fe82): check-win-who-cleared 6, check-win-copies 16, check-win-ui 40: 0 FAIL
+(check-win-copies' two "Windows cleared" sentences changed with it: "a restore copy on V that isn't mine").

@@ -1,0 +1,25 @@
+2026-11-23T04:48:36Z
+---- sudo ./install.sh --uninstall (from /opt/sk-e2e)
+Stopping ScriptKitty...
+ScriptKitty is removed.
+The old copies it kept and its diary were NOT deleted, so nothing is lost by removing it. They are in:
+  /.scriptkitty
+To delete them too:  sudo rm -rf /.scriptkitty
+uninstall exit 0
+---- what is left of the service
+gone  /etc/systemd/system/scriptkitty.service
+gone  /etc/systemd/system/scriptkitty-pg.service
+gone  /etc/systemd/system/scriptkitty-cloud.service
+gone  /usr/local/lib/scriptkitty
+gone  /usr/local/bin/sk
+gone  /usr/local/sbin/sk-reset
+gone  /etc/scriptkitty
+gone  /run/scriptkitty.sock
+gone  /run/scriptkitty
+unit files systemd knows named scriptkitty*: 0
+units loaded named scriptkitty*: 0
+processes of it: 0
+its covers on the disks (/proc/mounts): 0
+the store it kept (left on purpose, the uninstall names it):
+/.scriptkitty
+LEFT OF THE SERVICE: 0

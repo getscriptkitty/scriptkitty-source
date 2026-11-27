@@ -1,0 +1,21 @@
+ScriptKitty is stopped and removed, and its cat is gone from the menu bar.
+Left in place on purpose, because they hold deleted data: the diary and the kept old versions. Removing them would free 84.0 MB:
+  /var/db/scriptkitty  (0.4 MB)
+  /System/Volumes/Data/.scriptkitty  (83.6 MB)
+To remove them when sure: sudo rm -rf /var/db/scriptkitty /System/Volumes/Data/.scriptkitty
+service gone
+sk command gone
+package receipt gone
+launcher gone
+== Full Disk Access rows after uninstall (it runs tccutil reset SystemPolicyAllFiles com.scriptkitty.launcher)
+/Library/Application Support/ScriptKitty/ScriptKitty|1|2
+/Library/Application Support/Veertu/Anka/addons/ankarund|1|0
+/bin/bash|1|2
+/opt/hca/start_hca.sh|1|2
+/usr/libexec/sshd-keygen-wrapper|1|0
+/usr/local/opt/runner/runprovisioner.sh|1|2
+com.apple.Terminal|0|2
+com.microsoft.wdav|0|2
+com.microsoft.wdav.epsext|0|2
+com.scriptkitty.launcher|0|2
+no cat process left

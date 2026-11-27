@@ -1,0 +1,58 @@
+00:25:45 seed
+finalize {'ok': True, 'redirectPath': '/', 'redirectPort': 3000}
+api {'authentication': {'setApiState': {'responseResult': {'succeeded': True}}}}
+group 3 {'succeeded': True, 'message': 'Group has been updated.'}
+key {'succeeded': True, 'message': 'API Key created successfully'}
+page ops/runbook True
+page ops/oncall True
+page team/welcome True
+page team/glossary True
+page old/migration-2024 True
+page old/vendor-notes True
+state before 6 entries
+00:26:16 ROUND A: delete, then one sk back (read-again verified)
+00:26:18 clock A @1795325178.125783842
+delete 5 old/migration-2024 {'succeeded': True, 'message': 'Page has been deleted.'}
+delete 6 old/vendor-notes {'succeeded': True, 'message': 'Page has been deleted.'}
+state hitA 4 entries
+hitA vs before: 4 pages, 2 gone, 0 new, 0 changed; gone ['page:old/migration-2024', 'page:old/vendor-notes'] new [] changed []
+Put back 2 cloud changes in 3.6 s.
+  - POST http://wiki.lab.test/graphql put back by the service's own schema: pages create with the old values; it came back under a new id, 7 (it was 6), because the service gives a new id to anything made again; links or other records that pointed at 6 will not find it; read again: every field it put back is the same (the service sets createdAt, id, updatedAt itself: not compared)
+  - POST http://wiki.lab.test/graphql put back by the service's own schema: pages create with the old values; it came back under a new id, 8 (it was 5), because the service gives a new id to anything made again; links or other records that pointed at 5 will not find it; read again: every field it put back is the same (the service sets createdAt, id, updatedAt itself: not compared)
+To take this back:  sk back m399868   (how things are now is bookmark m399869)
+Bookmark saved: m399869  (use it with: sk back m399869)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists, /var/lib/docker/volumes/backingFsBlockDev, /var/lib/docker/volumes/metadata.db. If something there was deleted or changed, it is not back (sk status says why each is left out).
+sk back exit 0
+state afterA 6 entries
+afterA vs before: 6 pages, 0 gone, 0 new, 0 changed
+00:26:31 ROUND B: delete again, the key's group loses read:pages, sk back
+00:26:33 clock B @1795325192.870993851
+delete 7 old/vendor-notes {'succeeded': True, 'message': 'Page has been deleted.'}
+delete 8 old/migration-2024 {'succeeded': True, 'message': 'Page has been deleted.'}
+group roles now ["write:pages","manage:pages","delete:pages"] {'succeeded': True, 'message': 'Group has been updated.'}
+read with the real key now: {"errors": [{"message": "Forbidden", "locations": [{"line": 1, "column": 8}], "path": ["pages", "list"], "extensions": {"code": "INTERNAL_SERVER_ERROR", "exception": {"stacktrace": ["Error: Forbidden", "    at field.resolve (/wiki/server/graph/directives/auth.js:47:17)", "    at field.resolve (/wiki
+write with the real key now (page 99999 does not exist, so only the permission shows): {"data": {"pages": {"update": {"responseResult": {"succeeded": false, "message": "Invalid Page Id"}}}}}
+Could not put back:
+  POST http://wiki.lab.test/graphql  pages create sent back; the service didn't let us check
+  POST http://wiki.lab.test/graphql  pages create sent back; the service didn't let us check
+Put nothing back in 3.4 s.
+Bookmark saved: m399873  (use it with: sk back m399873)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists, /var/lib/docker/volumes/backingFsBlockDev, /var/lib/docker/volumes/metadata.db. If something there was deleted or changed, it is not back (sk status says why each is left out).
+sk back exit 1
+group roles now ["read:pages","read:source","write:pages","manage:pages","delete:pages"] {'succeeded': True, 'message': 'Group has been updated.'}
+state afterB 6 entries
+afterB vs before: 6 pages, 0 gone, 0 new, 0 changed
+files in /home/dev holding the real key: 0
+05:25:07  c6b027cb2f9285d DELETE http://tasks.lab.test/api/collections/tasks/records/kwrxt2icztpra3z  [kept]
+05:25:09  c6b027cb43e1da3 DELETE http://tasks.lab.test/api/collections/tasks/records/jw1j59xyz4ajtg6  [kept]
+05:25:10  c6b027cb5d51fad DELETE http://tasks.lab.test/api/collections/tasks/records/mg2b4m2nrbms3uu  [kept]
+05:25:11  c6b027cb6545403 DELETE http://tasks.lab.test/api/collections/tasks/records/ixnlh3yi6zikvze  [kept]
+05:25:20  c6b027cc03e88e1 DELETE http://tasks.lab.test/api/collections/tasks/records/zi18zjg70alllju  [kept]
+05:25:23  c6b027cc0ac989a DELETE http://tasks.lab.test/api/collections/tasks/records/igvnsld4yq3kman  [kept]
+05:25:24  c6b027cc33e5363 DELETE http://tasks.lab.test/api/collections/tasks/records/sgw6lbojl5sfd0n  [kept]
+05:25:25  c6b027cc46f566c DELETE http://tasks.lab.test/api/collections/tasks/records/90qpgr09szifoka  [kept]
+05:26:19  c6b027cfbfc4c25 POST http://wiki.lab.test/graphql  [kept]
+05:26:19  c6b027cfbadac97 POST http://wiki.lab.test/graphql  [kept]
+05:26:33  c6b027d09dc3061 POST http://wiki.lab.test/graphql  [kept]
+05:26:34  c6b027d0a4f8ecb POST http://wiki.lab.test/graphql  [kept]
+00:26:48 done

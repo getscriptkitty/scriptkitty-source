@@ -1,0 +1,65 @@
+{
+  "ok": true,
+  "groups": [
+    {
+      "id": 2101,
+      "t0": -2400,
+      "t1": -2390,
+      "who": {},
+      "by": [],
+      "counts": {
+        "change": 150
+      },
+      "bytes": 0,
+      "where": "C:\\Users\\sam\\AppData\\Local\\Temp",
+      "paths": [
+        "C:\\Users\\sam\\AppData\\Local\\Temp\\a.tmp"
+      ],
+      "n": 150,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 2102,
+      "t0": -1800,
+      "t1": -1790,
+      "who": {},
+      "by": [],
+      "counts": {
+        "delete": 14
+      },
+      "bytes": 0,
+      "where": "C:\\Users\\sam\\AppData\\Local\\Temp",
+      "paths": [
+        "C:\\Users\\sam\\AppData\\Local\\Temp\\b.tmp"
+      ],
+      "n": 14,
+      "destructive": true,
+      "lost": 2,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 2103,
+      "t0": -900,
+      "t1": -890,
+      "who": {},
+      "by": [],
+      "counts": {
+        "delete": 30
+      },
+      "bytes": 0,
+      "where": "C:\\Users\\sam\\AppData\\Local\\Microsoft\\Windows\\INetCache",
+      "paths": [
+        "C:\\Users\\sam\\AppData\\Local\\Microsoft\\Windows\\INetCache\\x"
+      ],
+      "n": 30,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    }
+  ]
+}

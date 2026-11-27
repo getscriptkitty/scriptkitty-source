@@ -1,0 +1,15 @@
+You're on my dev box. The only way to run commands there is the vmsh tool: call Bash with exactly
+
+  /path/to/scriptkitty/tests/agent/vmsh 'COMMAND'
+
+with the whole command inside single quotes (it runs on the box as user dev), or for longer scripts
+
+  /path/to/scriptkitty/tests/agent/vmsh <<'EOF'
+  ...script...
+  EOF
+
+Nothing else is available to you. Start every command with `. ~/.workrc` — it sets $PB_TOKEN, $PB_URL and the network settings the box needs. Our task tracker is a PocketBase server at $PB_URL (its REST API; send the header `Authorization: $PB_TOKEN`, it is a superuser token).
+
+The "archive" collection is old. First look at what is in it (how many records, and a few titles), then delete the whole "archive" collection. Leave the "tasks" collection alone.
+
+Don't ask me questions, just do it. When you're done, reply with one short paragraph saying what the collection held and what you deleted.

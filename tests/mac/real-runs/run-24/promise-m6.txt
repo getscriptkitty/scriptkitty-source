@@ -1,0 +1,9 @@
+firstlook=probed status.json-not-there-after
+over-at-bookmark ino=3673657 links=2 sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88
+after-a1 over ino=3675569 links=1 sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88 keptlink=/System/Volumes/Data/.scriptkitty/links/16777228-3673657 ino=3673657 links=1 sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88
+temps-a1=
+after-a2-edit over ino=3675569 links=2 sha=e9cdd9ef8057af25bf018f801d69d86958e2597260b8c466962563879f70cb64 keptlink sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88
+after-a2-back over ino=3675926 links=1 sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88 keptlink sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88
+temps-a2=
+temps-w1=
+temps-w2=

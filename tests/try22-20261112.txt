@@ -1,0 +1,33 @@
+# tests/try22.sh on the tree with the database notice for ordinary users (synced 06:29:26 EST 12 Nov 2026), VM 114, ran once.
+# The two 'Failed with result signal' log lines at the end are from the crash cases of the regression that ended 12 s before this run (they kill the service on purpose).
+service up: active active
+
+== 1. control: files changed, no database change since the moment; go back as the ordinary user
+mark m4
+1| Put back 1 file (2 B) in 0.1 s.
+1| Bookmark saved: m7  (use it with: sk back m7)
+1 rc=0 ; x.txt: a ; rows 100
+
+== 2. rows deleted in the database since the moment; go back as the ordinary user
+mark m8
+2| 1 of these need sudo. Run the same command with sudo to put those back too.
+2| Put back 1 file (2 B) in 0.1 s.
+2| Could not put back:
+2|   databases  1 database change since then (rows deleted or overwritten, tables emptied or dropped): this needs sudo
+2| Bookmark saved: m11  (use it with: sk back m11)
+2 rc=1 ; x.txt: a ; rows 90
+
+== 3. the same moment with --only /home/bench, as the ordinary user
+3| Put back 1 file (2 B) in under 0.1 s.
+3| Bookmark saved: m14  (use it with: sk back m14)
+3 rc=0 ; x.txt: a ; rows 90
+
+== 4. the same moment as root
+4| Put back 1 file (2 B) and restored 1 database table in 0.7 s.
+4|   - restored udb.public.t in database udb (100 rows now there)
+4|   - database note: Table public.t still held 90 newer rows; they were replaced and a copy is in /var/lib/scriptkitty/pg/main/undo-saved/udb-public.t-1794483001.copy.
+4| Bookmark saved: m15  (use it with: sk back m15)
+4 rc=0 ; x.txt: a ; rows 100
+log| scriptkitty.service: Failed with result 'signal'.
+log| scriptkitty.service: Failed with result 'signal'.
+DONE

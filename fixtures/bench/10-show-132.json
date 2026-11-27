@@ -1,0 +1,53 @@
+{
+  "answer": {
+    "entries": [
+      {
+        "n": 132,
+        "op": "delete",
+        "path": "/home/bench/fx-project/notes.txt",
+        "size": 29,
+        "t": 1794505381.3795
+      }
+    ],
+    "ok": true,
+    "summary": {
+      "by": [
+        "rm"
+      ],
+      "by_sk": false,
+      "bytes": 29,
+      "counts": {
+        "delete": 1
+      },
+      "destructive": true,
+      "id": 132,
+      "lost": 0,
+      "n": 1,
+      "paths": [
+        "/home/bench/fx-project/notes.txt"
+      ],
+      "t0": 1794505381.3795,
+      "t1": 1794505381.3795,
+      "undone": false,
+      "where": "/home/bench/fx-project/notes.txt",
+      "who": {
+        "argv": [
+          "/usr/sbin/qemu-ga"
+        ],
+        "cgroup": "/system.slice/qemu-guest-agent.service",
+        "comm": "qemu-ga",
+        "parents": [],
+        "pgid": 692,
+        "pid": 692,
+        "sid": 692,
+        "tty": 0,
+        "uid": 0
+      }
+    }
+  },
+  "request": {
+    "cmd": "show",
+    "id": 132,
+    "limit": 200
+  }
+}

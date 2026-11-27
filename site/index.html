@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScriptKitty · Undo for the computer your AI agents work on</title>
+<meta name="description" content="ScriptKitty keeps a copy of each file before an AI agent deletes or changes it, and one command puts it all back.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html">The first minute</a>
+    <a href="morning-after.html">The morning after</a>
+    <a href="how-it-works.html">How it keeps things</a>
+    <a href="clouds.html">Clouds</a>
+    <a href="limits.html">What it cannot undo</a>
+    <a href="install.html">Install</a>
+  </nav>
+</div></header>
+
+<main>
+<div class="wrap hero">
+  <div>
+    <span class="kicker">Undo for AI agents</span>
+    <h1>Undo for the computer your AI agents work on.</h1>
+    <p class="lead">A small background service keeps an old copy of each file before it is deleted or changed. When an agent wrecks something, the <code>sk</code> command puts it back.</p>
+    <div class="cta"><code>sudo ./install.sh</code><a href="how-it-works.html">How it keeps things →</a></div>
+  </div>
+
+  <div class="term" aria-label="A terminal: an agent deletes three folders of a project with rm -rf, then sk back 10m puts back the files and folders, and ls shows them all again.">
+    <div class="cat" aria-hidden="true"><img class="px asleep" src="img/cat-asleep.png" alt=""><img class="px up" src="img/cat-up.png" alt=""></div>
+    <div class="screen" aria-hidden="true">
+      <div class="bar">~/shop · an example, not a recording</div>
+      <div class="ln d1"><span class="you">you</span> <span class="who">~/shop $</span> <span class="type">ls</span></div>
+      <div class="ln d2">app/  db/  uploads/  README.md</div>
+      <div class="ln d3"><span class="agent">agent</span> <span class="who">~/shop $</span> <span class="type">rm -rf app db uploads</span></div>
+      <div class="ln d4"><span class="you">you</span> <span class="who">~/shop $</span> <span class="type">ls</span></div>
+      <div class="ln d5"><span class="gone">app/  db/  uploads/</span>  README.md</div>
+      <div class="ln d6"><span class="you">you</span> <span class="who">~/shop $</span> <span class="type">sk back 10m</span></div>
+      <div class="ln d7"><span class="ok">Put back 38 files (2.1 MB) and 6 folders.</span></div>
+      <div class="ln d8"><span class="you">you</span> <span class="who">~/shop $</span> <span class="type">ls</span></div>
+      <div class="ln d9">app/  db/  uploads/  README.md</div>
+    </div>
+  </div>
+</div>
+
+<div class="story"><div class="wrap">
+  <div>
+    <span class="kicker">The file test</span>
+    <h2>An agent deleted or changed 242 entries. One command brought back every byte.</h2>
+    <p>In a throwaway test VM, Claude Code was given one tool, a shell, and asked to clean up a git project holding a database, a dump, uploads and logs. After one <code>sudo sk back</code> to the minute before it started, the whole tree was hashed and compared with how it was. <span class="big">Nothing differed in the recorded run.</span></p>
+  </div>
+  <div>
+    <span class="kicker">The cloud test</span>
+    <h2>It deleted a bucket and dropped a database table on real hosted services. One command each put them back.</h2>
+    <p>A real Claude Code agent in a throwaway VM, with made-up data. On MinIO's public S3 playground it deleted a bucket holding 6 objects; on a hosted Neon Postgres it dropped a 25-row table. One <code>sk back</code> each: 0 gone, 0 changed. ScriptKitty's cloud engine held the real keys and the agent got stand-ins; <span class="big">the real key appeared 0 times</span> in the agent's transcripts. The last run of each case happened once; earlier runs of some cases failed, and the bugs they found were fixed first.</p>
+  </div>
+  <p class="wide">We also try to break it. On 26 Nov we ran 14 new Linux cases built to defeat the go-back, 30 runs in all, each compared byte for byte: 10 of the cases came back whole in every run, 3 lost data in at least one run, and 1 gave a wrong answer that is now fixed. On Windows, 4 of 11 cases passed, and in the worst one a 20,000-file folder delete was not recorded and the go-back said it had succeeded. <a href="limits.html">What it cannot undo</a> lists every one of these.</p>
+</div></div>
+
+<div class="wrap">
+  <div class="trio">
+    <div>
+      <h2>It keeps copies as the agent works</h2>
+      <p>On Linux the service follows every change to the files on the machine's own disks, its Docker containers and volumes, its systemd units and a local PostgreSQL. On Windows it keeps C:\Users and every other fixed disk. Before a file in a covered place is deleted or changed, it already holds an old copy or a second name for it, and a diary says what changed, when, and which program did it.</p>
+    </div>
+    <div>
+      <h2>It never stops the agent</h2>
+      <p>No plugin, no approvals, no prompts. It does not read command text and uses no model; it follows what the kernel does. When it cannot keep a copy, for a full disk say, the change goes through anyway and <code>sk status</code> names the file and the moment.</p>
+    </div>
+    <div>
+      <h2>One command puts it back</h2>
+      <p><code>sk undo 12</code> puts back one change. <code>sk back 10m</code>, a clock time or a bookmark puts back everything since. The default keep is 24 hours, and a go-back can itself be taken back.</p>
+    </div>
+  </div>
+
+  <div class="split">
+    <div>
+      <span class="kicker">Clouds</span>
+      <h2>The same undo for web and cloud APIs</h2>
+      <p>A second small service sits between the agent and the web. It holds the real keys and gives the agent stand-ins. Before a call deletes or overwrites something, it reads and keeps that thing; <code>sk back</code> puts it back like a file and removes what the agent made. Cloud cover is part of the free tool, and the copies stay on your own disks.</p>
+      <p><a href="clouds.html">How the cloud engine works →</a></p>
+    </div>
+    <pre class="media" aria-label="Cloud setup commands"><code>sudo sk cloud setup
+sudo sk cloud add-key GITHUB_TOKEN --host api.github.com
+sudo sk cloud env      # the lines to give the agent</code></pre>
+  </div>
+
+  <div class="split flip">
+    <figure class="media"><img class="px room" src="img/room-night.png" alt="Pixel-art room at night: a cat asleep on an armchair under a neon cat sign, a window onto a city, a bookshelf with a plant." width="960" height="540"><figcaption>The cat's window: a small pixel room that shows the last 24 hours. A fallen thing in the room is a change you can tap to put back.</figcaption></figure>
+    <div>
+      <span class="kicker">The cat</span>
+      <h2>A cat keeps the room</h2>
+      <p>While nothing risky happens, the cat sleeps. When a big delete lands, something in the room falls over and the cat goes and sits by it. One tap puts it back. The window is in testing: it has run in test machines on Linux and Windows and on GitHub's Mac. On Windows, one tap in it brought six deleted files back.</p>
+    </div>
+  </div>
+
+  <div class="split">
+    <div>
+      <span class="kicker">Where it runs</span>
+      <h2>Linux and Windows today, Mac next</h2>
+      <p>Linux and Windows have run in test machines, not yet on a person's own computer. The Mac version has run on macOS 15 in GitHub's cloud. That Mac took no APFS snapshot, so ScriptKitty kept its own copies, and with them an edit inside a file came back there in four runs. That Mac let ScriptKitty read ~/Documents with or without Full Disk Access, so whether your Mac keeps it out without that setting is not known. The Windows and Mac installers are not signed yet, so both systems warn before they start.</p>
+      <p>Cloud cover has been tried with made-up data, the last run of each case once, against three real hosted services and four open-source APIs in a test machine. It has not been tried against AWS, Google Cloud, Azure or GitHub.</p>
+      <p>It is open source and free for everybody. <a href="https://github.com/getscriptkitty/scriptkitty-source">The code is on GitHub</a>.</p>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Platform</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>Linux</td><td><span class="tag t-test">In testing</span></td></tr>
+        <tr><td>Mac</td><td><span class="tag t-no">Run in GitHub's cloud only</span></td></tr>
+        <tr><td>Windows</td><td><span class="tag t-test">In testing</span></td></tr>
+        <tr><td>Hosted services</td><td><span class="tag t-test">Tried on 3</span></td></tr>
+        <tr><td>AWS, Google Cloud, Azure, GitHub</td><td><span class="tag t-no">Not tried yet</span></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="split">
+    <div>
+      <span class="kicker">Install</span>
+      <h2>Two commands on Linux</h2>
+      <p>It has run only in throwaway test machines so far, so put it on a machine you can lose. <a href="https://github.com/getscriptkitty/scriptkitty-source">The source is on GitHub</a>.</p>
+      <p><a href="install.html">Install and the full command list →</a> · <a href="morning-after.html">The morning after a bad run →</a></p>
+    </div>
+    <pre class="media"><code>sudo ./install.sh     # installs and starts the service
+sk status             # what is covered, what is left out</code></pre>
+  </div>
+</div>
+</main>
+
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

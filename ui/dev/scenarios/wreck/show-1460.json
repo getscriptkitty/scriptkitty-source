@@ -1,0 +1,117 @@
+{
+  "ok": true,
+  "summary": {
+    "id": 1460,
+    "t0": -9000,
+    "t1": -8990,
+    "who": {
+      "pid": 4700,
+      "comm": "rm",
+      "argv": [
+        "rm",
+        "-r",
+        "worker/jobs",
+        "worker/queue.json"
+      ],
+      "uid": 1000,
+      "sid": 3900,
+      "pgid": 4700,
+      "tty": "pts/1",
+      "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+    },
+    "by": [
+      "rm",
+      "systemctl"
+    ],
+    "counts": {
+      "delete": 5,
+      "change": 1
+    },
+    "bytes": 2400000,
+    "where": "/home/sam/shop/worker",
+    "paths": [
+      "/home/sam/shop/worker/jobs/1.json",
+      "/home/sam/shop/worker/jobs/2.json",
+      "/home/sam/shop/worker/queue.json"
+    ],
+    "n": 6,
+    "destructive": true,
+    "lost": 2,
+    "undone": false,
+    "by_sk": false,
+    "also": [
+      "stopped the service shop-worker"
+    ]
+  },
+  "entries": [
+    {
+      "n": 1460,
+      "t": -9000,
+      "op": "delete",
+      "path": "/home/sam/shop/worker/jobs/1.json",
+      "size": 900,
+      "how": "copy"
+    },
+    {
+      "n": 1461,
+      "t": -9000,
+      "op": "delete",
+      "path": "/home/sam/shop/worker/jobs/2.json",
+      "size": 901,
+      "how": "copy"
+    },
+    {
+      "n": 1462,
+      "t": -9000,
+      "op": "delete",
+      "path": "/home/sam/shop/worker/jobs/3.json",
+      "size": 902,
+      "how": "copy"
+    },
+    {
+      "n": 1463,
+      "t": -9000,
+      "op": "delete",
+      "path": "/home/sam/shop/worker/jobs/4.json",
+      "size": 0,
+      "lost": true,
+      "why": "no copy could be kept"
+    },
+    {
+      "n": 1464,
+      "t": -8999,
+      "op": "delete",
+      "path": "/home/sam/shop/worker/jobs/5.json",
+      "size": 0,
+      "lost": true,
+      "why": "no copy could be kept"
+    },
+    {
+      "n": 1465,
+      "t": -8999,
+      "op": "change",
+      "path": "/home/sam/shop/worker/queue.json",
+      "size": 1200,
+      "bs": 1190,
+      "how": "copy"
+    },
+    {
+      "n": 1466,
+      "t": -8998,
+      "op": "change",
+      "path": "/home/sam/shop/worker/queue.json",
+      "size": 1201,
+      "bs": 1190,
+      "how": "copy"
+    },
+    {
+      "n": 1467,
+      "t": -8997,
+      "op": "change",
+      "path": "/home/sam/shop/worker/queue.json",
+      "size": 1202,
+      "bs": 1190,
+      "how": "copy"
+    }
+  ]
+}

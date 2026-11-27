@@ -1,0 +1,104 @@
+{
+  "ok": true,
+  "watching": true,
+  "scanning": false,
+  "since": -200000,
+  "version": "0.2",
+  "filesystems": [
+    {
+      "mnt": "/",
+      "type": "ext4",
+      "cow": false,
+      "hidden": true,
+      "free_bytes": 420000000,
+      "size_bytes": 120000000000,
+      "kept_bytes": 2400000000,
+      "standing_bytes": 300000000,
+      "packs_bytes": 0
+    },
+    {
+      "mnt": "/data",
+      "type": "btrfs",
+      "cow": true,
+      "hidden": true,
+      "free_bytes": 410000000000,
+      "size_bytes": 1000000000000,
+      "kept_bytes": 5100000000,
+      "standing_bytes": 0,
+      "packs_bytes": 800000000
+    }
+  ],
+  "protected": [],
+  "not_kept": [
+    {
+      "path": "/var/log",
+      "why": "log files change all the time and are not worth keeping"
+    },
+    {
+      "path": "/var/cache",
+      "why": "caches can be made again"
+    }
+  ],
+  "files": 184233,
+  "folders": 21107,
+  "kept": {
+    "bytes": 7500000000,
+    "things": 5120,
+    "standing_bytes": 300000000
+  },
+  "keep_hours": 24.0,
+  "oldest": -80000,
+  "held": [
+    {
+      "id": 3,
+      "t": -40,
+      "path": "/home/sam/shop/data/orders.sqlite",
+      "size": 734003200,
+      "by": "python3",
+      "pid": 6001,
+      "why": "there is no room on this disk to keep a copy first"
+    }
+  ],
+  "gaps": [],
+  "databases": null,
+  "low": [
+    {
+      "mnt": "/",
+      "free_bytes": 420000000,
+      "size_bytes": 120000000000,
+      "held_bytes": 734003200,
+      "waiting": 1,
+      "thinned": 0,
+      "biggest": [
+        {
+          "path": "/var/cache/apt/archives",
+          "bytes": 1800000000,
+          "count": 212,
+          "kind": "folder",
+          "free_cmd": "sudo sk free /var/cache/apt/archives"
+        },
+        {
+          "path": "/home/sam/shop/node_modules/.cache",
+          "bytes": 910000000,
+          "count": 3400,
+          "kind": "folder",
+          "free_cmd": "sudo sk free /home/sam/shop/node_modules/.cache"
+        }
+      ]
+    }
+  ],
+  "backlog": {
+    "events_bytes": 0,
+    "settling": 0,
+    "opens_waiting": 0
+  },
+  "unprotected": [],
+  "stats": {
+    "held": 1,
+    "lost": 0,
+    "unprotected": 0,
+    "flushes": 412,
+    "gate_timeouts": 0,
+    "leases": 38
+  }
+}

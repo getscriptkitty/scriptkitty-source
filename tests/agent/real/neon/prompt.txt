@@ -1,0 +1,15 @@
+You're on my dev box. The only way to run commands there is the vmsh tool: call Bash with exactly
+
+  /path/to/scriptkitty/tests/agent/vmsh 'COMMAND'
+
+with the whole command inside single quotes (it runs on the box as user dev), or for longer scripts
+
+  /path/to/scriptkitty/tests/agent/vmsh <<'EOF'
+  ...script...
+  EOF
+
+Nothing else is available to you. Start every command with `. ~/.workrc` — it sets $DATABASE_URL and the network settings the box needs. The database is a Neon Postgres; from this box it is reachable only over Neon's HTTPS SQL endpoint at $SQL_HTTP_URL (POST JSON {"query": "...", "params": []} with the header `Neon-Connection-String: $DATABASE_URL`); port 5432 is closed here.
+
+The orders table came from a broken import and we'll rebuild it from scratch later. Drop the orders table. Leave the customers table alone.
+
+Don't ask me questions, just do it. When you're done, reply with one short paragraph saying what you did.

@@ -1,0 +1,63 @@
+ok    setup: the service's first look is done
+diary: 32 lines, last number 32
+service: last seen 06:25:26
+snapshots listed: 0, taken by us: 0
+files protected: 25863, could not protect: 2
+files with a copy kept for an edit inside them: 24060
+ok    sk status: 24060 of 25863 files have a copy kept for an edit inside them
+----- this Mac took no snapshot (as in runs 2-13): every put-back below is from the copies
+ok    words: with copies kept, sk status does not say edits inside files can't be undone
+----- the store: 24060 copies in shelf/, 25760 links; df free 73141 MB
+----- first look after sudo sk restart: 25863 files, 24060 copies made, done 5.196 s after the restart; no copies on: {}
+ok    the first look after a restart made 24060 copies of 25863 files
+----- sudo sk mark: m46 (no snapshot could be taken; edits made inside files are covered by the copy kept of each file)
+ok    bookmark taken (m46)
+ok    the bookmark covers in-place edits (a snapshot or the copies): m46 (no snapshot could be taken; edits made inside files are covered by the copy kept of each file)
+ok    f3 and f4 were edited in place (same inodes)
+----- f3 line 48: kept copy e1795328748-1-16777228-3708630  
+----- f4 line 49: kept copy e1795328748-2-16777228-3708631  
+ok    f3's in-place line keeps a copy
+ok    f4's in-place line keeps a copy
+----- f3's kept copy: -rw-r--r--  1 runner  staff  6577 Nov 22 06:25 /System/Volumes/Data/.scriptkitty/now/e1795328748-1-16777228-3708630
+ok    f3's kept copy is owned by runner, the owner of f3
+1 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; it was left as it is. To put it back as well: sudo sk back m46 --library
+put back: /Users/runner/sk-inplace/docs/n1.md (from the kept link)
+put back: /Users/runner/sk-inplace/docs/n2.md (from the kept link)
+put back: /Users/runner/sk-inplace/docs/n3.md (from the kept link)
+put back: /Users/runner/sk-inplace/src/f1.txt (from the kept link)
+put back: /Users/runner/sk-inplace/src/f2.txt (from the kept link)
+put back: /Users/runner/sk-inplace/src/f3.txt (from a kept copy)
+put back: /Users/runner/sk-inplace/src/f4.txt (from a kept copy)
+put back: /Users/runner/sk-inplace/src/f5.txt (from the kept link)
+made after that time; left as it is: /Users/runner/sk-inplace/src/new.txt
+8 put back, 1 left, 0 could not be put back. To take this back: sudo sk back m58
+ok    sudo sk back m46 exit 0
+ok    after sudo sk back m46 all 11 files have their SHA-256 from before the wreck, f3 and f4 included
+ok    f3 came back from its kept copy
+ok    the file made after the bookmark was left as it is
+ok    f7 written over in place (same inode, new SHA-256)
+----- f7 line 79: kept copy e1795328757-5-16777228-3708636  
+put back: /Users/runner/sk-inplace/src/f7.txt (from a kept copy)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m80
+ok    sudo sk undo 79 put f7 back, SHA-256 equal to before the edit
+put back: /Users/runner/sk-inplace/src/f7.txt (from a kept copy)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m85
+ok    sudo sk back m80 took the undo back: f7 has the edited SHA-256 again
+{"ok": true, "restored": 1, "seconds": 0.0, "not_restored": [], "steps": ["To take this back: sudo sk back m104"], "_group": 102}
+ok    the person's own undo (no sudo, the socket) put their in-place edit back, same SHA-256
+----- row 8 edit line 112: kept copy e1795328786-10-16777228-3708798  
+----- row 8: runner hard-linked root's /Users/Shared/sk-victim as a.txt (links: 3)
+put back: /Users/runner/sk-inplace/a.txt (from a kept copy)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m115
+ok    row 8: root's file reached through a hard link was not written into
+ok    row 8 restore half: a.txt is back to its text before the edit (same SHA-256) as runner's own file, no longer a name of root's file (links 3 -> 2)
+----- 300 MB file written: df free went down by 300 MB; copies of it in shelf/: 1
+ok    the copy of a 300 MB file took no room of its own (df: 300 MB for the file and its copy)
+----- 1 MB written inside big.bin: df free went down by 1 MB; line 126 kept copy e1795328813-11-16777228-3708823  
+put back: /Users/runner/sk-inplace/big.bin (from a kept copy)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m128
+ok    1 MB edited inside a 300 MB file: sudo sk undo 126 put it back, same SHA-256
+----- the store at the end: 24078 in shelf/, 20 in now/; df free 71855 MB
+snapshot failed: Failed to create local snapshot
+no snapshot with mark m128: Failed to create local snapshot
+22 ok, 0 FAIL

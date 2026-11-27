@@ -1,0 +1,18 @@
+Mac run 20 of 22 Nov, GitHub's macos-15 (15.8.2, arm64), private repo getscriptkitty/scriptkitty, workflow mac-real.yml,
+branch w30-dryrun-macrun at d8a5573, dispatched with m4=false m1=false x5=false w30=false classic=false dryrun=true.
+The second run, allowed because run 19 broke on the script itself (its store measure; see run-19/RUN.txt).
+run 20  45031795957  build-pkg (Linux, 14:15:09-14:16:31) + ONE Mac job mac-dryrun, 14:16:33 to 14:18:51 UTC (2:18).
+Billing API before this run: 142 Mac + 37 Linux (54.3 Mac left), every netAmount 0. After: see the HANDOFF / the lane's report
+(at 14:20 UTC the API still showed 142 + 37: it had not counted this run yet).
+Installed files (install.txt): mac.py 5718a80c..., ui/server.py c0a8ba59..., ui/words.py 107b6a0b..., ui/engine.py d3b3317a...:
+each equal to the SHA-256 of the branch's skd/mac.py, ui/server.py, ui/words.py, ui/engine.py.
+Row 13, tests/mac/real/real-dryrun.sh (dryrun.txt): 14 ok, 0 FAIL. Bookmark m129; wrecked: del.txt deleted, over.txt written over by
+a rename, inplace.txt edited in place (same inode), sub/ deleted with deep.bin, letgo.txt deleted and its kept link
+links/16777230-3674180 removed by hand, new.txt made. `sudo sk back m129 --dry-run`, the socket's back+dry as runner (no sudo)
+and the running window's api/preview as runner: the same 4 places (del, inplace from a kept copy, over, sub/deep.bin) with the same
+SHA-256, letgo.txt "its kept copy was let go after the keep time", new.txt left. After the three previews: the 4 project files'
+SHA-256 equal, the project's 4 shelf names equal, no new diary line for the project, bookmarks [129] = [129]; the whole diary
+157 -> 157 lines and shelf/now/links 24514/38/26232 both times. `sudo sk back m129` (rc 1, for letgo.txt): each of the 4 has the
+preview's SHA-256, equal to its SHA-256 at the bookmark; no other project file changed; could not put back: letgo.txt, as said.
+m5 again (m5-clean.txt, shots reduced to 64 colours, read): System Settings at Full Disk Access in front when the install ended
+(its process started 14:17:55, Installer driven 14:17:09-14:18:04); Installer's last page seen only when brought to the front.

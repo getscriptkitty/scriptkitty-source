@@ -1,0 +1,54 @@
+system/com.scriptkitty.cloud = {
+	active count = 1
+	path = /Library/LaunchDaemons/com.scriptkitty.cloud.plist
+	type = LaunchDaemon
+	state = running
+
+	program = /Library/Application Support/ScriptKitty/python/bin/python3
+	arguments = {
+		/Library/Application Support/ScriptKitty/python/bin/python3
+		-u
+		/Library/Application Support/ScriptKitty/cloud.py
+		serve
+	}
+
+	stdout path = /var/log/scriptkitty-cloud.log
+	stderr path = /var/log/scriptkitty-cloud.log
+	default environment = {
+		PATH => /usr/bin:/bin:/usr/sbin:/sbin
+	}
+
+	environment = {
+		PYTHONUNBUFFERED => 1
+		PYTHONDONTWRITEBYTECODE => 1
+		XPC_SERVICE_NAME => com.scriptkitty.cloud
+	}
+
+	domain = system
+	minimum runtime = 1
+	exit timeout = 5
+	runs = 2
+	pid = 16599
+	immediate reason = inefficient
+	forks = 0
+	execs = 1
+	initialized = 1
+	trampolined = 1
+	started suspended = 0
+	proxy started suspended = 0
+	last terminating signal = Terminated: 15
+
+	spawn type = background (5)
+	jetsam priority = 40
+	jetsam memory limit (active) = (unlimited)
+	jetsam memory limit (inactive) = (unlimited)
+	jetsamproperties category = daemon
+	jetsam thread limit = 32
+	cpumon = default
+	probabilistic guard malloc policy = {
+		activation rate = 1/1000
+		sample rate = 1/0
+	}
+
+	properties = keepalive | runatload | inferred program | system service | tle system
+}

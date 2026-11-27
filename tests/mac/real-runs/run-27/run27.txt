@@ -1,0 +1,53 @@
+----- 05:21:19 made /Users/runner/sk27 before the install
+del1.txt 644 895a7dd8471fe170d1a65983ceca0c711afc58f6cbd6158e38b10e191c55fc89
+del2.txt 644 73fa26197df19d69e3767b62ca0276834228a1f571631258c134a5c627353e8c
+over.txt 644 14e0907dd75af03e747242f4377b972043a73548236032be5a59ac9baa084dc4
+inplace.txt 644 8c98303f650195e04deaa0c08992f3b46f93d7fb4770250cf1669ba2679ab47e
+mode.txt 644 4b1c73c7b4b3a52816acf388bbbdef092f803aff9040f1a4f3eadb0285d44c5c
+keep.txt 644 2df2a75c91ed61cf86f87c41ae141267897e3433a521975e3839879503bfa077
+dir/x.txt 644 4f8506cd62b2318e0e2c5d0e35f8241c94a971fb5bc8c02dbb94e963457484ff
+dir/y.txt 644 0356c7f0db398b74d8fb6fa30e2691afe31dc6da1689f8116690d594c429443d
+RESULT made: 8 files in /Users/runner/sk27
+RESULT install: the one-liner "curl -fsSL http://127.0.0.1:8765/install-mac.sh | sudo bash": rc 0 in 6 s; said: The cat is in your menu bar.|Installed to /Library/Application Support/ScriptKitty and started. Use: sudo sk status | list | mark | undo N | back 10m|
+RESULT cat: process running: 1600 /usr/bin/osascript -l JavaScript /Library/Application Support/ScriptKitty/ui/mac_tray.js /var/folders/9d/l02zfgrs7c1600 /usr/bin/osascript -l JavaScript /Library/Application Support/ScriptKitty/ui/mac_tray.js /var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/scriptkitty-cat-zyg_4egh/state.json; shot-menubar.png taken
+----- 05:21:59 the first look done: yes (27 s)
+RESULT before the wreck: 8 files, the same as when made: yes
+----- 05:22:01 the wreck at 05:22:01: del1 and del2 deleted, over.txt by a rename, inplace.txt in place, dir/ removed, mode.txt 600
+== sudo sk (rc 2)
+ScriptKitty keeps the old version of your files first, so a change can be put back.
+  sk window              open the window (the cat's room), where you can put things back
+  sudo sk list           the latest changes, each with its number
+  sudo sk undo 12        put back change number 12
+  sudo sk back 10m       put everything back as it was ten minutes ago (or 14:32, or a bookmark m1234)
+  sudo sk mark           make a bookmark
+  sudo sk status         what it covers and how much it keeps
+  sudo sk cloud setup    also keep a copy before an agent's cloud call deletes something (sudo sk cloud for the rest)
+  sudo sk uninstall      remove ScriptKitty (the old versions it kept stay)
+On a Mac, all but sk window need sudo: the diary is readable only by an administrator.
+RESULT sudo sk (rc 2) names:; does not name: del1.txt del2.txt over.txt inplace.txt dir/x.txt dir/y.txt mode.txt
+== window-undo.py /Users/runner/sk27/del1.txt (rc 0)
+{"pick": {"id": 69, "paths": ["/Users/runner/sk27/inplace.txt", "/Users/runner/sk27/over.txt", "/Users/runner/sk27/del1.txt", "/Users/runner/sk27/del2.txt", "/Users/runner/sk27/dir/x.txt", "/Users/runner/sk27/dir/y.txt"], "line": {"row": "line", "id": 69, "t": 1795411321.682, "t0": 1795411321.682, "go_back": {"can": true, "label": "Go back to before this", "t": 1795411321.681}, "quiet": false, "when": {"text": "just now", "from": ["t1"]}, "clock": "05:22", "level": "major", "why_major": ["counts.delete", "counts.change"], "kind": "change", "sentence": {"text": "Removed 4 files and changed 2 files in /Users/runner/sk27.", "from": ["counts.delete", "counts.change", "where"]}, "by": null, "command": null, "notes": [], "undone": false, "ai": false, "undo": {"can": true, "label": "Undo", "request": {"cmd": "undo", "id": 69}}}}}
+{"kind": "undo", "lines": [], "steps": [{"text": "To take this back: sudo sk back m116", "from": ["steps[0]"]}], "left_out": [], "left_alone": [], "still_open": [], "also_said": [], "head": {"text": "Put back 6 files in 0.8 s.", "from": ["restored", "seconds"]}, "outcome": "all_back", "looks_complete": true, "raw": {"ok": true, "restored": 6, "seconds": 0.8, "not_restored": [], "steps": ["To take this back: sudo sk back m116"], "made_as": [{"path": "/Users/runner/sk27/del1.txt", "as": "clone"}, {"path": "/Users/runner/sk27/del2.txt", "as": "clone"}, {"path": "/Users/runner/sk27/dir/x.txt", "as": "clone"}, {"path": "/Users/runner/sk27/dir/y.txt", "as": "clone"}, {"path": "/Users/runner/sk27/over.txt", "as": "clone"}]}}
+RESULT undo: the line picked: id 69, paths ['inplace.txt', 'over.txt', 'del1.txt', 'del2.txt', 'dir/x.txt', 'dir/y.txt']; the window said: {"kind": "undo", "lines": [], "steps": [{"text": "To take this back: sudo sk back m116", "from": ["steps[0]"]}], "left_out": [], "left_alone": [], "still_open": [], "also_said": [], "head": {"text": "Put back 6 files in 0.8 s.", "from": ["restored", "seconds"]}, "outcome": "all_back", "looks_complete": true, "raw": {"ok": true, "restored": 6, "seconds": 0.8, "not_restored": [], "steps": ["To take 
+RESULT undo judge inplace.txt: before 644 8c98303f650195e04deaa0c08992f3b46f93d7fb4770250cf1669ba2679ab47e, after the undo 644 8c98303f650195e04deaa0c08992f3b46f93d7fb4770250cf1669ba2679ab47e: SAME
+RESULT undo judge over.txt: before 644 14e0907dd75af03e747242f4377b972043a73548236032be5a59ac9baa084dc4, after the undo 644 14e0907dd75af03e747242f4377b972043a73548236032be5a59ac9baa084dc4: SAME
+RESULT undo judge del1.txt: before 644 895a7dd8471fe170d1a65983ceca0c711afc58f6cbd6158e38b10e191c55fc89, after the undo 644 895a7dd8471fe170d1a65983ceca0c711afc58f6cbd6158e38b10e191c55fc89: SAME
+RESULT undo judge del2.txt: before 644 73fa26197df19d69e3767b62ca0276834228a1f571631258c134a5c627353e8c, after the undo 644 73fa26197df19d69e3767b62ca0276834228a1f571631258c134a5c627353e8c: SAME
+RESULT undo judge dir/x.txt: before 644 4f8506cd62b2318e0e2c5d0e35f8241c94a971fb5bc8c02dbb94e963457484ff, after the undo 644 4f8506cd62b2318e0e2c5d0e35f8241c94a971fb5bc8c02dbb94e963457484ff: SAME
+RESULT undo judge dir/y.txt: before 644 0356c7f0db398b74d8fb6fa30e2691afe31dc6da1689f8116690d594c429443d, after the undo 644 0356c7f0db398b74d8fb6fa30e2691afe31dc6da1689f8116690d594c429443d: SAME
+----- 05:22:12 del1.txt chmod 600 after its undo
+RESULT room: room-shots.py rc 0 in 18 s
+RESULT words preview: Go back to 03:09? I tried a go-back to 03:09 just now, changing nothing. It would leave 2 files put back, 1 file whose bytes stay and whose settings are put back and 6 places as they are now. I keep a bookmark first, so you can take it back. Buttons: Go back, Not now.
+RESULT words preview judge: "There is more I can't show here" absent; a 1 with a plural: none
+RESULT words answer: Put back 9 files in 0.1 s. This is not just what the preview said, in 1 place: inplace.txt changed at 05:22:25, after the preview; the go-back put it back as the preview said, so that later change was undone too. There is more I can't show here. The notebook has it. Buttons: Take it back, Open the notebook, OK.
+RESULT words answer judge: "There is more I can't show here" PRESENT; a 1 with a plural: none
+RESULT words preview settings: present ("whose bytes stay and whose settings are put back")
+RESULT judge del1.txt: before 644 895a7dd8471fe170d1a65983ceca0c711afc58f6cbd6158e38b10e191c55fc89, after the go-back 644 895a7dd8471fe170d1a65983ceca0c711afc58f6cbd6158e38b10e191c55fc89: SHA-256 SAME, mode SAME
+RESULT judge del2.txt: before 644 73fa26197df19d69e3767b62ca0276834228a1f571631258c134a5c627353e8c, after the go-back 644 73fa26197df19d69e3767b62ca0276834228a1f571631258c134a5c627353e8c: SHA-256 SAME, mode SAME
+RESULT judge over.txt: before 644 14e0907dd75af03e747242f4377b972043a73548236032be5a59ac9baa084dc4, after the go-back 644 14e0907dd75af03e747242f4377b972043a73548236032be5a59ac9baa084dc4: SHA-256 SAME, mode SAME
+RESULT judge inplace.txt: before 644 8c98303f650195e04deaa0c08992f3b46f93d7fb4770250cf1669ba2679ab47e, after the go-back 644 8c98303f650195e04deaa0c08992f3b46f93d7fb4770250cf1669ba2679ab47e: SHA-256 SAME, mode SAME
+RESULT judge mode.txt: before 644 4b1c73c7b4b3a52816acf388bbbdef092f803aff9040f1a4f3eadb0285d44c5c, after the go-back 600 4b1c73c7b4b3a52816acf388bbbdef092f803aff9040f1a4f3eadb0285d44c5c: SHA-256 SAME, mode DIFF
+RESULT judge keep.txt: before 644 2df2a75c91ed61cf86f87c41ae141267897e3433a521975e3839879503bfa077, after the go-back 644 2df2a75c91ed61cf86f87c41ae141267897e3433a521975e3839879503bfa077: SHA-256 SAME, mode SAME
+RESULT judge dir/x.txt: before 644 4f8506cd62b2318e0e2c5d0e35f8241c94a971fb5bc8c02dbb94e963457484ff, after the go-back 644 4f8506cd62b2318e0e2c5d0e35f8241c94a971fb5bc8c02dbb94e963457484ff: SHA-256 SAME, mode SAME
+RESULT judge dir/y.txt: before 644 0356c7f0db398b74d8fb6fa30e2691afe31dc6da1689f8116690d594c429443d, after the go-back 644 0356c7f0db398b74d8fb6fa30e2691afe31dc6da1689f8116690d594c429443d: SHA-256 SAME, mode SAME
+RESULT judge: 7 of 8 files the same in SHA-256 and mode as before the wreck

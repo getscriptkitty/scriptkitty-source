@@ -1,0 +1,6 @@
+diary: 1503 lines, last number 1503
+service: last seen 20:42:12
+snapshots listed: 0, taken by us: 0
+This Mac isn't letting me take snapshots, so edits made inside files can't be undone; deleted and replaced files still can. (since 20:36: Failed to create local snapshot)
+files protected: 26520, could not protect: 14
+Nothing on this Mac can be undone right now: the store folder /System/Volumes/Data/.scriptkitty could be changed by someone other than an administrator. Restart ScriptKitty with sudo sk restart; if this stays, reinstall it.

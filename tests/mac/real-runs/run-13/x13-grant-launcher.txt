@@ -1,0 +1,20 @@
+== grant: launcher
+designated requirement: 
+error: invalid or corrupted code requirement(s)
+Requirement syntax error(s):
+line 1:1: unexpected end of file
+xxd: /private/tmp/sk-x13-req.bin: No such file or directory
+csreq 0 hex chars
+== Full Disk Access rows now
+/Library/Application Support/ScriptKitty/ScriptKitty|1|2|0
+/Library/Application Support/Veertu/Anka/addons/ankarund|1|0|180
+/bin/bash|1|2|
+/opt/hca/start_hca.sh|1|2|
+/usr/libexec/sshd-keygen-wrapper|1|0|60
+/usr/local/opt/runner/runprovisioner.sh|1|2|
+com.apple.Terminal|0|2|48
+com.microsoft.wdav|0|2|
+com.microsoft.wdav.epsext|0|2|
+com.scriptkitty.launcher|0|2|0
+sk restart rc 0
+first look done after the restart: yes, 9 s

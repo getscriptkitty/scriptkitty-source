@@ -1,0 +1,65 @@
+Thu Nov 12 05:06:33 EST 2026
+synced 968 files
+start_to_watching_after_reset_s 0.07
+mode sk
+free_mb_start 7921
+rss_kb_start 70900
+bigA_free_mb_before 7921
+bigA_write_2g_s 6.909
+bigA_settle_s 0.089
+bigA_free_mb_after_make 5858
+bigA_read_all_s 0.659
+bigA_open_for_write_1_byte_s 6.119
+bigA_settle2_s 0.057
+bigA_free_mb_after_first_change 3810
+bigA_open_for_write_same_file_again_s 6.788
+bigA_settle3_s 0.058
+bigA_free_mb_after_second_change 1762
+bigA_back_s 17.090
+listA| No.  When      What happened     Size  Who      Where
+listA|   6  24 s ago  changed 1 file  2.1 GB  qemu-ga  /home/bench/cost/big.bin
+listA|   7  17 s ago  changed 1 file  2.1 GB  qemu-ga  /home/bench/cost/big.bin
+listA| 
+listA| Undo one: sk undo NUMBER    Go back in time: sk back 10m
+bigA_back_again_rc 0
+bigA_after_back SAME
+bigA_free_mb_after_back 1762
+bigA_third_change_on_tight_disk_s 13.317
+bigA_third_change_rc 0
+bigA_held_now 0
+bigA_free_mb_end 1762
+statusA| =^..^=  ScriptKitty is watching.
+statusA|         Watching since 1 min ago  |  Version 0.2
+statusA| 
+statusA| Disks
+statusA|   /           ext4     1.8 GB free of  25.1 GB   holding 4.3 GB
+statusA|   /vol/xfs    xfs      6.2 GB free of   6.4 GB   holding 0 B
+statusA|   /vol/btrfs  btrfs    5.8 GB free of   6.4 GB   holding 0 B
+statusA| 
+statusA| Kept copies
+statusA|   Holding 4.3 GB of old copies (2 things).
+statusA|   Old copies are kept for 1 day.
+statusA|   You can go back as far as 1 min ago.
+bigB_write_2g_s 6.844
+bigB_settle_s 0.054
+bigB_empty_by_path_s 6.195
+bigB_settle2_s 0.065
+bigB_free_mb_after_empty 5858
+bigB_back_s 13.597
+bigB_after_back SAME
+bigC_write_2g_s 6.843
+bigC_settle_s 0.057
+bigC_free_mb_before_delete 5858
+bigC_delete_s 0.017
+bigC_settle2_s 0.064
+bigC_free_mb_after_delete 5858
+bigC_back_s 0.070
+bigC_after_back SAME
+bigC_kept {"kept": {"bytes": 2147395264, "things": 2, "standing_bytes": 1267250}}
+rss_kb_after_big 71008
+free_mb_end 5858
+rss_kb_end 71012
+stats {"events": 78, "gate_waits": 11, "leases": 17353, "leases_taken": 17355, "picture_bytes": 1324594, "pictures": 53, "state_bytes": 5014054, "state_ms": 3746, "trackers": 17397}
+rc=0
+Thu Nov 12 05:09:30 EST 2026
+ALLDONE

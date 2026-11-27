@@ -1,0 +1,6 @@
+RESULT x5 grant: the click tool says AXIsProcessTrusted=1
+RESULT x5 the cat is on screen: process 26855, status item window at x y w h = 771 0 34 24
+RESULT x5 control: before any click 0 Chrome app window process(es) and no ScriptKitty window (shot-x5-before.png taken)
+RESULT x5 way systemevents: no window opened within 48 s (the menu seen: NONE; shot-x5-systemevents-menu.png taken)
+RESULT x5 way ax: the menu was seen open (a menu window of process 26855 at x y w h = 727 25 291 87; shot-x5-ax-menu.png taken); after the click 1 Chrome app window process(es) started where there were 0 (shot-x5-ax-window.png taken)
+RESULT x5 OPENED: the window opened from the cat's menu by way ax; PASS also needs shot-x5-ax-menu.png to show the menu and shot-x5-ax-window.png the room window titled ScriptKitty

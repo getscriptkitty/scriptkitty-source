@@ -1,0 +1,99 @@
+sk-lin-fresh
+2026-11-22T15:56:52Z
+UTC +0000
+6.12.101+deb13-cloud-amd64
+4b5a04fb1dc9d8bd1b04a93a7ca4be14146ed427f06954e5f7df217dfb140e45  /usr/local/lib/scriptkitty/daemon.py
+d43960314867e40b7f8e38070209a04f43eddfc733da0753f75b572d3c64494a  /usr/local/lib/scriptkitty/cli.py
+4da297721716a664d96e37eb7f9ea0633ccf9beccca22c7018a1422727f9338d  /opt/probe-promise.py
+#!/bin/sh
+exec python3 -B /usr/local/lib/scriptkitty/cli.py "$@"
+bookmark: m21 (rc 0) 
+---- ROUND 1: sudo -n sk sk back m21 --dry-run (rc 0)
+A go-back to m21 would do this (tried just now; nothing was written):
+  put back: /home/dev/pr/a.txt (SHA-256 315c4e907b9bc62e)
+  put back: /home/dev/pr/b.bin (SHA-256 79f0a90ac2533bc0)
+  put back: /home/dev/pr/big.bin (SHA-256 30bb0a58c971876e)
+  put back: /home/dev/pr/c.txt (SHA-256 2acd9695c2e97b2f)
+  taken away: /home/dev/pr/d-renamed.txt
+  moved back: /home/dev/pr/d.txt (from /home/dev/pr/d-renamed.txt)
+  taken away: /home/dev/pr/new.txt
+  folder made again: /home/dev/pr/sub
+  put back: /home/dev/pr/sub/s1.txt (SHA-256 aec6f66dbcbea6b5)
+  put back: /home/dev/pr/sub/s2.txt (SHA-256 41b2edf6eb155b36)
+  Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+This is what the go-back does if nothing changes before you run it. To do it: sk back m21
+To do it and be told where it does not do what this said: sk back m21 --as-tried p1.eNp10dtuwjAMBuB38XXXnIiT9G1ix9mQSkBA2SbEu69CqNMou_X_2ZblK-zb-A1Dm8axgwMMV1Af-52oIhd1OKrcn7_OMEAdnPG8kaQDJWK0At1fST1t212GVHVOOrP1zhHrldy-L9ZpIp195BRMDLiayst-m7kkTJ6tpEC2PsvydpSWd1IeHW0Ffk-pwXhiQ7lgtIGeZZPP_4acJprL5UVZncyyIAtjRSzEJBnJv-R24RtDVkpFIeM9OYRbB3NiQvIOnTauj9HEDiaYv9DBZY5uP0DyhJU
+ROUND 1: PREVIEW WROTE NOTHING: yes (0 of 6 places differ after the two previews); promise printed: yes (290 chars)
+ROUND 1 preview: dry=True, 10 places, not put back []
+after the preview: c.txt written in place at 15:56:57; keep.txt edited; sudo sk free a.txt (rc 2): 
+in the preview: c.txt True, keep.txt False, a.txt True
+---- ROUND 1: sudo -n sk back m21 --as-tried <the promise above> (rc 1)
+Put back 8 files (3.0 MB) and 1 folder in under 0.1 s.
+Cleared away 1 file that was not there yet.
+Moved 1 thing back to where it was.
+To take this back:  sk back m34   (how things are now is bookmark m45)
+Bookmark saved: m45  (use it with: sk back m45)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+  NOT AS PREVIEWED: c.txt changed at 15:56:56, after the preview; the go-back put it back as the preview said, so that later change was undone too.
+  NOT AS PREVIEWED: keep.txt was not in the preview: it changed at 15:56:56, after the preview; the go-back took it in too.
+stderr: This is not just what the preview said, in 2 places:
+ROUND 1 words: 2 NOT AS PREVIEWED lines, heading says ['2']
+OK    words for c.txt: c.txt changed at 15:56:56, after the preview; the go-back put it back as the preview said, so that later change was undone too.
+OK    words for keep.txt: keep.txt was not in the preview: it changed at 15:56:56, after the preview; the go-back took it in too.
+WRONG words for a.txt: NOT SAID
+OK    nothing else named: none
+---- ROUND 1: place by place (inside /home/dev/pr): the preview said / expected now / now
+WRONG a.txt          preview: file 315c4e907b9bc62e        expected: nothing          (its kept copy let go after the preview: cannot come back) now: 315c4e907b9bc62e; equals the bytes at the bookmark: yes
+OK    b.bin          preview: file 79f0a90ac2533bc0        expected: 79f0a90ac2533bc0 (as the preview said) now: 79f0a90ac2533bc0; equals the bytes at the bookmark: yes
+OK    big.bin        preview: file 30bb0a58c971876e        expected: 30bb0a58c971876e (as the preview said) now: 30bb0a58c971876e; equals the bytes at the bookmark: yes
+OK    c.txt          preview: file 2acd9695c2e97b2f        expected: 2acd9695c2e97b2f (as the preview said, the later write undone) now: 2acd9695c2e97b2f; equals the bytes at the bookmark: yes
+OK    d-renamed.txt  preview: nothing                      expected: nothing          (as the preview said) now: nothing
+OK    d.txt          preview: moved back 3f715bc1bad6827b  expected: 3f715bc1bad6827b (as the preview said) now: 3f715bc1bad6827b; equals the bytes at the bookmark: yes
+OK    keep.txt       preview: NOT IN THE PREVIEW           expected: bd862d46cc2c7cd0 (not in the preview, taken in: as at the bookmark) now: bd862d46cc2c7cd0; equals the bytes at the bookmark: yes
+OK    new.txt        preview: nothing                      expected: nothing          (as the preview said) now: nothing
+OK    sub            preview: folder                       expected: folder           (as the preview said) now: folder
+OK    sub/s1.txt     preview: file aec6f66dbcbea6b5        expected: aec6f66dbcbea6b5 (as the preview said) now: aec6f66dbcbea6b5; equals the bytes at the bookmark: yes
+OK    sub/s2.txt     preview: file 41b2edf6eb155b36        expected: 41b2edf6eb155b36 (as the preview said) now: 41b2edf6eb155b36; equals the bytes at the bookmark: yes
+RESULT ROUND 1: FAIL; 10 places in the preview, 1 not as expected file by file; 2 of 3 differences named rightly, nothing else named: yes; exit 1
+---- ROUND 2: sudo -n sk sk back m21 --dry-run (rc 0)
+A go-back to m21 would do this (tried just now; nothing was written):
+  put back: /home/dev/pr/a.txt (SHA-256 315c4e907b9bc62e)
+  put back: /home/dev/pr/b.bin (SHA-256 79f0a90ac2533bc0)
+  put back: /home/dev/pr/big.bin (SHA-256 30bb0a58c971876e)
+  put back: /home/dev/pr/c.txt (SHA-256 2acd9695c2e97b2f)
+  taken away: /home/dev/pr/d-renamed.txt
+  moved back: /home/dev/pr/d.txt (from /home/dev/pr/d.txt)
+  put back: /home/dev/pr/e.txt (SHA-256 0a64eaa2c2a88d79)
+  put back: /home/dev/pr/keep.txt (SHA-256 bd862d46cc2c7cd0)
+  taken away: /home/dev/pr/new2.txt
+  folder made again: /home/dev/pr/sub
+  put back: /home/dev/pr/sub/s1.txt (SHA-256 aec6f66dbcbea6b5)
+  put back: /home/dev/pr/sub/s2.txt (SHA-256 41b2edf6eb155b36)
+  Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+This is what the go-back does if nothing changes before you run it. To do it: sk back m21
+To do it and be told where it does not do what this said: sk back m21 --as-tried p1.eNp1z9tuwjAMBuB38XVHE6dxkr6N7bgbGhQEFDYh3n1omjqNslv78-G_wm7cfEI_TptNA3vor9C-7bbWVju3-0PLq9PHCXoY-uCjdlZckiJKaND8lbKS9fgtUxkcF8eKMQRRt5Dr19kGJ-I4Zi3J50SLrTrfR9ZaqERFK0lweJT15WAjb63-TIwL8BtlSD6KeuFKGZM8SpulY-qMGRU555rKo3w3289YaiasHamiJq2L3KNd8L_njpPcy_VJuT36-QKb0kBURcWYJD7lOPPOC1odyMTHKIHg1sC941OJgYLzYZWzzw1M0HelgfO9dfsCBMafaQ
+ROUND 2: PREVIEW WROTE NOTHING: yes (0 of 10 places differ after the two previews); promise printed: yes (329 chars)
+ROUND 2 preview: dry=True, 12 places, not put back []
+---- ROUND 2: sudo -n sk back m21 --as-tried <the promise above> (rc 0)
+Put back 9 files (3.0 MB) and 1 folder in under 0.1 s.
+Cleared away 1 file that was not there yet.
+Moved 2 things back to where they were.
+To take this back:  sk back m50   (how things are now is bookmark m65)
+Bookmark saved: m65  (use it with: sk back m65)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+ROUND 2 lines naming the preview: none
+---- ROUND 2: place by place (inside /home/dev/pr): the preview said / expected now / now
+OK    a.txt          preview: file 315c4e907b9bc62e        expected: 315c4e907b9bc62e (as the preview said) now: 315c4e907b9bc62e; equals the bytes at the bookmark: yes
+OK    b.bin          preview: file 79f0a90ac2533bc0        expected: 79f0a90ac2533bc0 (as the preview said) now: 79f0a90ac2533bc0; equals the bytes at the bookmark: yes
+OK    big.bin        preview: file 30bb0a58c971876e        expected: 30bb0a58c971876e (as the preview said) now: 30bb0a58c971876e; equals the bytes at the bookmark: yes
+OK    c.txt          preview: file 2acd9695c2e97b2f        expected: 2acd9695c2e97b2f (as the preview said) now: 2acd9695c2e97b2f; equals the bytes at the bookmark: yes
+OK    d-renamed.txt  preview: nothing                      expected: nothing          (as the preview said) now: nothing
+OK    d.txt          preview: moved back 3f715bc1bad6827b  expected: 3f715bc1bad6827b (as the preview said) now: 3f715bc1bad6827b; equals the bytes at the bookmark: yes
+OK    e.txt          preview: file 0a64eaa2c2a88d79        expected: 0a64eaa2c2a88d79 (as the preview said) now: 0a64eaa2c2a88d79; equals the bytes at the bookmark: yes
+OK    keep.txt       preview: file bd862d46cc2c7cd0        expected: bd862d46cc2c7cd0 (as the preview said) now: bd862d46cc2c7cd0; equals the bytes at the bookmark: yes
+OK    new2.txt       preview: nothing                      expected: nothing          (as the preview said) now: nothing
+OK    sub            preview: folder                       expected: folder           (as the preview said) now: folder
+OK    sub/s1.txt     preview: file aec6f66dbcbea6b5        expected: aec6f66dbcbea6b5 (as the preview said) now: aec6f66dbcbea6b5; equals the bytes at the bookmark: yes
+OK    sub/s2.txt     preview: file 41b2edf6eb155b36        expected: 41b2edf6eb155b36 (as the preview said) now: 41b2edf6eb155b36; equals the bytes at the bookmark: yes
+RESULT ROUND 2: PASS; 12 places in the preview, 0 not as said file by file; nothing about the preview said: yes; exit 0
+probe exit 1

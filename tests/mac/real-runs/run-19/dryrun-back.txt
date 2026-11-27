@@ -1,0 +1,8 @@
+4 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m123 --library
+put back: /Users/runner/sk-dryrun/del.txt (from the kept link)
+put back: /Users/runner/sk-dryrun/inplace.txt (from a kept copy)
+put back: /Users/runner/sk-dryrun/over.txt (from the kept link)
+put back: /Users/runner/sk-dryrun/sub/deep.bin (from the kept link)
+made after that time; left as it is: /Users/runner/sk-dryrun/new.txt
+could not put back: /Users/runner/sk-dryrun/letgo.txt: its kept copy was let go after the keep time
+4 put back, 1 left, 1 could not be put back. To take this back: sudo sk back m137

@@ -1,0 +1,18 @@
+ok    sk command installed
+ok    service running (launchd)
+ok    first look done: 25745 files under /Users covered, 0 s after the checks began
+ok    sk status answers
+mark: m105 (no snapshot could be taken; in-place edits are not covered by it)
+ok    bookmark taken (m105)
+FAIL  no APFS snapshot could be taken: in-place edits are not covered
+ok    the diary has the delete of f1.txt
+ok    the diary has the in-place change of f3.txt
+FAIL  sk back m105 exit 1: could not put back: /Users/runner/sk-proj/src/f3.txt: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot)
+could not put back: /Users/runner/sk-proj/src/f4.txt: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot)
+7 put back, 1 left, 4 could not be put back. To take this go-back back: sudo sk back m121
+FAIL  files differ after the go-back: 4 lines in hashes-diff.txt
+ok    the file made after the bookmark was left as it is
+ok    sk undo 167 put f6.txt back, same SHA-256
+ok    sk window started
+ok    screenshot of the screen with the window
+11 ok, 3 FAIL

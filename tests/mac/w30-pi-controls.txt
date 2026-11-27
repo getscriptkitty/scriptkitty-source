@@ -1,0 +1,153 @@
+22 Nov 2026, on the Pi (Linux, check-mac.py's fakes). Each new check run on this branch (AFTER), then copied
+into a tree of the parent commit f11b664 (git archive f11b664, the four check files copied in: CONTROL).
+Each new check FAILS there and passes here. TMPDIR=/var/tmp/w30 (the Pi's /tmp, a 4 GB tmpfs, was full).
+
+######## AFTER (this branch)
+== check-mac-inplace-copies.py
+ok    f3_f4_back_to_the_bookmark_without_a_snapshot
+ok    f3_undo_by_its_number_and_take_back
+ok    each_edit_keeps_its_own_old_version
+ok    two_writes_before_one_notice_are_one_line_with_the_first_old_version
+ok    a_write_racing_the_copy_never_gives_a_wrong_version
+ok    written_inside_then_deleted_before_any_notice
+ok    snapshot_stays_first_and_the_copy_is_the_fallback
+ok    root_owned_file_hard_linked_in_comes_back_as_the_persons_own
+ok    a_persons_own_undo_and_anothers_copy
+ok    a_disk_that_cannot_clone_says_so
+ok    words_stay_true
+ok    a_file_over_1_gb_gets_a_copy_while_the_room_holds_it
+ok    a_file_over_1_gb_where_the_room_is_short_says_its_size_and_the_room
+ok    no_copy_of_database_working_files_nor_of_files_not_on_this_mac
+ok    no_copies_while_the_disk_is_nearly_full
+ok    copies_pruned_past_the_keep_time_and_strays_removed
+ok    a_restart_makes_the_copies_again
+17 ok, 0 FAIL
+== check-mac-wayin.py
+ok    install page: the Mac section leads with the exact one-liner and says why
+ok    CONTROL install page without the one-liner (as before row m4): the same judge fails
+ok    CONTROL install page with the one-liner moved below the "Not Opened" paragraph: the same judge fails
+ok    README: a Mac section leads with the line, says why, claims nothing about a person's Mac
+ok    CONTROL README without the section: the same judge fails
+ok    the .pkg's welcome page (build.sh) names the Terminal line as the way that avoids "Not Opened"
+ok    CONTROL welcome page without that paragraph: the same judge fails
+ok    the welcome page shows the whole one-liner without scrolling (the layout of the run-14 shot)
+ok    the layout model, on the page as run 14 showed it, puts the last line seen at "...until it is signed." (y 490) and the one-liner below it, as the shot does
+ok    CONTROL the welcome page with the one-liner paragraph last (as run 14 showed it): the same fold judge fails
+ok    install-mac.sh pins: LAUNCHSHA is the committed launcher's SHA-256, both PYSHA the cached Pythons'
+ok    CONTROL install-mac.sh with LAUNCHSHA changed by one digit: the same judge fails
+ok    CONTROL install-mac.sh with a PYSHA changed: the same judge fails
+13 ok, 0 FAIL
+== check-mac-pages.py
+ok    install page: says macOS answers "Not Opened" and the way past it (Privacy & Security > Open Anyway)
+ok    Installer welcome page: says the package is not signed and names Open Anyway
+ok    Installer pages: no promise that any change can be undone; edits inside files are tied to snapshots or copies
+ok    home page: the Mac is not said to be "not run on a Mac", nor Windows "not run on Windows"
+ok    limits page: a Mac section names Gatekeeper, snapshots, Full Disk Access (held by ScriptKitty's own launcher, not the Python; row x13), Chrome and ~/Library
+ok    limits page: says the launcher's guard was not seen (GitHub's Mac guarded nothing), and the list line after uninstall
+ok    Installer last page and install-mac.sh: no "nothing in Documents ... is kept" without the grant
+ok    install and limits pages: the way past is not said to have been seen working
+ok    row m1: Installer pages tie edits inside files to snapshots or copies (not "only if snapshots"); install and limits pages say the copies brought edits back on GitHub's Mac and have not been tried on a person's own
+9 ok, 0 FAIL
+== check-mac-x5-extra.sh
+ok    cat-click.c compiles against the stubbed Apple declarations
+ok    CONTROL: a misspelt Accessibility call is caught
+ok    real-x5.sh: every GUI call is bounded (bnd/out), no bare call
+ok    real-x5.sh never calls sk window (a window seen came from the menu)
+ok    CONTROL: a bare osascript call is found by the same check
+ok    a window opened by the systemevents way is reported OPENED by systemevents
+ok    a window opened by the ax way is reported OPENED by ax
+ok    a window opened by the mouse way is reported OPENED by mouse
+ok    a window opened by the keyboard way is reported OPENED by keyboard
+ok    CONTROL: when no click opens a window the run says NOT OPENED, not OPENED
+ok    an earlier way that opened nothing is reported as such before the next is tried
+ok    every one of the four ways was tried before NOT OPENED
+ok    the real mouse click is the first way tried, before System Events and the Accessibility press
+ok    the before-shot and the zero-window control are taken before any click
+ok    the mouse way clicks the centre of the status item window (where CGWindowList put it)
+ok    the mouse way clicks the menu item where Accessibility says it is
+ok    without an Accessibility position the item's place comes from the menu window (x centre, y + 16)
+ok    kTCCServiceAccessibility is written for the click tool
+ok    kTCCServiceAccessibility is written for osascript
+ok    kTCCServicePostEvent is written for the click tool
+ok    kTCCServicePostEvent is written for osascript
+ok    Accessibility is written for System Events by bundle id
+ok    tccd is restarted after the rows are written
+ok    CONTROL: without the tcc() function no row is written, and the grant check fails there
+ok    with no cat running the run says so and clicks nothing
+ok    cat-menu.js tries only the cat's own process when given its id
+26 ok, 0 FAIL
+
+######## CONTROL (the same check files in the tree at f11b664)
+== check-mac-inplace-copies.py on f11b664
+ok    f3_f4_back_to_the_bookmark_without_a_snapshot
+ok    f3_undo_by_its_number_and_take_back
+ok    each_edit_keeps_its_own_old_version
+ok    two_writes_before_one_notice_are_one_line_with_the_first_old_version
+ok    a_write_racing_the_copy_never_gives_a_wrong_version
+ok    written_inside_then_deleted_before_any_notice
+ok    snapshot_stays_first_and_the_copy_is_the_fallback
+ok    root_owned_file_hard_linked_in_comes_back_as_the_persons_own
+ok    a_persons_own_undo_and_anothers_copy
+ok    a_disk_that_cannot_clone_says_so
+ok    words_stay_true
+FAIL  a_file_over_1_gb_gets_a_copy_while_the_room_holds_it: AssertionError ('no copy of the file over SHELF_MAX', {('/var/tmp/w30/sk-mac-qcv24_99/run-1l607wo7/w13/vol', 14576054): ('66306-14576054', 1, 1795353655316933100, 1000)}) (line 383)
+FAIL  a_file_over_1_gb_where_the_room_is_short_says_its_size_and_the_room: AssertionError no snapshot had been taken before this change; it is bigger than 1 GB, so no copy of it is kept (line 415)
+ok    no_copy_of_database_working_files_nor_of_files_not_on_this_mac
+ok    no_copies_while_the_disk_is_nearly_full
+ok    copies_pruned_past_the_keep_time_and_strays_removed
+ok    a_restart_makes_the_copies_again
+15 ok, 2 FAIL
+== check-mac-wayin.py on f11b664
+ok    install page: the Mac section leads with the exact one-liner and says why
+ok    CONTROL install page without the one-liner (as before row m4): the same judge fails
+ok    CONTROL install page with the one-liner moved below the "Not Opened" paragraph: the same judge fails
+ok    README: a Mac section leads with the line, says why, claims nothing about a person's Mac
+ok    CONTROL README without the section: the same judge fails
+ok    the .pkg's welcome page (build.sh) names the Terminal line as the way that avoids "Not Opened"
+ok    CONTROL welcome page without that paragraph: the same judge fails
+FAIL  the welcome page shows the whole one-liner without scrolling (the layout of the run-14 shot): the one-liner ends at y 559, below what Installer shows without scrolling (492)
+ok    the layout model, on the page as run 14 showed it, puts the last line seen at "...until it is signed." (y 490) and the one-liner below it, as the shot does
+ok    CONTROL the welcome page with the one-liner paragraph last (as run 14 showed it): the same fold judge fails
+ok    install-mac.sh pins: LAUNCHSHA is the committed launcher's SHA-256, both PYSHA the cached Pythons'
+ok    CONTROL install-mac.sh with LAUNCHSHA changed by one digit: the same judge fails
+ok    CONTROL install-mac.sh with a PYSHA changed: the same judge fails
+12 ok, 1 FAIL
+== check-mac-pages.py on f11b664
+ok    install page: says macOS answers "Not Opened" and the way past it (Privacy & Security > Open Anyway)
+ok    Installer welcome page: says the package is not signed and names Open Anyway
+ok    Installer pages: no promise that any change can be undone; edits inside files are tied to snapshots or copies
+ok    home page: the Mac is not said to be "not run on a Mac", nor Windows "not run on Windows"
+ok    limits page: a Mac section names Gatekeeper, snapshots, Full Disk Access (held by ScriptKitty's own launcher, not the Python; row x13), Chrome and ~/Library
+ok    limits page: says the launcher's guard was not seen (GitHub's Mac guarded nothing), and the list line after uninstall
+ok    Installer last page and install-mac.sh: no "nothing in Documents ... is kept" without the grant
+ok    install and limits pages: the way past is not said to have been seen working
+FAIL  row m1: Installer pages tie edits inside files to snapshots or copies (not "only if snapshots"); install and limits pages say the copies brought edits back on GitHub's Mac and have not been tried on a person's own: ({'welcome': 'ScriptKitty ScriptKitty keeps a diary of every change to the files in your home folder. It keeps a file before it is deleted or replaced, so that can be undone. For edits made inside a file it keeps a copy of each file, which takes almost no room until the file changes, and disk snapshots when your Mac allows them. If it cannot keep those edits on your Mac, the window says so. It runs quietly in the background and puts a cat in the menu bar. It never stops an app or an agent from doing its work. This is a test version. Put it on a Mac you can lose. This installer is not signed yet, so macOS first said it was “Not Opened”. The way past is System Settings > Privacy & Security > Open Anyway , and each new version will ask again until it is signed. A way that never meets “Not Opened”: install from Terminal with one line, curl -fsSL <address>/install-mac.sh | sudo bash . macOS only questions a file that carries the “downloaded from the internet” mark, which a browser sets and Terminal’s curl does not.', 'conclusion': 'ScriptKitty is on. It is keeping deleted and replaced files now. The cat is in the menu bar, top right. Click it to open the window. If this Mac lets it keep neither snapshots nor copies, so edits made inside files cannot be undone, the window says so. One step only you can do: give ScriptKitty Full Disk Access. Without it, macOS may keep ScriptKitty out of Documents, Desktop, Downloads and iCloud Drive. System Settings is open at Privacy & Security > Full Disk Access . Press + . Press Command-Shift-G, paste this, press Return, then Open : /Library/Application Support/ScriptKitty/ScriptKitty It shows in the list as ScriptKitty. Open Terminal and type sudo sk restart To remove it later: sudo sk uninstall in Terminal. The diary and the kept old versions stay until you delete them.'}, "Mac: run in the cloud only The Mac installer has run on real macOS 15 on Apple silicon, rented from GitHub, where it was installed, used and removed. On that Mac, deleted files came back and the safety checks passed. Edits made inside a file did not come back there, because that Mac would not take disk snapshots. ScriptKitty now also keeps a copy of each file for those edits; on that Mac, with no snapshot, it brought edits made inside files back. It has not run on a person's own Mac, so what is below is what was tried on that Mac, not on yours. Start with Terminal, not with a download. Open Te", "On a Mac The Mac version has run on macOS 15 in GitHub's cloud only, not yet on a person's own Mac. The installer is not signed yet, so macOS first says it was “Not Opened”. The install page says Apple's way past (Open Anyway), which has not been seen working on a Mac yet. The one line in Terminal that the install page starts with does not meet that screen, because macOS only questions files that a browser marked as downloaded. The Mac in GitHub's cloud would not let ScriptKitty take a disk snapshot, so in the runs there, edits made inside a file did not come back; deleted and replaced files did. Whether your Mac takes snapshots has not been measured. ScriptKitty now also keeps a copy of each file on the Mac's own disk (an APFS clone, which should take almost no room until the file changes; how much room it took was not settled in our runs), so an edit inside a file can come back without")
+8 ok, 1 FAIL
+== check-mac-x5-extra.sh on f11b664
+ok    cat-click.c compiles against the stubbed Apple declarations
+ok    CONTROL: a misspelt Accessibility call is caught
+ok    real-x5.sh: every GUI call is bounded (bnd/out), no bare call
+ok    real-x5.sh never calls sk window (a window seen came from the menu)
+ok    CONTROL: a bare osascript call is found by the same check
+ok    a window opened by the systemevents way is reported OPENED by systemevents
+ok    a window opened by the ax way is reported OPENED by ax
+ok    a window opened by the mouse way is reported OPENED by mouse
+ok    a window opened by the keyboard way is reported OPENED by keyboard
+ok    CONTROL: when no click opens a window the run says NOT OPENED, not OPENED
+ok    an earlier way that opened nothing is reported as such before the next is tried
+ok    every one of the four ways was tried before NOT OPENED
+FAIL  the first way tried is not the real mouse click: RESULT x5 way systemevents: no window opened within 48 s (the menu seen: NONE; shot-x5-systemevents-menu.png taken)
+ok    the before-shot and the zero-window control are taken before any click
+ok    the mouse way clicks the centre of the status item window (where CGWindowList put it)
+ok    the mouse way clicks the menu item where Accessibility says it is
+ok    without an Accessibility position the item's place comes from the menu window (x centre, y + 16)
+ok    kTCCServiceAccessibility is written for the click tool
+ok    kTCCServiceAccessibility is written for osascript
+ok    kTCCServicePostEvent is written for the click tool
+ok    kTCCServicePostEvent is written for osascript
+ok    Accessibility is written for System Events by bundle id
+ok    tccd is restarted after the rows are written
+ok    CONTROL: without the tcc() function no row is written, and the grant check fails there
+ok    with no cat running the run says so and clicks nothing
+ok    cat-menu.js tries only the cat's own process when given its id
+25 ok, 1 FAIL

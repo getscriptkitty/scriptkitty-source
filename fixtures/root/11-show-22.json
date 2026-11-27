@@ -1,0 +1,104 @@
+{
+  "answer": {
+    "entries": [
+      {
+        "n": 22,
+        "op": "create",
+        "path": "/srv/hj/note.txt",
+        "t": 1794503716.0534
+      },
+      {
+        "n": 23,
+        "op": "create",
+        "path": "/srv/hj/mid.bin",
+        "t": 1794503716.0534
+      },
+      {
+        "n": 24,
+        "op": "create",
+        "path": "/srv/hj/big.bin",
+        "t": 1794503716.057
+      },
+      {
+        "bs": 20480,
+        "n": 25,
+        "op": "change",
+        "path": "/srv/hj/big.bin",
+        "size": 200000,
+        "t": 1794503716.0589
+      },
+      {
+        "n": 26,
+        "op": "mkdir",
+        "path": "/srv/hj/newdir",
+        "t": 1794503716.0593
+      },
+      {
+        "n": 27,
+        "op": "create",
+        "path": "/srv/hj/newdir/in.txt",
+        "t": 1794503716.0602
+      },
+      {
+        "n": 28,
+        "op": "delete",
+        "path": "/srv/hj/old.txt",
+        "size": 16,
+        "t": 1794503716.0605
+      }
+    ],
+    "ok": true,
+    "summary": {
+      "by": [
+        "bash",
+        "head",
+        "head",
+        "mkdir",
+        "rm"
+      ],
+      "by_sk": false,
+      "bytes": 20496,
+      "counts": {
+        "change": 1,
+        "create": 4,
+        "delete": 1,
+        "mkdir": 1
+      },
+      "destructive": true,
+      "id": 22,
+      "lost": 0,
+      "n": 7,
+      "paths": [
+        "/srv/hj/note.txt",
+        "/srv/hj/mid.bin",
+        "/srv/hj/big.bin",
+        "/srv/hj/big.bin",
+        "/srv/hj/newdir",
+        "/srv/hj/newdir/in.txt",
+        "/srv/hj/old.txt"
+      ],
+      "t0": 1794503716.0534,
+      "t1": 1794503716.0605,
+      "undone": false,
+      "where": "/srv/hj",
+      "who": {
+        "argv": [
+          "/usr/sbin/qemu-ga"
+        ],
+        "cgroup": "/system.slice/qemu-guest-agent.service",
+        "comm": "qemu-ga",
+        "parents": [],
+        "pgid": 692,
+        "pid": 692,
+        "sid": 692,
+        "tty": 0,
+        "uid": 0
+      }
+    }
+  },
+  "request": {
+    "cmd": "show",
+    "id": 22,
+    "limit": 200
+  }
+}

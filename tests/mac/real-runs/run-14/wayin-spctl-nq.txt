@@ -1,0 +1,4 @@
+== spctl -a -vv -t install, WITHOUT the mark
+/private/tmp/sk-wayin-nq.pkg: rejected
+source=no usable signature
+rc 3

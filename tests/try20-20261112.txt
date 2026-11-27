@@ -1,0 +1,69 @@
+# try20.sh on the tree with the subvolume words and the review fixes (synced 05:53:14 EST 12 Nov 2026), VM 114, ran once.
+# The two start-time lines at the top measure nothing: sk-reset had already started the service. Read the service's own log lines instead.
+systemctl_start_returned_s 0.02
+watching_after_s 0.09
+log| 1794480898.152 watching / (ext4, free clones: no, store hidden: True): 46731 files in 1.4 s
+log| 1794480898.168 watching /vol/xfs (xfs, free clones: yes, store hidden: True): 9 files in 0.0 s
+log| 1794480898.181 watching /vol/btrfs (btrfs, free clones: yes, store hidden: True): 9 files in 0.0 s
+log| 1794480898.207 was not running from 1794480896.5 to 1794480896.7; wrote down 4 things that happened in that time
+log| 1794480898.318 wrote down what exists (52636 names, 5.1 MB, 69 ms)
+log| 1794480898.318 caught up; watching /, /vol/xfs, /vol/btrfs
+log| 1794480901.959 watching / (ext4, free clones: no, store hidden: True): 46730 files in 2.2 s
+log| 1794480901.968 watching /vol/xfs (xfs, free clones: yes, store hidden: True): 9 files in 0.0 s
+log| 1794480901.979 watching /vol/btrfs (btrfs, free clones: yes, store hidden: True): 9 files in 0.0 s
+log| 1794480902.214 wrote down what exists (52635 names, 5.1 MB, 147 ms)
+log| 1794480902.214 caught up; watching /, /vol/xfs, /vol/btrfs
+== status, Not kept part
+status| Not kept
+status|   /vol/btrfs/bench/sub  a separate volume inside this disk (a btrfs subvolume): nothing in it is kept yet
+status|   /lost+found           the disk's own recovery folder
+status|   /var/cache            caches can be made again
+status|   /var/lib/apt/lists    package lists can be downloaded again
+status|   /var/lib/containerd   container runtime bookkeeping
+status|   /var/lib/docker       Docker's own bookkeeping (volumes and container files are kept)
+status|   ...and 9 more
+status| 
+mark m4
+wreck rc=0 ; sub exists: no
+== list
+list| No.  When      What happened   Size  Who      Where
+list|   3  just now  removed 1 file     -  qemu-ga  /vol/btrfs/bench/sub  ! 1 could not be saved
+list| 
+list| Undo one: sk undo NUMBER    Go back in time: sk back 10m
+== sk back as bench
+bench| Put back 1 file (6 B) in under 0.1 s.
+bench| Could not put back:
+bench|   /vol/btrfs/bench/sub  it was a separate volume inside the disk (a btrfs subvolume); those are not watched yet, so nothing in it was kept
+bench| Bookmark saved: m8  (use it with: sk back m8)
+bench rc=1
+plain.txt back: hello ; sub: ls: cannot access '/vol/btrfs/bench/sub': No such file or di
+== sk back as root
+root| Put back 2 files (12 B) in 0.1 s.
+root| Cleared away 1 file that was not there yet.
+root| Could not put back:
+root|   /vol/btrfs/bench/sub  it was a separate volume inside the disk (a btrfs subvolume); those are not watched yet, so nothing in it was kept
+root| Bookmark saved: m13  (use it with: sk back m13)
+root rc=1
+plain.txt back: hello ; sub: ls: cannot access '/vol/btrfs/bench/sub': No such file or di
+
+== part 2: a subvolume made while the service runs
+Create subvolume '/vol/btrfs/bench/sub2'
+status2| Not kept
+status2|   /vol/btrfs/bench/sub2  a separate volume inside this disk (a btrfs subvolume): nothing in it is kept yet
+status2|   /lost+found            the disk's own recovery folder
+status2|   /var/cache             caches can be made again
+mark m14
+wreck rc=0 ; sub2 exists: no
+== sk back as bench
+bench2| Put nothing back in under 0.1 s.
+bench2| Could not put back:
+bench2|   /vol/btrfs/bench/sub2  it was a separate volume inside the disk (a btrfs subvolume); those are not watched yet, so nothing in it was kept
+bench2| Bookmark saved: m16  (use it with: sk back m16)
+bench2 rc=1
+sub2: ls: cannot access '/vol/btrfs/bench/sub2': No such file or directory
+
+== part 3: quiet minute
+cpu_seconds_in_60s_quiet 0.635
+rss_kb 71368 -> 71820
+unit_memory_bytes 230748160
+DONE

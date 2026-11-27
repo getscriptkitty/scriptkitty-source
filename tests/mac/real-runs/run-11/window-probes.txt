@@ -1,0 +1,16 @@
+== the cat's menu: Open ScriptKitty
+osascript, osascript
+(rc 0 after at most 20s: osascript -e tell application "System Events" to get name of every process whose name contains "osascript" or name contains "ython")
+no cat found: Error: Invalid index. / Error: Invalid index.
+(rc 0 after at most 25s: osascript -l JavaScript /Users/runner/work/scriptkitty/scriptkitty/tests/mac/real/cat-menu.js)
+(rc 0 after at most 10s: screencapture -x /private/tmp/sk-out/shot-cat-menu.png)
+no cat found: Error: Invalid index. / Error: Invalid index.
+(rc 0 after at most 15s: osascript -l JavaScript /Users/runner/work/scriptkitty/scriptkitty/tests/mac/real/cat-menu.js open)
+(rc 0 after at most 10s: screencapture -x /private/tmp/sk-out/shot-window-from-menu.png)
+== without Chrome
+Chrome moved aside
+(rc 0 after at most 20s: sk window)
+(rc 0 after at most 10s: screencapture -x /private/tmp/sk-out/shot-window-nochrome.png)
+(rc 137 after at most 15s: osascript -e tell application "Safari" to get URL of document 1)
+(rc 0 after at most 10s: killall Safari)
+Chrome put back

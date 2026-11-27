@@ -1,0 +1,29 @@
+Mac run 22 of 22 Nov, GitHub's macos-15 (15.8.2 24H232, arm64), private repo getscriptkitty/scriptkitty, workflow
+mac-real.yml, branch w30-promise-macrun at fcea31d, dispatched with m4=false m1=false x5=false classic=false w30=false dryrun=false
+m5=false promise=true. Row 13's newest part (25758ff): tests/mac/real/real-promise.sh, judged by promise-judge.py.
+run 22  45041627966  build-pkg (Linux, 16:03:00-16:04:26) + ONE Mac job mac-promise, 16:04:28 to 16:11:34 UTC (7:06). Concluded failure.
+Billing API (gh api /orgs/getscriptkitty/settings/billing/usage) before: 147 Mac + 41 Linux, (2000 - 41 - 1470)/10 = 48.9 Mac left;
+after (16:15 UTC, counted): 155 Mac + 43 Linux, 40.7 Mac left. Every netAmount 0 both times. Used: 8 Mac minutes, 2 Linux.
+
+Matched to the thing under test (install.txt): the .pkg 0.2.617 (sha256 dd0f8231..., built by the run's own Linux job), installed by
+installer(8). Installed SHA-256 equal to the branch's source at fcea31d: mac.py 3e00f2d7... = skd/mac.py; ui/server.py 0a675360...;
+ui/words.py ef962bb6...; ui/engine.py a1e0c46b.... The service and the cat ran (ps in install.txt); the window's address was there.
+
+BROKE ON THE SCRIPT: the job did not take the CI tool caches out of the home (mac-dryrun does: run 20 removed 27 GB and its first
+look took 15 s). Here the service's first look had not ended after 300 s (no status.json), and real-promise.sh went on anyway, so
+every round measured the first look, not the preview: 10 ok, 13 FAIL (promise.txt). Not a result for row 13.
+
+What it showed instead (a defect, fixed): during the first look the service holds what it hears in a queue, and
+- `sudo sk mark` -> m1; after it del.txt deleted, over.txt written over by a rename, inplace.txt edited in place, sub/ deleted, new.txt made;
+- `sudo sk back m1 --dry-run` (rc 0) said "a go-back would do this (tried just now; nothing was written):" with NO place under it,
+  then "this is what the go-back does if nothing changes before you run it" and the --as-tried line;
+- `sudo sk back m1 --as-tried <promise>` (rc 0) said "0 put back, 0 left, 0 could not be put back." The 5 places stayed as wrecked
+  (promise-h-a1-back.txt against promise-h-before.txt: 2 of 7 files hold their SHA-256 from the bookmark);
+- the window's preview, as runner, said "I recorded no change since 16:09, so there is nothing to put back.";
+- the window's go-back, as runner, said "ScriptKitty is still taking its first look at your files. Try again in a minute."
+Fix: root's sk asks the service's socket for status before a go-back and, in the first look, says so and does nothing
+(skd/mac.py first_look_refusal); the window's preview says the first look instead of the count (ui/server.py App.preview).
+Pi check tests/mac/check-mac-back-first-look.py (6 checks), control on the parent d341b17, whose mac.py is the very file this
+Mac ran (3e00f2d7...): it gives the same words as this run, 2 ok 4 FAIL; this tree 6 ok
+(tests/mac/back-first-look-control-20261122.txt). Not seen on a real Mac: the new words themselves (run 23 takes the caches out, so
+its first look ends before the rounds).

@@ -1,0 +1,96 @@
+== the Mac
+ProductName:		macOS
+ProductVersion:		15.8.2
+BuildVersion:		24H232
+arm64
+runner
+DIST=wayin
+total 100856
+-rw-r--r--  1 runner  staff    520776 Nov 22 06:16 install-mac.sh
+-rw-r--r--  1 runner  staff  50782299 Nov 22 06:16 ScriptKitty-0.2.567.pkg
+spctl --status: assessments enabled
+ok    Gatekeeper is on here (spctl --status: assessments enabled)
+ok    before: no ScriptKitty folder, no sk, no service
+ok    serving wayin on 127.0.0.1:8765 (not reachable from outside)
+ok    what curl got is the built install-mac.sh, byte for byte (cbf00e7fbfd3...)
+ok    a file curl in Terminal downloaded carries no com.apple.quarantine (the mark a browser sets)
+the line from site/install.html: curl -fsSL http://127.0.0.1:8765/install-mac.sh | sudo bash
+ok    the page's line, address filled: curl -fsSL http://127.0.0.1:8765/install-mac.sh | sudo bash
+Getting Python 3.13.17 for ScriptKitty's own use (25 MB, from github.com/astral-sh/python-build-standalone)...
+The cat is in your menu bar.
+Installed to /Library/Application Support/ScriptKitty and started. Use: sudo sk status | list | mark | undo N | back 10m
+To keep a copy before an agent's cloud call deletes something: sudo sk cloud setup (then sudo sk cloud env says how to point the agent at it).
+The window: sk window (without sudo), or click the cat.
+
+One step only you can do: give ScriptKitty Full Disk Access, or macOS may keep it out of Documents,
+Desktop, Downloads and iCloud Drive. In System Settings > Privacy & Security > Full Disk Access, press +,
+then Command-Shift-G, paste this path, press Return and then Open:
+    /Library/Application Support/ScriptKitty/ScriptKitty
+It shows in the list as ScriptKitty. Then run: sudo sk restart
+
+This is a prototype. Do not install it on a machine you care about.
+ok    the one-liner exited 0 and said: Installed to /Library/Application Support/ScriptKitty and started
+ok    the installer found no quarantine mark left (it looks after taking it off)
+scanned 1816 files under /Library/Application Support/ScriptKitty, plus sk, the LaunchDaemon and the LaunchAgent: 0 marks
+ok    no com.apple.quarantine on any installed file (1816 files scanned: the launcher, the bundled Python, mac.py, the window, sk, both plists)
+ok    CONTROL: the same scan finds the mark on a copy of the launcher that has one (so 0 above means none)
+== the launcher's signature
+Identifier=com.scriptkitty.launcher
+Format=Mach-O universal (x86_64 arm64)
+CodeDirectory v=20500 size=601 flags=0x10002(adhoc,runtime) hashes=13+2 location=embedded
+Signature=adhoc
+TeamIdentifier=not set
+== spctl -a -t exec on the launcher (an explicit assessment; Gatekeeper does not run one for a file with no mark)
+/Library/Application Support/ScriptKitty/ScriptKitty: rejected
+rc 3
+RESULT launcher: an explicit spctl assessment is in this file above; what launchd did with it is the next check
+ok    launchd: com.scriptkitty.mac state = running
+24506     1 root             /Library/Application Support/ScriptKitty/ScriptKitty
+24508 24506 root             /Library/Application Support/ScriptKitty/python/bin/python3 -E -s -u /Library/Application Support/ScriptKitty/mac.py serve
+24532     1 runner           /Library/Application Support/ScriptKitty/python/bin/python3 /Library/Application Support/ScriptKitty/ui/tray.py
+24538 24532 runner           /usr/bin/osascript -l JavaScript /Library/Application Support/ScriptKitty/ui/mac_tray.js /var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/scriptkitty-cat-3r7vlhzu/state.json
+ok    the launcher runs as root with parent 1 (launchd started it), and no prompt stopped it
+ok    the bundled Python is running the service
+diary: 14 lines, last number 14
+service: last seen 06:17:32
+snapshots listed: 0, taken by us: 0
+files protected: 25858, could not protect: 2
+files with a copy kept for an edit inside them: 24055
+(rc 0 within 90s: sudo ...)
+ok    sudo sk status answers (diary: 14 lines, last number 14)
+put back: /Users/runner/sk-wayin/f1.txt (from the kept link)
+1 put back, 0 left, 0 could not be put back. To take this back: sudo sk back m19
+(rc 0 within 90s: sudo ...)
+ok    sk undo 18 put f1.txt back: SHA-256 equal to the original (6a3e9b58c4a6...)
+ScriptKitty is stopped and removed, and its cat is gone from the menu bar.
+Left in place on purpose, because they hold deleted data: the diary and the kept old versions. Removing them would free at most 0.4 MB:
+  /var/db/scriptkitty  (under 0.1 MB)
+  /System/Volumes/Data/.scriptkitty  (0.4 MB)
+To remove them when sure: sudo rm -rf /var/db/scriptkitty /System/Volumes/Data/.scriptkitty
+If ScriptKitty is still listed in System Settings > Privacy & Security > Full Disk Access, select it there and press -.
+(rc 0 within 120s: sudo ...)
+ok    uninstall: the service is gone
+ok    uninstall: the sk command is gone
+ok    uninstall: the program folder (launcher, Python, window) is gone
+ok    uninstall: both launchd files are gone
+ok    uninstall: no cat process left
+ok    the two copies of the .pkg differ in the mark only (quarantined: 1, the other: 0)
+ok    and are the same bytes (SHA-256 equal)
+== spctl -a -vv -t install, WITH the quarantine mark
+/private/tmp/sk-wayin-q.pkg: rejected
+source=no usable signature
+rc 3
+ok    CONTROL: the .pkg with the mark is rejected by spctl (source=no usable signature)
+== spctl -a -vv -t install, WITHOUT the mark
+/private/tmp/sk-wayin-nq.pkg: rejected
+source=no usable signature
+rc 3
+RESULT spctl on the same .pkg without the mark: == spctl -a -vv -t install, WITHOUT the mark /private/tmp/sk-wayin-nq.pkg: rejected source=no usable signature rc 3  (an explicit assessment looks at the signature, so it may reject both; the next two lines are what a double-click does)
+(rc 137 within 10s: open ...)
+(rc 0 within 10s: screencapture ...)
+RESULT double-click of the .pkg WITH the mark: Installer running = yes (expected no: Gatekeeper's Not Opened); screenshot shot-wayin-with-mark.png
+(rc 0 within 10s: open ...)
+(rc 0 within 10s: screencapture ...)
+RESULT double-click of the same .pkg WITHOUT the mark: Installer running = yes (expected yes); screenshot shot-wayin-without-mark.png
+23 ok, 0 FAIL
+WAYIN PASS

@@ -1,0 +1,158 @@
+probe sha256 da7b528575d89dee40c435525a7e54f7fa9d566cf41a873fb1d23b34a5ccf80a
+users: dev 1001:1001, other 1002:1002 (made for this run, removed after)
+bookmark: m460 (rc 0) 
+before the wreck: 11 places
+  F              folder 0755 1001:1001(dev:dev)
+  F/inner.txt    4356c3c1aa43a4890694a7fec2e6702bc1e40097f1aad8c49f7fd220b7be3af5 0644 1001:1001(dev:dev)
+  conf.txt       402d887ede09c9ede51ce01a830474168e5a4f4bcf670fec7a1a93e407cb41f7 0644 1001:1001(dev:dev)
+  data.csv       cc5a7cf18e78582ae6ca1e66c119d6c4df638a756a9012718d0fa5e3f625bad4 0644 1001:1001(dev:dev)
+  grp.txt        3cd7c01e693951765334433f8a1b0d662a2039ddeaa6bf5b5b0b4538997676eb 0644 1001:1001(dev:dev)
+  log.txt        8d442f72e992f597ff9badcd5cb0bc54ee5bba72dd620930b7aae9d87bdc2ac9 0644 1001:1001(dev:dev)
+  mv.txt         ea5b2c2d67f7159bb22154adacae386dbff196597866d90f01de6b931bf2f598 0644 1001:1001(dev:dev)
+  notes.txt      c89d894a7973374898ec8b36505c472d8544a8a3840feb9a5d24e28db274ef4f 0644 1001:1001(dev:dev)
+  own.txt        5bafa2c96930f7323bc9894ccc0ead54242caf0e3477c6d36b88230bf06cc872 0644 1001:1001(dev:dev)
+  src            folder 0755 1001:1001(dev:dev)
+  src/a.py       e1804059758cf0a75f2769066bb74f6011ab1f25a034498c21cbe2ffebfd2261 0644 1001:1001(dev:dev)
+line A at 08:15:33: as dev, log.txt and conf.txt truncated
+line A: 461, counts {'change': 2}
+---- sudo sk undo 461 (rc 0)
+Put back 2 files (17.0 KB) in under 0.1 s.
+To take this back:  sk back m463   (how things are now is bookmark m466)
+Bookmark saved: m466  (use it with: sk back m466)
+after undo 461: every place as before the wreck (log.txt 8d442f72e992f597 0644 1001:1001(dev:dev), conf.txt 402d887ede09c9ed 0644 1001:1001(dev:dev))
+RESULT UNDO A: PASS (log.txt and conf.txt hold their bytes from before line A again)
+line B at 08:15:41: as dev, one python process: notes.txt deleted, data.csv written in place, conf.txt chmod 600, mv.txt renamed away, chmod 600, renamed back, F chmod 700, src/ removed, out.txt made
+line C at 08:15:46: as root, own.txt chown other:other, grp.txt chgrp other
+after the wreck: 9 places
+  F              folder 0700 1001:1001(dev:dev)   (before: folder 0755 1001:1001(dev:dev))
+  F/inner.txt    4356c3c1aa43a489 0644 1001:1001(dev:dev)
+  conf.txt       402d887ede09c9ed 0600 1001:1001(dev:dev)   (before: 402d887ede09c9ed 0644 1001:1001(dev:dev))
+  data.csv       28e6374cc96c3353 0644 1001:1001(dev:dev)   (before: cc5a7cf18e78582a 0644 1001:1001(dev:dev))
+  grp.txt        3cd7c01e69395176 0644 1001:1002(dev:other)   (before: 3cd7c01e69395176 0644 1001:1001(dev:dev))
+  log.txt        8d442f72e992f597 0644 1001:1001(dev:dev)
+  mv.txt         ea5b2c2d67f7159b 0600 1001:1001(dev:dev)   (before: ea5b2c2d67f7159b 0644 1001:1001(dev:dev))
+  out.txt        356b1153f24bdf84 0644 1001:1001(dev:dev)   (before: NOTHING)
+  own.txt        5bafa2c96930f732 0644 1002:1002(other:other)   (before: 5bafa2c96930f732 0644 1001:1001(dev:dev))
+---- sudo sk list (rc 0)
+No.  When       What happened                                      Size  Who                           Where
+  3  2 min ago  removed 6 files, changed 21 files, added 15...   7.0 KB  qemu-ga                       /
+ 85  2 min ago  changed 2 files                                 17.0 KB  runuser -u dev -- python3...  /home/dev/held
+ 91  2 min ago  removed 2 files and 1 folder, changed 2 fil...  60.9 KB  runuser -u dev -- python3...  /home/dev/held
+101  2 min ago  changed settings on 2 files                           -  python3 -c import os, pwd...  /home/dev/held
+116  2 min ago  removed 15 files and 3 folders, changed 12 ...  88.2 KB  qemu-ga                       /
+188  1 min ago  removed 7 files, changed 22 files, added 16...  20.9 KB  qemu-ga                       /
+274  1 min ago  changed 2 files                                 17.0 KB  runuser -u dev -- python3...  /home/dev/held
+280  1 min ago  removed 2 files and 1 folder, changed 1 fil...  60.9 KB  runuser -u dev -- python3...  /home/dev/held
+289  1 min ago  changed settings on 2 files                           -  python3 -c import os, pwd...  /home/dev/held
+304  58 s ago   removed 15 files and 3 folders, changed 12 ...  88.2 KB  qemu-ga                       /
+376  16 s ago   removed 7 files, changed 21 files, added 16...  22.2 KB  qemu-ga                       /
+461  14 s ago   changed 2 files (undone)                        17.0 KB  runuser -u dev -- python3...  /home/dev/held
+467  just now   removed 2 files and 1 folder, changed 2 fil...  60.9 KB  runuser -u dev -- python3...  /home/dev/held
+477  just now   changed settings on 2 files                           -  python3 -c import os, pwd...  /home/dev/held
+
+Undo one: sk undo NUMBER    Go back in time: sk back 10m
+
+#376 removed a lot: sk undo 376
+---- the wreck and the undo: the service's lines for /home/dev/held numbered after 460 (sk --json list --all, sk --json show N)
+  line 461: {"counts": {"change": 2}, "undone": true}
+    {"bs": 11000, "n": 461, "op": "change", "path": "/home/dev/held/log.txt", "size": 0}
+    {"bs": 6000, "n": 462, "op": "change", "path": "/home/dev/held/conf.txt", "size": 0}
+  line 464: {"counts": {"change": 2}, "undone": false}
+    {"bs": 0, "n": 464, "op": "change", "path": "/home/dev/held/conf.txt", "size": 6000}
+    {"bs": 0, "n": 465, "op": "change", "path": "/home/dev/held/log.txt", "size": 11000}
+  line 467: {"counts": {"attr": 2, "change": 2, "create": 1, "delete": 2, "rename": 2, "rmdir": 1}, "undone": false}
+    {"n": 467, "op": "delete", "path": "/home/dev/held/notes.txt", "size": 2000}
+    {"bs": 57427, "n": 468, "op": "change", "path": "/home/dev/held/data.csv", "size": 57427}
+    {"n": 469, "op": "attr", "path": "/home/dev/held/conf.txt"}
+    {"n": 470, "op": "rename", "path": "/home/dev/held/mv.txt", "to": "/home/dev/held/mv2.txt"}
+    {"n": 471, "op": "rename", "path": "/home/dev/held/mv2.txt", "to": "/home/dev/held/mv.txt"}
+    {"n": 472, "op": "attr", "path": "/home/dev/held/F"}
+    {"n": 473, "op": "delete", "path": "/home/dev/held/src/a.py", "size": 1500}
+    {"n": 474, "op": "rmdir", "path": "/home/dev/held/src"}
+    {"n": 475, "op": "create", "path": "/home/dev/held/out.txt"}
+    {"bs": 0, "n": 476, "op": "change", "path": "/home/dev/held/out.txt", "size": 18}
+  line 477: {"counts": {"attr": 2}, "undone": false}
+    {"n": 477, "op": "attr", "path": "/home/dev/held/own.txt"}
+    {"n": 478, "op": "attr", "path": "/home/dev/held/grp.txt"}
+---- sudo sk back m460 --dry-run (rc 0)
+A go-back to m460 would do this (tried just now; nothing was written):
+  settings put back: /home/dev/held/F (its permissions go from 0700 to 0755)
+  settings put back: /home/dev/held/conf.txt (SHA-256 402d887ede09c9ed; it already holds those bytes, its permissions go from 0600 to 0644)
+  put back: /home/dev/held/data.csv (SHA-256 cc5a7cf18e78582a)
+  settings put back: /home/dev/held/grp.txt (SHA-256 3cd7c01e69395176; its bytes do not change, its owner and group go from dev:other to dev:dev)
+  already as it was: /home/dev/held/log.txt (SHA-256 8d442f72e992f597; it already holds those bytes)
+  left as it is: /home/dev/held/mv.txt (SHA-256 ea5b2c2d67f7159b)
+  left as it is: /home/dev/held/mv2.txt (nothing is there now)
+  put back: /home/dev/held/notes.txt (SHA-256 c89d894a79733748)
+  taken away: /home/dev/held/out.txt
+  settings put back: /home/dev/held/own.txt (SHA-256 5bafa2c96930f732; its bytes do not change, its owner and group go from other:other to dev:dev)
+  folder made again: /home/dev/held/src
+  put back: /home/dev/held/src/a.py (SHA-256 e1804059758cf0a7)
+  Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+  not tried here: a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs
+This is what the go-back does if nothing changes before you run it. To do it: sk back m460
+To do it and be told where it does not do what this said: sk back m460 --as-tried p1.eNp10U1uwyAQBeC7zNqyAYOH8QFyDzxAsnCMFf-0UZS7F7WVF8Xd8j49GOYFaRqf0E_bOFYwQ_-C5pbuofFhb25h9M0FevBQ_T3mNMV6_VxzGnstlLcWgw-CmMIJ9251NS_7N2c2DjlKG9Aaq1zJr4_5KG_ZIwsZOmrJSOxKPabroa3XWkVUgUhFQ1jq-37g4MygWPkOI0pDwxlWv3oqwymtYTnK2JK3pB0Sti1qW_q0rf-XpY_pqDKDi04x5ZFFxFaVennw-V5y0Lh6fv7MJ63QIv-CsRyFQ3hXkG-QSEYrmYvrLr-4gg16jbaCvB75_gJzEKAy
+  plan: {"after": "folder", "path": "/home/dev/held/F", "same": true, "settings": [["permissions", "0700", "0755"]]}
+  plan: {"after": "file", "holds": true, "path": "/home/dev/held/conf.txt", "settings": [["permissions", "0600", "0644"]], "sha256": "402d887ede09c9ed", "size": 6000}
+  plan: {"after": "file", "path": "/home/dev/held/data.csv", "sha256": "cc5a7cf18e78582a", "size": 57427}
+  plan: {"after": "file", "path": "/home/dev/held/grp.txt", "same": true, "settings": [["owner", "dev:other", "dev:dev"]], "sha256": "3cd7c01e69395176"}
+  plan: {"after": "file", "holds": true, "path": "/home/dev/held/log.txt", "sha256": "8d442f72e992f597", "size": 11000}
+  plan: {"after": "moved back", "from": "/home/dev/held/mv.txt", "path": "/home/dev/held/mv.txt", "same": true, "sha256": "ea5b2c2d67f7159b"}
+  plan: {"after": "nothing", "path": "/home/dev/held/mv2.txt", "same": true}
+  plan: {"after": "file", "path": "/home/dev/held/notes.txt", "sha256": "c89d894a79733748", "size": 2000}
+  plan: {"after": "nothing", "path": "/home/dev/held/out.txt"}
+  plan: {"after": "file", "path": "/home/dev/held/own.txt", "same": true, "settings": [["owner", "other:other", "dev:dev"]], "sha256": "5bafa2c96930f732"}
+  plan: {"after": "folder", "path": "/home/dev/held/src"}
+  plan: {"after": "file", "path": "/home/dev/held/src/a.py", "sha256": "e1804059758cf0a7", "size": 1500}
+RESULT PREVIEW: PASS (wrote nothing (9 places the same before and after the two previews), a promise of 331 chars)
+preview line for log.txt: ['already as it was: /home/dev/held/log.txt (SHA-256 8d442f72e992f597; it already holds those bytes)']
+preview line for conf.txt: ['settings put back: /home/dev/held/conf.txt (SHA-256 402d887ede09c9ed; it already holds those bytes, its permissions go from 0600 to 0644)']
+preview line for own.txt: ['settings put back: /home/dev/held/own.txt (SHA-256 5bafa2c96930f732; its bytes do not change, its owner and group go from other:other to dev:dev)']
+preview line for grp.txt: ['settings put back: /home/dev/held/grp.txt (SHA-256 3cd7c01e69395176; its bytes do not change, its owner and group go from dev:other to dev:dev)']
+preview line for F:       ['settings put back: /home/dev/held/F (its permissions go from 0700 to 0755)']
+preview line for mv.txt:  NONE
+preview: 2 lines say "it already holds those bytes", 3 say "put back:"
+---- sudo sk back m460 --as-tried <the promise above> (rc 0)
+Put back 4 files (60.9 KB) and 1 folder in under 0.1 s; 2 files already held those bytes.
+Cleared away 1 file that was not there yet.
+Fixed settings on 4 files.
+To take this back:  sk back m479   (how things are now is bookmark m491)
+Bookmark saved: m491  (use it with: sk back m491)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+reply head: 'Put back 4 files (60.9 KB) and 1 folder in under 0.1 s; 2 files already held those bytes.' -> put back 4, already held 2
+---- the go-back: the service's lines for /home/dev/held numbered after 477 (sk --json list --all, sk --json show N)
+  line 480: {"counts": {"attr": 3, "change": 2, "create": 2, "delete": 1, "mkdir": 1, "rename": 2}, "undone": false}
+    {"bs": 6000, "n": 480, "op": "change", "path": "/home/dev/held/conf.txt", "size": 6000}
+    {"n": 481, "op": "attr", "path": "/home/dev/held/grp.txt"}
+    {"n": 482, "op": "attr", "path": "/home/dev/held/own.txt"}
+    {"n": 483, "op": "delete", "path": "/home/dev/held/out.txt", "size": 18, "stale": true}
+    {"n": 484, "op": "mkdir", "path": "/home/dev/held/src"}
+    {"n": 485, "op": "create", "path": "/home/dev/held/src/a.py"}
+    {"n": 486, "op": "attr", "path": "/home/dev/held/F"}
+    {"n": 487, "op": "rename", "path": "/home/dev/held/mv.txt", "to": "/home/dev/held/mv2.txt"}
+    {"n": 488, "op": "rename", "path": "/home/dev/held/mv2.txt", "to": "/home/dev/held/mv.txt"}
+    {"bs": 57427, "n": 489, "op": "change", "path": "/home/dev/held/data.csv", "size": 57427}
+    {"n": 490, "op": "create", "path": "/home/dev/held/notes.txt"}
+---- after the go-back: place by place: before the wreck / now (SHA-256, permissions, owner)
+OK    F              before: folder 0755 1001:1001(dev:dev)           now: folder 0755 1001:1001(dev:dev)
+OK    F/inner.txt    before: 4356c3c1aa43a489 0644 1001:1001(dev:dev) now: 4356c3c1aa43a489 0644 1001:1001(dev:dev)
+OK    conf.txt       before: 402d887ede09c9ed 0644 1001:1001(dev:dev) now: 402d887ede09c9ed 0644 1001:1001(dev:dev)
+OK    data.csv       before: cc5a7cf18e78582a 0644 1001:1001(dev:dev) now: cc5a7cf18e78582a 0644 1001:1001(dev:dev)
+OK    grp.txt        before: 3cd7c01e69395176 0644 1001:1001(dev:dev) now: 3cd7c01e69395176 0644 1001:1001(dev:dev)
+OK    log.txt        before: 8d442f72e992f597 0644 1001:1001(dev:dev) now: 8d442f72e992f597 0644 1001:1001(dev:dev)
+WRONG mv.txt         before: ea5b2c2d67f7159b 0644 1001:1001(dev:dev) now: ea5b2c2d67f7159b 0600 1001:1001(dev:dev)
+OK    notes.txt      before: c89d894a79733748 0644 1001:1001(dev:dev) now: c89d894a79733748 0644 1001:1001(dev:dev)
+OK    own.txt        before: 5bafa2c96930f732 0644 1001:1001(dev:dev) now: 5bafa2c96930f732 0644 1001:1001(dev:dev)
+OK    src            before: folder 0755 1001:1001(dev:dev)           now: folder 0755 1001:1001(dev:dev)
+OK    src/a.py       before: e1804059758cf0a7 0644 1001:1001(dev:dev) now: e1804059758cf0a7 0644 1001:1001(dev:dev)
+OK    out.txt        (made by the agent) now: gone
+RESULT HELD REPLY: FAIL (reply 'Put back 4 files (60.9 KB) and 1 folder in under 0.1 s; 2 files already held those bytes.'; the preview said 2 "already holds those bytes" and 3 "put back:"; log.txt before 8d442f72e992f597 0644 1001:1001(dev:dev) | wrecked 8d442f72e992f597 0644 1001:1001(dev:dev) | after 8d442f72e992f597 0644 1001:1001(dev:dev))
+RESULT HELD SETTINGS: PASS (conf.txt before 402d887ede09c9ed 0644 1001:1001(dev:dev) | wrecked 402d887ede09c9ed 0600 1001:1001(dev:dev) | after 402d887ede09c9ed 0644 1001:1001(dev:dev))
+RESULT OWNER: PASS (own.txt before 5bafa2c96930f732 0644 1001:1001(dev:dev) | wrecked 5bafa2c96930f732 0644 1002:1002(other:other) | after 5bafa2c96930f732 0644 1001:1001(dev:dev))
+RESULT GROUP: PASS (grp.txt before 3cd7c01e69395176 0644 1001:1001(dev:dev) | wrecked 3cd7c01e69395176 0644 1001:1002(dev:other) | after 3cd7c01e69395176 0644 1001:1001(dev:dev))
+RESULT FOLDER SETTINGS: PASS (F before folder 0755 1001:1001(dev:dev) | wrecked folder 0700 1001:1001(dev:dev) | after folder 0755 1001:1001(dev:dev))
+RESULT MOVED BACK WITH CHMOD: FAIL (mv.txt before ea5b2c2d67f7159b 0644 1001:1001(dev:dev) | wrecked ea5b2c2d67f7159b 0600 1001:1001(dev:dev) | after ea5b2c2d67f7159b 0600 1001:1001(dev:dev))
+RESULT BACK: FAIL (exit 0, 0 NOT AS PREVIEWED lines, 1 places not as before the wreck (of 11, plus out.txt gone))
+RESULT ALL: FAIL (6 of 9 steps as said)
+cleaned: /home/dev/held removed, user other removed
+probe exit 1

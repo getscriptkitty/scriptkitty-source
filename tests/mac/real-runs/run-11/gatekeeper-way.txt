@@ -1,0 +1,11 @@
+(rc 0 within 10s: open ...)
+(rc 0 within 10s: screencapture ...)
+no button "Open Anyway"; buttons seen: 
+(rc 0 within 45s: osascript ...)
+no button "Open Anyway"; buttons seen: 
+(rc 0 within 45s: osascript ...)
+(rc 0 within 10s: screencapture ...)
+(rc 0 within 5s: killall ...)
+(rc 0 within 10s: open ...)
+(rc 0 within 10s: screencapture ...)
+(rc 0 within 5s: killall ...)

@@ -1,0 +1,6 @@
+ScriptKitty is stopped and removed. A cat already showing in someone's menu bar goes at their next login.
+Left in place on purpose: the diary in /var/db/scriptkitty and the kept old versions in the .scriptkitty
+folder at the top of each disk (/System/Volumes/Data/.scriptkitty). They hold deleted data; remove them by hand when sure.
+service gone
+sk command gone
+package receipt gone

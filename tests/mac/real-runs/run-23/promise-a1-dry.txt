@@ -1,0 +1,9 @@
+7 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m160 --library
+a go-back would do this (tried just now; nothing was written):
+put back: /Users/runner/sk-promise/del.txt (from the kept link, SHA-256 ff13bec8fab98cf9)
+put back: /Users/runner/sk-promise/inplace.txt (from a kept copy, SHA-256 129bf0ab231f8736)
+put back: /Users/runner/sk-promise/over.txt (from the kept link, SHA-256 d81382ec916f70da)
+put back: /Users/runner/sk-promise/sub/deep.bin (from the kept link, SHA-256 635ae8f12b289341)
+made after that time; would be left as it is: /Users/runner/sk-promise/new.txt
+this is what the go-back does if nothing changes before you run it
+to do this go-back and be told where it does not do what this said: sudo sk back m160 --as-tried p1.eNp9z00OgjAQBeC7zLqC7WBpuYcHaGEmIdZCWvAnhruLxrCT1SQv73vJvGCI4QlNnEMQMELzgvKcKeUyzTFSKvPlMKbh2mcqOwrF9JigAW6YJXpqDTtvTcsWxH_XxzG4ljYrlfV8dF6hZFOj3rOR7j8X9mrDjdK23xmJRlFrpeb62Lk9mGe__kVj4fv4xRpPjgxL5ZWxWElYBKyzsrYn1BWiKSqtBcyfqBJwW-_yBojGaDs

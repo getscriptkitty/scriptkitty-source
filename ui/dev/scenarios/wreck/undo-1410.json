@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "containers": 1,
+  "not_restored": [],
+  "steps": [
+    "made the container shop-db again and started it"
+  ],
+  "seconds": 2.1,
+  "mark": 1920
+}

@@ -1,0 +1,26 @@
+{
+  "answer": {
+    "attrs": 0,
+    "bytes": 59,
+    "folders": 0,
+    "mark": 165,
+    "not_restored": [
+      {
+        "path": "/etc/sk-fx.conf",
+        "why": "this one needs sudo"
+      }
+    ],
+    "ok": false,
+    "removed": 1,
+    "renamed": 0,
+    "restored": 2,
+    "say": "1 of these need sudo. Run the same command with sudo to put those back too.",
+    "seconds": 1.334,
+    "steps": [],
+    "still_open": []
+  },
+  "request": {
+    "cmd": "back",
+    "mark": 157
+  }
+}

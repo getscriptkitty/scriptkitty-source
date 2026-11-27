@@ -1,0 +1,40 @@
+  131 06:27:04 change /Users/runner/sk-inplace/big.bin  2097152B  old version kept (copy)
+  132 06:27:04 change /Users/runner/sk-inplace/big.bin  236978176B  none: no snapshot had been taken before this change; no copy of it had been made
+  133 06:27:04 change /Users/runner/sk-inplace/big.bin  314572800B  none: no snapshot had been taken before this change; no copy of it had been made
+  134 06:27:05 delete /Users/runner/sk-inplace/big.bin  314572800B  old version kept (link)
+  135 06:27:05 change /Users/runner/actions-runner/cached/_diag/blocks/b62395d4-4f7d-419e-87d3-40f7e4524ec0_d0ebb83c-38d0-4001-a5fa-48d2aebabc54.1  4138B  old version kept (copy)
+  136 06:27:05 change /Users/runner/actions-runner/cached/_diag/pages/b62395d4-4f7d-419e-87d3-40f7e4524ec0_d0ebb83c-38d0-4001-a5fa-48d2aebabc54_1.log  4138B  old version kept (copy)
+  137 06:27:05 create /Users/runner/actions-runner/cached/_diag/blocks/b62395d4-4f7d-419e-87d3-40f7e4524ec0_3c9a7d98-08fb-4c43-b694-7f4b2356abb8.1  0B  none: a new file: only this line is kept
+  138 06:27:05 create /Users/runner/actions-runner/cached/_diag/pages/b62395d4-4f7d-419e-87d3-40f7e4524ec0_3c9a7d98-08fb-4c43-b694-7f4b2356abb8_1.log  0B  none: a new file: only this line is kept
+  139 06:27:05 create /Users/runner/work/_temp/0f8e0842-c852-4985-b176-2d141b914fbc.sh  33B  none: a new file: only this line is kept
+  140 06:27:05 change /Users/runner/work/_temp/_github_workflow/event.json  8150B  old version kept (copy)
+  141 06:27:05 create /Users/runner/work/_temp/_runner_file_commands/add_path_0a984107-5c69-4c71-b18e-dc7dac61532d  0B  none: a new file: only this line is kept
+  142 06:27:05 create /Users/runner/work/_temp/_runner_file_commands/artifacts_0a984107-5c69-4c71-b18e-dc7dac61532d  0B  none: a new file: only this line is kept
+  143 06:27:05 create /Users/runner/work/_temp/_runner_file_commands/artifacts_list_0a984107-5c69-4c71-b18e-dc7dac61532d  27B  none: a new file: only this line is kept
+  144 06:27:05 create /Users/runner/work/_temp/_runner_file_commands/save_state_0a984107-5c69-4c71-b18e-dc7dac61532d  0B  none: a new file: only this line is kept
+  145 06:27:05 create /Users/runner/work/_temp/_runner_file_commands/set_env_0a984107-5c69-4c71-b18e-dc7dac61532d  0B  none: a new file: only this line is kept
+  146 06:27:05 create /Users/runner/work/_temp/_runner_file_commands/set_output_0a984107-5c69-4c71-b18e-dc7dac61532d  0B  none: a new file: only this line is kept
+  147 06:27:05 create /Users/runner/work/_temp/_runner_file_commands/step_summary_0a984107-5c69-4c71-b18e-dc7dac61532d  0B  none: a new file: only this line is kept
+  148 06:27:06 note snapshot failed: Failed to create local snapshot
+  149 06:27:06 delete /Users/runner/actions-runner/cached/_diag/pages/b62395d4-4f7d-419e-87d3-40f7e4524ec0_d0ebb83c-38d0-4001-a5fa-48d2aebabc54_1.log  4138B  old version kept (link)
+  150 06:27:07 delete /Users/runner/actions-runner/cached/_diag/blocks/b62395d4-4f7d-419e-87d3-40f7e4524ec0_d0ebb83c-38d0-4001-a5fa-48d2aebabc54.1  4138B  old version kept (link)
+  151 06:27:16 cloud  DELETE https://127.0.0.1/items/1  [kept]
+  152 06:27:16 cloud  DELETE https://127.0.0.1/items/2  [kept]
+  153 06:27:16 cloud  DELETE https://127.0.0.1/items/3  [kept]
+  154 06:27:17 cloud  DELETE https://127.0.0.1/items/4  [kept]
+  155 06:27:17 cloud  DELETE https://127.0.0.1/items/5  [kept]
+  156 06:27:17 cloud  DELETE https://127.0.0.1/items/6  [kept]
+  157 06:27:18 cloud  DELETE https://127.0.0.1/items/7  [kept]
+  158 06:27:18 cloud  DELETE https://127.0.0.1/items/8  [kept]
+  159 06:27:19 cloud  DELETE https://127.0.0.1/items/9  [kept]
+  160 06:27:19 cloud  DELETE https://127.0.0.1/items/10  [kept]
+  161 06:27:19 cloud  DELETE https://127.0.0.1/items/11  [kept]
+  162 06:27:20 cloud  DELETE https://127.0.0.1/items/12  [kept]
+  163 06:27:20 cloud  DELETE https://127.0.0.1/items/13  [kept]
+  164 06:27:20 cloud  DELETE https://127.0.0.1/items/14  [kept]
+  165 06:27:21 cloud  DELETE https://127.0.0.1/items/15  [kept]
+  166 06:27:21 cloud  DELETE https://127.0.0.1/items/16  [kept]
+  167 06:27:21 cloud  DELETE https://127.0.0.1/items/17  [kept]
+  168 06:27:22 cloud  DELETE https://127.0.0.1/items/18  [kept]
+  169 06:27:22 cloud  DELETE https://127.0.0.1/items/19  [kept]
+  170 06:27:22 cloud  DELETE https://127.0.0.1/items/20  [kept]

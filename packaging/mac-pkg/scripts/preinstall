@@ -1,0 +1,10 @@
+#!/bin/bash
+# ScriptKitty .pkg: runs before the files are laid down. Refuses a Mac that is too old, changes nothing else.
+MAJOR=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
+if [ "${MAJOR:-0}" -lt 11 ] 2>/dev/null; then
+  echo "ScriptKitty needs macOS 11 or later." >&2
+  exit 1
+fi
+# a leftover from an earlier, interrupted install
+rm -rf "/Library/Application Support/ScriptKitty-pkg"
+exit 0

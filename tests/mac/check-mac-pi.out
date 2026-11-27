@@ -1,0 +1,26 @@
+ok    delete_back
+ok    replace_by_rename_unseen_tmp
+ok    replace_by_rename_seen_tmp
+ok    inplace_from_snapshot
+ok    inplace_no_snapshot
+ok    snapshot_margin
+ok    dropped_events
+ok    keeps_now_and_takes_back_inplace
+ok    takes_back_replaced
+ok    delete_restore_takeback_leaves_file
+ok    creates_left_in_place
+ok    link_failure_named
+ok    folder_delete_back
+ok    link_pruned_past_keep
+ok    live_link_not_pruned
+ok    snapshot_pruned_when_unnamed
+ok    snapshot_pruned_past_keep
+ok    tick_snapshots_only_after_change
+ok    diary_fields
+ok    undo_n
+ok    parse_when
+ok    bad_spec_exit_2
+ok    control_same_detects_wrong
+ok    control_no_diary_no_restore
+ok    control_link_removed_no_restore
+25 ok, 0 FAIL

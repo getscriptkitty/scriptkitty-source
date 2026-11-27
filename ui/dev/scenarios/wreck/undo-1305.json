@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "restored": 3,
+  "bytes": 21000,
+  "not_restored": [],
+  "steps": [],
+  "still_open": [
+    {
+      "path": "/home/sam/shop/src/app.js",
+      "pid": 5120,
+      "comm": "node"
+    }
+  ],
+  "seconds": 0.1,
+  "mark": 1930
+}

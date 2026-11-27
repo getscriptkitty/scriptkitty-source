@@ -1,0 +1,15 @@
+2026-11-23T11:51:51Z
+13.8
+active
+(package manager processes above)
+status: 334103 bytes, 336 packages, 336 'install ok installed'
+---- dpkg --audit
+dpkg --audit rc 0
+---- dpkg --verify
+dpkg --verify rc 0, 0 lines
+---- apt-get check
+Building dependency tree...
+Reading state information...
+apt-get check rc 0
+---- left of this round: 0 (sk, its program, its store, the lab packages, the probes)
+dpkg-query: no packages found matching sk-race-*

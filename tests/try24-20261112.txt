@@ -1,0 +1,173 @@
+# tests/try24.sh, the builder's own hand test (it counts for nothing). Sandbox VM 114, 12 Nov 2026, times EST.
+# PART 2 (below, first): RAN once 09:29 to 09:30:53 at the tree that was committed after it. It ran with the same
+#   verdict on every part at 08:29 to 08:31 and at 09:05 to 09:07 (earlier forms of the same tree; outputs not kept
+#   in the repo). Parts 3 and 7 now put the database back whole, exit 0.
+# PART 1 (further down): the run of 07:23, before the shape work: part 3 left the made table in place and named it,
+#   exit 1; part 7 left the table with the added column as it was and named it, exit 1.
+
+===================== PART 2 (09:29, the committed tree) =====================
+NOTICE:  table "made" does not exist, skipping
+service up: active active
+at the start: t 100 rows, checksum 71501a4a5b9d92cecf955c56321a997a ; u 50 rows, checksum 699be93078d1041da7ed14b7da993326
+
+== 1. 500 rows added to t since the moment; go back as the ordinary user
+mark m3
+1| 1 of these need sudo. Run the same command with sudo to put those back too.
+1| Put nothing back in 0.2 s.
+1| Could not put back:
+1|   databases  rows were added to 1 database table since then (public.t) and are still there: taking them out needs sudo
+1| Bookmark saved: m4  (use it with: sk back m4)
+1 rc=1 ; t now: 600 rows, checksum 3efabd77b691abb6561e690fb1e5058e
+
+== 2. the same moment as root
+2| Restored 1 database table in 1.1 s.
+2|   - restored udb.public.t in database udb (100 rows now there)
+2|   - database note: Table public.t held 600 rows as it was just now; it was put back to its 100 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/udb-public.t-1794493791.copy.
+2| Bookmark saved: m5  (use it with: sk back m5)
+2 rc=0 ; t now: 100 rows, checksum 71501a4a5b9d92cecf955c56321a997a
+2 t is as it was at the start: SAME
+
+== 3. a table made after the moment, with rows; go back as root
+mark m6
+3| Put 1 database back whole in 2.7 s.
+3|   - put database udb back whole, as it was at that moment (made since: rule made made_pkey, table made); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/udb-whole-1794493800.dump
+3| Bookmark saved: m7  (use it with: sk back m7)
+3 rc=0 ; made now:                                                                    ^
+
+== 4. control: nothing happened since the moment; go back as root
+mark m8
+4| Put nothing back in 0.2 s.
+4| Bookmark saved: m9  (use it with: sk back m9)
+4 rc=0 ; t now: 100 rows, checksum 71501a4a5b9d92cecf955c56321a997a
+
+== 5. u emptied, then 2000 rows put in by COPY; go back as root
+mark m10
+5 u after the wreck: 2000 rows, checksum 589728f5467544c29e79061d0983cdbd
+5| Restored 1 database table in 1.1 s.
+5|   - restored udb.public.u in database udb (50 rows now there)
+5|   - database note: Table public.u held 2000 rows as it was just now; it was put back to its 50 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/udb-public.u-1794493819.copy.
+5| Bookmark saved: m11  (use it with: sk back m11)
+5 rc=0 ; u now: 50 rows, checksum 699be93078d1041da7ed14b7da993326
+5 u is as it was at the start: SAME
+
+== 6. 2000 rows added to t by COPY alone; go back as root
+mark m12
+6 t after the wreck: 2100 rows, checksum b7a0f1fa358a32d48746a05a64261395
+6| Restored 1 database table in 1.0 s.
+6|   - restored udb.public.t in database udb (100 rows now there)
+6|   - database note: Table public.t held 2100 rows as it was just now; it was put back to its 100 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/udb-public.t-1794493828.copy.
+6| Bookmark saved: m13  (use it with: sk back m13)
+6 rc=0 ; t now: 100 rows, checksum 71501a4a5b9d92cecf955c56321a997a
+6 t is as it was at the start: SAME
+
+== 7. a column added to t and one row added since the moment; go back as root (expected: database put back whole, exit 0)
+mark m14
+7| Put 1 database back whole in 1.3 s.
+7|   - put database udb back whole, as it was at that moment (changed since: table t); programs connected to it were disconnected and can connect again; how it was just now is saved in /var/lib/scriptkitty/pg/main/undo-saved/udb-whole-1794493836.dump
+7| Bookmark saved: m15  (use it with: sk back m15)
+7 rc=0 ; t rows now: 100
+7 t is as it was at the start: SAME
+
+== 8. a whole database made after the moment, with a table and rows; and 10 rows added to u; go back as root
+   (expected: the new database left as it is and named, exit 1; u back as at the start)
+mark m16
+8| Restored 1 database table in 2.5 s.
+8|   - restored udb.public.u in database udb (50 rows now there)
+8|   - database note: Table public.u held 60 rows as it was just now; it was put back to its 50 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/udb-public.u-1794493847.copy.
+8| Could not put back:
+8|   database newdb  this database was made after that moment; it was left as it is
+8| Bookmark saved: m17  (use it with: sk back m17)
+8 rc=1 ; newdb.n rows: 7 ; u now: 50 rows, checksum 699be93078d1041da7ed14b7da993326
+8 u is as it was at the start: SAME
+
+== what the trash can lists with and without added rows (last lines)
+list| 2026-11-12T14:30:19.307436+00:00  transaction 764 in udb emptied or rewrote public.u
+list| 2026-11-12T14:30:28.138654+00:00  transaction 766 in udb emptied or rewrote public.t
+list| 2026-11-12T14:30:47.414512+00:00  transaction 788 in udb emptied or rewrote public.u
+list --adds| 2026-11-12T14:30:37.181842+00:00  since then rows were added in udb: 100 to public.t, 110 to public.u
+list --adds| 2026-11-12T14:30:42.403806+00:00  since then rows were added in newdb: 7 to public.n
+done
+
+===================== PART 1 (07:23) =====================
+service up: active active
+at the start: t 100 rows, checksum 71501a4a5b9d92cecf955c56321a997a ; u 50 rows, checksum 699be93078d1041da7ed14b7da993326
+
+== 1. 500 rows added to t since the moment; go back as the ordinary user
+mark m3
+1| 1 of these need sudo. Run the same command with sudo to put those back too.
+1| Put nothing back in 0.1 s.
+1| Could not put back:
+1|   databases  rows were added to 1 database table since then (public.t) and are still there: taking them out needs sudo
+1| Bookmark saved: m4  (use it with: sk back m4)
+1 rc=1 ; t now: 600 rows, checksum 3efabd77b691abb6561e690fb1e5058e
+
+== 2. the same moment as root
+2| Restored 1 database table in 0.7 s.
+2|   - restored udb.public.t in database udb (100 rows now there)
+2|   - database note: Table public.t held 600 rows as it was just now; it was put back to its 100 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/udb-public.t-1794486240.copy.
+2| Bookmark saved: m5  (use it with: sk back m5)
+2 rc=0 ; t now: 100 rows, checksum 71501a4a5b9d92cecf955c56321a997a
+2 t is as it was at the start: SAME
+
+== 3. a table made after the moment, with rows; go back as root
+mark m6
+3| Put nothing back in 0.6 s.
+3| Could not put back:
+3|   database udb, table public.made  this table was made after that moment; it was left as it is, rows and all
+3| Bookmark saved: m7  (use it with: sk back m7)
+3 rc=1 ; made now: 5 rows, checksum 2990d07c9e17c58933b8aef31fb6d979
+
+== 4. control: nothing happened since the moment; go back as root
+mark m8
+4| Put nothing back in 0.1 s.
+4| Bookmark saved: m9  (use it with: sk back m9)
+4 rc=0 ; t now: 100 rows, checksum 71501a4a5b9d92cecf955c56321a997a
+
+== 5. u emptied, then 2000 rows put in by COPY; go back as root
+mark m10
+5 u after the wreck: 2000 rows, checksum 589728f5467544c29e79061d0983cdbd
+5| Restored 1 database table in 0.8 s.
+5|   - restored udb.public.u in database udb (50 rows now there)
+5|   - database note: Table public.u held 2000 rows as it was just now; it was put back to its 50 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/udb-public.u-1794486265.copy.
+5| Bookmark saved: m11  (use it with: sk back m11)
+5 rc=0 ; u now: 50 rows, checksum 699be93078d1041da7ed14b7da993326
+5 u is as it was at the start: SAME
+
+== 6. 2000 rows added to t by COPY alone; go back as root
+mark m12
+6 t after the wreck: 2100 rows, checksum b7a0f1fa358a32d48746a05a64261395
+6| Restored 1 database table in 0.8 s.
+6|   - restored udb.public.t in database udb (100 rows now there)
+6|   - database note: Table public.t held 2100 rows as it was just now; it was put back to its 100 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/udb-public.t-1794486273.copy.
+6| Bookmark saved: m13  (use it with: sk back m13)
+6 rc=0 ; t now: 100 rows, checksum 71501a4a5b9d92cecf955c56321a997a
+6 t is as it was at the start: SAME
+
+== 7. a column added to t and one row added since the moment; go back as root (expected: t left as it is and named, exit 1)
+mark m14
+7| Put nothing back in 0.6 s.
+7|   - database note: Table public.t exists but its columns changed since; left alone (the old rows would not fit).
+7| Could not put back:
+7|   database udb, table public.t  its columns changed since that moment, so the old rows would not fit; it was left as it is
+7| Bookmark saved: m15  (use it with: sk back m15)
+7 rc=1 ; t rows now: 101
+
+== 8. a whole database made after the moment, with a table and rows; and 10 rows added to u; go back as root
+   (expected: the new database left as it is and named, exit 1; u back as at the start)
+mark m16
+8| Restored 1 database table in 0.7 s.
+8|   - restored udb.public.u in database udb (50 rows now there)
+8|   - database note: Table public.u held 60 rows as it was just now; it was put back to its 50 rows of that moment, and a copy of how it was just now is in /var/lib/scriptkitty/pg/main/undo-saved/udb-public.u-1794486290.copy.
+8| Could not put back:
+8|   database newdb  this database was made after that moment; it was left as it is
+8| Bookmark saved: m17  (use it with: sk back m17)
+8 rc=1 ; newdb.n rows: 7 ; u now: 50 rows, checksum 699be93078d1041da7ed14b7da993326
+8 u is as it was at the start: SAME
+
+== what the trash can lists with and without added rows (last lines)
+list| 2026-11-12T12:24:25.045972+00:00  transaction 750 in udb emptied or rewrote public.u
+list| 2026-11-12T12:24:33.671869+00:00  transaction 752 in udb emptied or rewrote public.t
+list| 2026-11-12T12:24:50.676447+00:00  transaction 759 in udb emptied or rewrote public.u
+list --adds| 2026-11-12T12:23:51.537894+00:00  since then rows were added in udb: 5 to public.made, 2801 to public.t, 2160 to public.u
+list --adds| 2026-11-12T12:24:47.048613+00:00  since then rows were added in newdb: 7 to public.n
+done

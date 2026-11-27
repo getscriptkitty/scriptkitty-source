@@ -1,0 +1,62 @@
+{
+  "ok": true,
+  "filesystems": [
+    {
+      "mnt": "/",
+      "type": "ext4",
+      "cow": false,
+      "hidden": true,
+      "free_bytes": 31000000000,
+      "size_bytes": 120000000000,
+      "kept_bytes": 2400000000,
+      "standing_bytes": 300000000,
+      "packs_bytes": 0
+    },
+    {
+      "mnt": "/data",
+      "type": "btrfs",
+      "cow": true,
+      "hidden": true,
+      "free_bytes": 410000000000,
+      "size_bytes": 1000000000000,
+      "kept_bytes": 5100000000,
+      "standing_bytes": 0,
+      "packs_bytes": 800000000
+    }
+  ],
+  "biggest": [
+    {
+      "path": "/home/sam/shop/node_modules/.cache/webpack/main.pack",
+      "bytes": 910000000,
+      "t": -30000,
+      "id": 1061
+    },
+    {
+      "path": "/home/sam/shop/data/orders.sqlite",
+      "bytes": 734003200,
+      "t": -9000,
+      "id": 1262
+    },
+    {
+      "path": "/home/sam/shop/node_modules/typescript/lib/typescript.js",
+      "bytes": 9100000,
+      "t": -30000,
+      "id": 1075
+    },
+    {
+      "path": "/home/sam/shop/src/assets/hero.psd",
+      "bytes": 8200000,
+      "t": -30000,
+      "id": 1090
+    },
+    {
+      "path": "/home/sam/shop/worker/queue.json",
+      "bytes": 1200000,
+      "t": -9000,
+      "id": 1263
+    }
+  ],
+  "keep_hours": 24.0,
+  "oldest": null,
+  "databases": null
+}

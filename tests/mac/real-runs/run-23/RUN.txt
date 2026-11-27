@@ -1,0 +1,48 @@
+Mac run 23 of 22 Nov, GitHub's macos-15 (15.8.2 24H232, arm64), private repo getscriptkitty/scriptkitty, workflow
+mac-real.yml, branch w30-promise-macrun at d1aad93, dispatched as for run 22 (promise=true, all else false). The second and last run,
+allowed because run 22 broke on its own job (run-22/RUN.txt). Row 13's newest part: tests/mac/real/real-promise.sh.
+run 23  45042871562  build-pkg (Linux, 16:16:15-16:17:38) + ONE Mac job mac-promise, 16:17:39 to 16:19:59 UTC (2:20).
+Billing API before: 155 Mac + 43 Linux (40.7 Mac left), every netAmount 0. After (16:23 UTC): 155 Mac + 45 Linux (40.5 Mac left),
+every netAmount 0: the Linux build counted, the Mac job's 2:20 not yet (billed by the started minute, it should add 3 Mac: not seen).
+
+Matched to the thing under test: the .pkg 0.2.618 (sha256 ee0f7c96..., built by the run's own Linux job), installed by installer(8)
+(install.txt). Installed SHA-256 equal to the branch's source at d1aad93: mac.py f88f722a... = skd/mac.py (with the first-look
+fix); ui/server.py 3847defe...; ui/words.py ef962bb6...; ui/engine.py a1e0c46b.... Tool caches out (home.txt, 27 GB); the
+service's first look done in 28 s; the service and the cat ran; the window's address was there.
+
+Bookmark m160 (16:18:58). Wreck: del.txt deleted, over.txt written over by a rename, inplace.txt edited in place, sub/ deleted
+with deep.bin, new.txt made. Every round's preview changed no project file (promise-h-*-wrecked = promise-h-*-preview, 4 of 4).
+A1, `sudo sk`, differ (promise-a1-*): the dry run named del, inplace, over, sub/deep.bin with SHA-256 and printed the promise;
+  then inplace.txt written in place and keepA.txt (not in the preview) edited; `sudo sk back m160 --as-tried` (rc 1) said exactly
+  "NOT AS PREVIEWED: inplace.txt changed at 16:19:08, after the preview; the go-back put it back as the preview said, so that
+  later change was undone too." and "NOT AS PREVIEWED: keepA.txt was not in the preview: it changed at 16:19:08, after the
+  preview; the go-back took it in too." and nothing else; all 7 files then held their SHA-256 at the bookmark, each place the
+  preview named the preview's SHA-256. PASS.
+A2, `sudo sk`, agree: a second wreck (del.txt deleted, over.txt edited IN PLACE), the dry run, at once --as-tried: no line about
+  the preview. The preview said over.txt "would NOT be put back: the kept file was changed in place after the copy from 16:19
+  and no older copy of it is kept" and the go-back said the same "could not put back"; the 4 places it named hold its SHA-256.
+W1, the window's api as runner, differ: preview (4 places with SHA-256, over.txt not put back, as A2 left it); then over.txt
+  written in place and keepB.txt edited; the window's go-back said "This is not just what the preview said, in 2 places:",
+  "over.txt changed at 16:19:35, after the preview; it was not put back, as the preview said." and "keepB.txt was not in the
+  preview: it changed at 16:19:35, after the preview; the go-back took it in too." (the reply's lines = the engine's differs).
+  The over.txt sentence is the right one for what THIS preview said (not put back); the judge as written expected the
+  "put it back as the preview said" form, so w1_names_over and w1_names_nothing_else read FAIL: the judge's expectation, not
+  the words, was wrong for that state.
+W2, the window, agree: preview, at once the go-back: no differs, no line about the preview.
+Judge as run (promise.txt): 18 ok, 5 FAIL: the 2 above, and a2/w1/w2_files_as_at_the_bookmark (over.txt, below).
+
+Found (2):
+1. FIXED (Pi only): the go-back left sub/deep.bin.sk-tmp-7402 and later sub/deep.bin.sk-tmp-5263 in the runner's folder (shown as
+   "made after that time" in the window's lists), and the window's W2 go-back said "sub/deep.bin: the system said: File exists"
+   and "Not everything is back" while deep.bin held the promised SHA-256. Cause, from the code and reproduced on the Pi with the
+   very same words: _put_link links the kept file to PATH.sk-tmp-PID and renames it over PATH; when PATH already IS the kept file
+   (an earlier go-back put it there) rename() does nothing and both names stay (POSIX). Now the extra name is removed
+   (skd/mac.py _put_link); tests/mac/check-mac-back-twice-link.py, control on the parent d1aad93 (the mac.py this run installed,
+   f88f722a...): 1 ok 3 FAIL with "the system said: File exists"; this tree 4 ok (tests/mac/back-twice-link-control-20261122.txt).
+2. NOT FIXED: over.txt, put back by A1 from its kept link and then edited in place in A2, could not be put back again
+   ("the kept file was changed in place after the copy from 16:19 and no older copy of it is kept"): the files after A2, W1, W2
+   hold another SHA-256 than at the bookmark for over.txt. Both the preview and the go-back said so (the promise held; the data
+   did not). Likely cause from the code (not measured on the Mac: no inode was read): a put-back from a kept link makes the
+   person's file and the kept file one file, so an edit in place changes the kept version too. Open.
+Not measured: the first-look words of run 22's fix on a real Mac (this run's first look ended before the rounds); a person
+pressing the window's buttons (its api was called as the page does); screenshots (none taken).

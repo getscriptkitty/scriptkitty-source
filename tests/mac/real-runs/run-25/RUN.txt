@@ -1,0 +1,95 @@
+Mac run 25 of 22 Nov.
+- Machine: GitHub's macos-15 (15.8.2 24H232, arm64).
+- Repo: the private repo getscriptkitty/scriptkitty, workflow mac-real.yml, branch w30-tails-macrun at af1afe5.
+- Dispatched with m4, m1 and x5 false and tails=true (the job mac-tails, tests/mac/real/real-tails.sh). Everything else was left at its default (false).
+- One run.
+
+run 25  45085614258
+- build-pkg (Linux): 23:52:59 to 23:54:11.
+- ONE Mac job, mac-tails: 23:54:13 to 23:59:24 UTC (5:11). Every step: success.
+  Steps that are continue-on-error still log what they found; see below.
+
+Billing API:
+- Before (23:52 UTC): 161 Mac + 47 Linux (34.3 Mac minutes left). Every netAmount 0.
+- After (00:01 UTC): 167 Mac + 49 Linux (28.1 Mac minutes left). Every netAmount 0.
+- This run cost 6 Mac minutes and 2 Linux minutes.
+
+Matched to the thing under test (install.txt):
+- The .pkg 0.2.634 (sha256 9fe573f9...), built by the run's own Linux job from af1afe5, installed by Installer.app.
+- Installed SHA-256, each equal to the branch's source at af1afe5 (the expected values were computed on the Pi through install-mac.sh with a DESTDIR):
+  mac.py 4f16740ffea596af... = skd/mac.py; fda-pane.sh e9be6dfe25ba4a19...; fda-pane.plist 29be81378e2699b7...;
+  ui/server.py b28f6df55751d43f...; ui/words.py 616ff7541de82ebd...; ui/web/room.js e86f29a9bae27e38....
+- Tool caches out (home.txt).
+- Uninstall left no service, no sk, no waiter job and no cat (uninstall.txt).
+
+Row m5 (tails-m5.txt, tails-m5-bound.txt, installer.txt; shots read: shot-installer-last-front.png, shot-close-before.png,
+shot-close-installer-still.png, shot-after-close.png)
+- launchd made to refuse the waiter. pre: `launchctl disable gui/501/com.scriptkitty.fda-pane` printed "=> disabled". A probe job of
+  that label then got "Bootstrap failed: 5: Input/output error" (rc 5).
+- Installer.app was driven to its last page ("The installation was completed successfully.", "ScriptKitty is on.", Close) and LEFT OPEN.
+- The fallback, measured with Installer open:
+  - The waiter job was not loaded.
+  - The detached waiter ran: pid 8517 was root's `sudo -u #501 /bin/bash .../fda-pane.sh --detached`, and pid 8521 was its child,
+    as runner.
+  - Its own log, /private/tmp/scriptkitty-fda-pane.log, said "23:55:38Z started detached, as runner: launchd did not take the job"
+    and "waiting for Installer to quit (at most 1800s)".
+  - No System Settings process.
+- The bound:
+  - The INSTALLED fda-pane.sh was run as runner with SK_TEST_PANE_WAIT=20, Installer open.
+  - It ended after 20 s, rc 0, saying "23:56:07Z Installer still open after 20s: the pane is not opened".
+  - Installer was still running and no System Settings process had started.
+  - So the give-up path is the same code as the 1800 s one, with only the number changed. The 1800 s itself was not waited out.
+- After Close:
+  - The press of Close FAILED: installer-drive.js said "execution error: Error: An error occurred. (-1743)". -1743 is
+    errAEEventNotPermitted: Apple events were refused.
+  - Installer was still open 20 s later (shot-close-installer-still.png). real-installer.sh then ended it with `pkill -x Installer`.
+  - The detached waiter then logged "23:57:12Z Installer has quit: opening Full Disk Access". A System Settings process started at
+    23:57:12 (tails-m5.txt), and the waiter had ended by 23:57:14.
+  - So the fallback opens the pane when Installer QUITS. Here Installer was quit by pkill, not by a person's Close.
+  - The label was enabled again ("=> enabled").
+  - Why the Close press got -1743 here when run 21's worked: not known. Here --close ran in its own workflow step, after KEEP=1 had
+    left Installer open. Not measured: whether the automation grant reaches that step.
+  - Not taken: a shot of the pane itself after the quit. shot-after-close.png was taken before the pkill and shows Installer.
+
+Row m6 (tails-m6.txt, tails-m6-back.txt)
+- APFS ("File System Personality: APFS", /System/Volumes/Data, disk2).
+- The put-back:
+  - big.bin was 1 GiB from /dev/urandom, at bookmark m197, SHA-256 5eebd5ef806be9e5....
+  - It was written over by a rename, then `sudo sk back m197` (rc 0) said "put back: /Users/runner/sk-m6/big.bin (from the kept link,
+    as a clone: it takes no new room until one of the two is changed)".
+  - Afterwards big.bin was a new inode (3689419, was 3689207), 2 names, mode 644, 1073741824 bytes, SHA-256 = the bookmark's.
+  - So on this Mac the put-back's new file was an APFS CLONE, as clone_out answered it and the go-back said it.
+- df -k free room, 5 samples 1 s apart at each step, medians (KiB):
+  - start 75188732; after the 1 GiB was made 74017616 (-1.117 GiB); written over 73769692 (-0.236 GiB);
+    after the put-back 73769688 (-0.000 GiB: 4 KiB).
+  - The controls outside /Users: a dd byte copy of the GiB took -1.000 GiB; `cp -c` (a clone) of it took -0.000 GiB.
+    Both removed: +0.999 GiB.
+  - So the put-back took the room a clone takes (none that df sees), not the room of a byte copy.
+- How noisy df is here:
+  - The spread of the 5 samples was 0.123 GiB at start (falling steadily: 75243700 to 75114640) and 0.238 GiB at "written over" (one
+    jump of 249892 KiB between samples 2 and 3).
+  - Every other step was at most 384 KiB.
+  - So one df reading can be off by about a quarter GiB on this Mac, while a 1 GiB step stands well above it.
+  - What took the 0.24 GiB is not known (the Mac's own activity or the service: not measured).
+- 0444 by root: ro.txt (0444, 1360 bytes) was put back by the same root go-back "as a clone". Mode 444, SHA-256 = the bookmark's.
+- The nit, 0444 by the PERSON, with macOS's real fclonefileat (clone-probe.py, Platform.clone_out of a 0444 file owned by runner):
+  - branch (installed mac.py 4f16740f): as runner (euid 501), clone_out -> 'clone', new file mode 0o444, uid 501, SHA-256 equal,
+    another inode. As root: the same.
+  - parent d7b88bf: NOT MEASURED. My script asked the remote for the short name ("fatal: couldn't find remote ref d7b88bf"), so the
+    parent's mac.py came out empty (sha e3b0c442...), and both parent probes died with "AttributeError: module 'mac_probe' has no
+    attribute 'Platform'". This broke on my own script. Run 26 runs this step again with the full name.
+
+Row 13 (room-shots.txt; shots read: shot-room-start.png, shot-room-nosign.png)
+- The room was opened in Chrome as an --app window on the running window's own address. It was drawn (data-room 240,135):
+  shot-room-start.png shows the room, the cat and the thread.
+- After the wreck (a.txt deleted, b.txt edited in place), the room said "Deleted: 5 files, changed: 253 files. Tap the plant to put them
+  back." (shot-room-nosign.png).
+- 29 ArrowLeft brought NO "Go back to here" sign. data-knots was "228", ONE knot at the thread's right end.
+  - ui/moments.py merges changes under MERGE_SECONDS (600 s) apart into one moment, and a moment's time is its LAST change.
+  - Everything since the install (m6's steps, the project, the wreck) was that one moment, newer than the sign's 60 s.
+  - A go-back to it would put back nothing of the wreck in any case.
+- So no preview card and no go-back words were shot. This broke on my own script (room-shots.py stepped only by ArrowLeft).
+  Run 26 clicks the thread away from the knot.
+
+Not measured in this run: a person's own Mac; the pane's own screen after the quit; the parent's clone_out on a real Mac (run 26); row
+13's preview and go-back shots (run 26).

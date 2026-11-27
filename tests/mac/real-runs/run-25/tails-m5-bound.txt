@@ -1,0 +1,2 @@
+2026-11-22T23:55:47Z waiting for Installer to quit (at most 20s)
+2026-11-22T23:56:07Z Installer still open after 20s: the pane is not opened

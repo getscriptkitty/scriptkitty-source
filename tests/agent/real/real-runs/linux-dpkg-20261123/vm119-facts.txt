@@ -1,0 +1,54 @@
+2026-11-23T09:42:26Z
+13.8
+Debian 'dpkg' package management program version 1.22.22 (amd64).
+apt 3.0.4 (amd64)
+---- (a) what ScriptKitty leaves out of its watch (sk status), and the dpkg/apt folders
+Not kept
+  /var/cache                  caches can be made again
+  /var/lib/apt/lists          package lists can be downloaded again
+-rw-r----- 1 root root 0 Nov 15 03:05 /var/cache/apt/archives/lock
+-rw-r----- 1 root root 0 Nov 15 03:05 /var/lib/apt/lists/lock
+-rw-r----- 1 root root 0 Nov 23 08:25 /var/lib/dpkg/lock
+-rw-r----- 1 root root 0 Nov 23 08:23 /var/lib/dpkg/lock-frontend
+---- the tiny package
+dpkg-deb: building package 'sk-race-test' in '/root/sk-race-test.deb'.
+---- (b) the locks while a dpkg runs: who holds what (/proc/locks), and an fcntl F_GETLK from outside, timed
+/var/lib/dpkg/lock-frontend inode 5058:
+  /proc/locks: 9911: POSIX  ADVISORY  WRITE 1105 08:01:5058 0 EOF
+/var/lib/dpkg/lock inode 5059:
+  /proc/locks: 9910: POSIX  ADVISORY  WRITE 1105 08:01:5059 0 EOF
+F_GETLK /var/lib/dpkg/lock-frontend: held by pid 1105; 31.4 us a look (open, F_GETLK, close; 2000 looks)
+  pid 1105 is: dpkg -i /root/sk-race-test.deb
+F_GETLK /var/lib/dpkg/lock: held by pid 1105; 25.6 us a look (open, F_GETLK, close; 2000 looks)
+  pid 1105 is: dpkg -i /root/sk-race-test.deb
+dpkg -i exit (in the background): Setting up sk-race-test (1.0) ...
+after the dpkg ended, F_GETLK /var/lib/dpkg/lock-frontend: free
+after the dpkg ended, F_GETLK /var/lib/dpkg/lock: free
+---- (d) taking the lock ourselves: a process holds lock-frontend and lock (F_SETLK, as dpkg does) for 8 s
+holder: both locks taken
+dpkg -i while the locks are held: exit 2 after 0.00 s:
+  dpkg: error: dpkg frontend lock was locked by /usr/bin/python3.13 process with pid 1133
+  Note: removing the lock file is always wrong, can damage the locked area
+  and the entire system. See <https://wiki.debian.org/Teams/Dpkg/FAQ#db-lock>.
+apt-get remove (default DPkg::Lock::Timeout) while the locks are held: exit 100 after 0.01 s:
+  E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1133 (python3)
+  E: Unable to acquire the dpkg frontend lock (/var/lib/dpkg/lock-frontend), is another process using it?
+apt-get -o DPkg::Lock::Timeout=10 remove while the locks are held (released at about 8 s): exit 0 after 9.55 s:
+  Waiting for cache lock: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1133 (python3)...
+  Waiting for cache lock: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1133 (python3)...
+  Waiting for cache lock: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1133 (python3)...
+  Waiting for cache lock: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1133 (python3)...
+(apt.conf lines naming a lock above; none means apt's default)
+99:#  use of fork() may lead to deadlocks in the child."
+142:LOCK_FILE = "/var/run/unattended-upgrades.lock"
+789:class Unlocked:
+791:    Context manager for unlocking the apt lock while cache.commit() is run
+797:            apt_pkg.pkgsystem_unlock_inner()
+799:            # earlier python-apt used to leak lock
+800:            logging.warning("apt_pkg.pkgsystem_unlock() failed due to not "
+801:                            "holding the lock but trying to continue")
+806:        apt_pkg.pkgsystem_lock_inner()
+2236:    # lock for the shutdown check
+2237:    shutdown_lock = apt_pkg.get_lock(LOCK_FILE)
+2238:    if shutdown_lock < 0:
+sk-race-test state after (d) above

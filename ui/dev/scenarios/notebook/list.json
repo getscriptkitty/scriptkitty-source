@@ -1,0 +1,235 @@
+{
+  "ok": true,
+  "groups": [
+    {
+      "id": 2001,
+      "t0": -5400,
+      "t1": -5399,
+      "who": {
+        "pid": 4400,
+        "comm": "rm",
+        "argv": [
+          "rm",
+          "notes.txt"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4400,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "rm"
+      ],
+      "counts": {
+        "delete": 1
+      },
+      "bytes": 1200,
+      "where": "/home/sam/shop",
+      "paths": [
+        "/home/sam/shop/notes.txt"
+      ],
+      "n": 1,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 2002,
+      "t0": -4000,
+      "t1": -3999,
+      "who": {
+        "pid": 4410,
+        "comm": "sed",
+        "argv": [
+          "sed",
+          "-i",
+          "s/a/b/",
+          "src/app.js"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4410,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "sed"
+      ],
+      "counts": {
+        "change": 1
+      },
+      "bytes": 7400,
+      "where": "/home/sam/shop/src",
+      "paths": [
+        "/home/sam/shop/src/app.js"
+      ],
+      "n": 1,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 2003,
+      "t0": -3000,
+      "t1": -2999,
+      "who": {
+        "pid": 4420,
+        "comm": "mv",
+        "argv": [
+          "mv",
+          "old.sql",
+          "archive.sql"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4420,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "mv"
+      ],
+      "counts": {
+        "rename": 1
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop",
+      "paths": [
+        "/home/sam/shop/old.sql"
+      ],
+      "n": 1,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 2004,
+      "t0": -2000,
+      "t1": -1999,
+      "who": {
+        "pid": 4430,
+        "comm": "npm",
+        "argv": [
+          "npm",
+          "install"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4430,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "npm"
+      ],
+      "counts": {
+        "create": 2
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop/node_modules",
+      "paths": [
+        "/home/sam/shop/node_modules/a/index.js"
+      ],
+      "n": 2,
+      "destructive": false,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 2005,
+      "t0": -1500,
+      "t1": -1500,
+      "who": {},
+      "by": [],
+      "counts": {},
+      "bytes": 0,
+      "where": "",
+      "paths": [],
+      "n": 1,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false,
+      "kinds": [
+        "cloud"
+      ],
+      "cloud_admin": true,
+      "cloud_who": "unknown",
+      "cloud": [
+        {
+          "verb": "deleted",
+          "host": "api.example.com",
+          "path": "/bucket/item-7",
+          "kept": true
+        }
+      ]
+    },
+    {
+      "id": 2010,
+      "t0": -1200,
+      "t1": -1190,
+      "who": {},
+      "by": [],
+      "counts": {
+        "change": 150
+      },
+      "bytes": 0,
+      "where": "C:\\Users\\sam\\AppData\\Local\\Temp",
+      "paths": [
+        "C:\\Users\\sam\\AppData\\Local\\Temp\\a.tmp",
+        "C:\\Users\\sam\\AppData\\Local\\Temp\\b.tmp"
+      ],
+      "n": 150,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 2011,
+      "t0": -900,
+      "t1": -880,
+      "who": {},
+      "by": [],
+      "counts": {
+        "delete": 12,
+        "change": 40
+      },
+      "bytes": 0,
+      "where": "C:\\Users\\sam\\AppData\\Local\\Microsoft\\Edge\\User Data",
+      "paths": [
+        "C:\\Users\\sam\\AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Cache\\f_1"
+      ],
+      "n": 52,
+      "destructive": true,
+      "lost": 1,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 2012,
+      "t0": -600,
+      "t1": -590,
+      "who": {},
+      "by": [],
+      "counts": {
+        "change": 24
+      },
+      "bytes": 0,
+      "where": "C:\\Users\\sam\\AppData\\Local\\Packages",
+      "paths": [
+        "C:\\Users\\sam\\AppData\\Local\\Packages\\x\\y.dat"
+      ],
+      "n": 24,
+      "destructive": true,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    }
+  ]
+}

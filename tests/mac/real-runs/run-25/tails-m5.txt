@@ -1,0 +1,47 @@
+== pre (2026-11-22T23:54:48Z): System Settings closed
+No matching processes belonging to you were found
+System Settings processes: 
+none
+== the waiter's label disabled for uid 501: launchctl disable gui/501/com.scriptkitty.fda-pane
+(rc 0)
+print-disabled: 		"com.scriptkitty.fda-pane" => disabled
+== probe: sudo launchctl bootstrap gui/501 /private/tmp/sk-probe-pane.plist (a job of the same label)
+Bootstrap failed: 5: Input/output error
+(rc 5)
+== with Installer on its last page (2026-11-22T23:55:47Z)
+Installer: 7448 Installer
+the waiter job (launchctl print gui/501/com.scriptkitty.fda-pane): 
+  -> not loaded
+the waiter processes:  8517     1 root             Sun Nov 22 23:55:38 2026     sudo -u #501 /bin/bash /Library/Application Support/ScriptKitty/fda-pane.sh --detached
+ 8521  8517 runner           Sun Nov 22 23:55:38 2026     /bin/bash /Library/Application Support/ScriptKitty/fda-pane.sh --detached
+its log (/private/tmp/scriptkitty-fda-pane.log):
+2026-11-22T23:55:38Z started detached, as runner: launchd did not take the job
+2026-11-22T23:55:38Z waiting for Installer to quit (at most 1800s)
+the install log's last lines:
+
+One step only you can do: give ScriptKitty Full Disk Access, or macOS may keep it out of Documents,
+Desktop, Downloads and iCloud Drive. In System Settings > Privacy & Security > Full Disk Access, press +,
+then Command-Shift-G, paste this path, press Return and then Open:
+    /Library/Application Support/ScriptKitty/ScriptKitty
+It shows in the list as ScriptKitty. Then run: sudo sk restart
+
+This is a prototype. Do not install it on a machine you care about.
+System Settings processes: 
+none
+== SK_TEST_PANE_WAIT=20 /bin/bash '/Library/Application Support/ScriptKitty/fda-pane.sh' as runner, Installer open (2026-11-22T23:55:47Z)
+2026-11-22T23:55:47Z waiting for Installer to quit (at most 20s)
+2026-11-22T23:56:07Z Installer still open after 20s: the pane is not opened
+(rc 0, 20 s)
+Installer still running after it: 7448 Installer
+System Settings processes after it: 
+none
+== after Close (2026-11-22T23:57:14Z)
+System Settings processes (start): 12178 Sun Nov 22 23:57:12 2026    
+the detached waiter now: none: ended
+its log:
+2026-11-22T23:55:38Z started detached, as runner: launchd did not take the job
+2026-11-22T23:55:38Z waiting for Installer to quit (at most 1800s)
+2026-11-22T23:57:12Z Installer has quit: opening Full Disk Access
+== the label enabled again
+(rc 0)
+print-disabled: 		"com.scriptkitty.fda-pane" => enabled

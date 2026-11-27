@@ -1,0 +1,310 @@
+{
+  "answer": {
+    "groups": [
+      {
+        "by": [
+          "python3",
+          "mkdir",
+          "bash",
+          "head",
+          "bash"
+        ],
+        "by_sk": false,
+        "bytes": 16384,
+        "counts": {
+          "change": 1,
+          "create": 5,
+          "mkdir": 2,
+          "rename": 1
+        },
+        "destructive": true,
+        "id": 122,
+        "lost": 0,
+        "n": 9,
+        "paths": [
+          "/usr/local/lib/scriptkitty/__pycache__/cli.cpython-313.pyc.140571034394544",
+          "/usr/local/lib/scriptkitty/__pycache__/cli.cpython-313.pyc.140571034394544",
+          "/home/bench/fx-project",
+          "/home/bench/fx-project/src",
+          "/home/bench/fx-project/notes.txt",
+          "/home/bench/fx-project/src/app.py",
+          "/home/bench/fx-project/data.bin",
+          "/home/bench/fx-project/data.bin",
+          "/etc/sk-fx.conf"
+        ],
+        "t0": 1794505375.9874,
+        "t1": 1794505376.2598,
+        "undone": false,
+        "where": "/",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "rm"
+        ],
+        "by_sk": false,
+        "bytes": 29,
+        "counts": {
+          "delete": 1
+        },
+        "destructive": true,
+        "id": 132,
+        "lost": 0,
+        "n": 1,
+        "paths": [
+          "/home/bench/fx-project/notes.txt"
+        ],
+        "t0": 1794505381.3795,
+        "t1": 1794505381.3795,
+        "undone": false,
+        "where": "/home/bench/fx-project/notes.txt",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "bash"
+        ],
+        "by_sk": false,
+        "bytes": 30,
+        "counts": {
+          "change": 1
+        },
+        "destructive": true,
+        "id": 133,
+        "lost": 0,
+        "n": 1,
+        "paths": [
+          "/home/bench/fx-project/src/app.py"
+        ],
+        "t0": 1794505386.3876,
+        "t1": 1794505386.3876,
+        "undone": false,
+        "where": "/home/bench/fx-project/src/app.py",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "bash"
+        ],
+        "by_sk": false,
+        "bytes": 0,
+        "counts": {
+          "create": 1
+        },
+        "destructive": false,
+        "id": 134,
+        "lost": 0,
+        "n": 1,
+        "paths": [
+          "/home/bench/fx-project/new-after.txt"
+        ],
+        "t0": 1794505391.3973,
+        "t1": 1794505391.3973,
+        "undone": false,
+        "where": "/home/bench/fx-project/new-after.txt",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "mkdir",
+          "bash",
+          "head",
+          "bash"
+        ],
+        "by_sk": false,
+        "bytes": 16384,
+        "counts": {
+          "change": 1,
+          "create": 4,
+          "mkdir": 2
+        },
+        "destructive": true,
+        "id": 150,
+        "lost": 0,
+        "n": 7,
+        "paths": [
+          "/home/bench/fx-project",
+          "/home/bench/fx-project/src",
+          "/home/bench/fx-project/notes.txt",
+          "/home/bench/fx-project/src/app.py",
+          "/home/bench/fx-project/data.bin",
+          "/home/bench/fx-project/data.bin",
+          "/etc/sk-fx.conf"
+        ],
+        "t0": 1794505416.5204,
+        "t1": 1794505416.5305,
+        "undone": false,
+        "where": "/",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "rm"
+        ],
+        "by_sk": false,
+        "bytes": 29,
+        "counts": {
+          "delete": 1
+        },
+        "destructive": true,
+        "id": 158,
+        "lost": 0,
+        "n": 1,
+        "paths": [
+          "/home/bench/fx-project/notes.txt"
+        ],
+        "t0": 1794505421.6485,
+        "t1": 1794505421.6485,
+        "undone": false,
+        "where": "/home/bench/fx-project/notes.txt",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "bash"
+        ],
+        "by_sk": false,
+        "bytes": 30,
+        "counts": {
+          "change": 1
+        },
+        "destructive": true,
+        "id": 159,
+        "lost": 0,
+        "n": 1,
+        "paths": [
+          "/home/bench/fx-project/src/app.py"
+        ],
+        "t0": 1794505426.6566,
+        "t1": 1794505426.6566,
+        "undone": false,
+        "where": "/home/bench/fx-project/src/app.py",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      },
+      {
+        "by": [
+          "bash"
+        ],
+        "by_sk": false,
+        "bytes": 0,
+        "counts": {
+          "create": 1
+        },
+        "destructive": false,
+        "id": 160,
+        "lost": 0,
+        "n": 1,
+        "paths": [
+          "/home/bench/fx-project/new-after.txt"
+        ],
+        "t0": 1794505431.6607,
+        "t1": 1794505431.6607,
+        "undone": false,
+        "where": "/home/bench/fx-project/new-after.txt",
+        "who": {
+          "argv": [
+            "/usr/sbin/qemu-ga"
+          ],
+          "cgroup": "/system.slice/qemu-guest-agent.service",
+          "comm": "qemu-ga",
+          "parents": [],
+          "pgid": 692,
+          "pid": 692,
+          "sid": 692,
+          "tty": 0,
+          "uid": 0
+        }
+      }
+    ],
+    "ok": true
+  },
+  "request": {
+    "all": true,
+    "cmd": "list",
+    "limit": 30
+  }
+}

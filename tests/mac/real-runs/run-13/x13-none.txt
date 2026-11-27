@@ -1,0 +1,42 @@
+== none
+daemon bootstrap rc 0
+agent bootstrap rc 0
+== the shipped Python as a root LaunchDaemon
+READ   /Users/runner/Library/Safari (7 entries)
+READ   /Users/runner/Library/Mail (1 entries)
+READ   /Users/runner/Library/Messages (6 entries)
+READ   /Users/runner/Library/Application Support/com.apple.TCC (1 entries, TCC.db read: b'SQLite')
+READ   /Users/runner/Library/Containers/com.apple.Safari (2 entries)
+READ   /Users/runner/Library/Cookies (0 entries)
+READ   /Users/runner/Documents (1 entries)
+READ   /Users/runner/Desktop (1 entries)
+READ   /Users/runner/Downloads (1 entries)
+READ   /Library/Application Support/com.apple.TCC (2 entries, TCC.db read: b'SQLite')
+== the shipped Python as the person's LaunchAgent
+READ   /Users/runner/Library/Safari (7 entries)
+READ   /Users/runner/Library/Mail (1 entries)
+READ   /Users/runner/Library/Messages (6 entries)
+READ   /Users/runner/Library/Application Support/com.apple.TCC (1 entries, TCC.db read: b'SQLite')
+READ   /Users/runner/Library/Containers/com.apple.Safari (2 entries)
+READ   /Users/runner/Library/Cookies (0 entries)
+READ   /Users/runner/Documents (1 entries)
+READ   /Users/runner/Desktop (1 entries)
+READ   /Users/runner/Downloads (1 entries)
+READ   /Library/Application Support/com.apple.TCC (2 entries, TCC.db read: b'SQLite')
+== processes
+ 3456     1 root             /Library/Application Support/ScriptKitty/ScriptKitty
+ 3458  3456 root             /Library/Application Support/ScriptKitty/python/bin/python3 -E -s -u /Library/Application Support/ScriptKitty/mac.py serve
+ 3482     1 runner           /Library/Application Support/ScriptKitty/python/bin/python3 /Library/Application Support/ScriptKitty/ui/tray.py
+== sk status
+diary: 0 lines, last number 0
+service: no status file
+snapshots listed: 0, taken by us: 0
+== the delete of /Users/runner/Library/Safari/sk-x13-none.txt: no diary line
+== notes
+Traceback (most recent call last):
+  File "/Users/runner/work/scriptkitty/scriptkitty/tests/mac/real/diary.py", line 78, in <module>
+    sys.exit(main(sys.argv))
+             ~~~~^^^^^^^^^^
+  File "/Users/runner/work/scriptkitty/scriptkitty/tests/mac/real/diary.py", line 42, in main
+    after = int(a[2])
+ValueError: invalid literal for int() with base 10: ''

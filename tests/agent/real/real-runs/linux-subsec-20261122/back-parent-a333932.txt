@@ -1,0 +1,84 @@
+sk-lin-fresh
+2026-11-22T07:29:20Z
+6.12.101+deb13-cloud-amd64
+pre gap 0ms size 3000: absent; WRONG | Put nothing back in 0.1 s. | Bookmark saved: m1578  (use it with: sk back m1578) | Not looked at, because noth
+pre gap 4ms size 3000: SHA equal; ok | Put back 1 file (3.0 KB) in under 0.1 s. | To take this back:  sk back m1582   (how things are now is bookmark
+post gap 0ms size 3000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1590  (use it with: sk back m1590) | Not looked at, becaus
+post gap 10ms size 3000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1595  (use it with: sk back m1595) | Not looked at, becaus
+post gap 100ms size 3000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1599  (use it with: sk back m1599) | Not looked at, becaus
+pre gap 0ms size 20000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1603  (use it with: sk back m1603) | Not looked at, becaus
+pre gap 4ms size 20000: SHA equal; ok | Put back 1 file (20.0 KB) in under 0.1 s. | To take this back:  sk back m1606   (how things are now is bookmar
+post gap 0ms size 20000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1614  (use it with: sk back m1614) | Not looked at, becaus
+post gap 10ms size 20000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1618  (use it with: sk back m1618) | Not looked at, becaus
+post gap 100ms size 20000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1622  (use it with: sk back m1622) | Not looked at, becaus
+pre gap 0ms size 100000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1627  (use it with: sk back m1627) | Not looked at, becaus
+pre gap 4ms size 100000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1631  (use it with: sk back m1631) | Not looked at, becaus
+post gap 0ms size 100000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1635  (use it with: sk back m1635) | Not looked at, becaus
+post gap 10ms size 100000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1639  (use it with: sk back m1639) | Not looked at, becaus
+post gap 100ms size 100000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1643  (use it with: sk back m1643) | Not looked at, becaus
+pre gap 0ms size 3000000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1647  (use it with: sk back m1647) | Not looked at, becaus
+pre gap 4ms size 3000000: SHA equal; ok | Put back 1 file (3.0 MB) in under 0.1 s. | To take this back:  sk back m1650   (how things are now is bookmark
+post gap 0ms size 3000000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1657  (use it with: sk back m1657) | Not looked at, becaus
+post gap 10ms size 3000000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1661  (use it with: sk back m1661) | Not looked at, becaus
+post gap 100ms size 3000000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1666  (use it with: sk back m1666) | Not looked at, becaus
+pre gap 0ms size 3000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1670  (use it with: sk back m1670) | Not looked at, becaus
+pre gap 4ms size 3000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1675  (use it with: sk back m1675) | Not looked at, becaus
+post gap 0ms size 3000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1679  (use it with: sk back m1679) | Not looked at, becaus
+post gap 10ms size 3000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1684  (use it with: sk back m1684) | Not looked at, becaus
+post gap 100ms size 3000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1688  (use it with: sk back m1688) | Not looked at, becaus
+pre gap 0ms size 20000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1693  (use it with: sk back m1693) | Not looked at, becaus
+pre gap 4ms size 20000: SHA equal; ok | Put back 1 file (20.0 KB) in under 0.1 s. | To take this back:  sk back m1697   (how things are now is bookmar
+post gap 0ms size 20000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1705  (use it with: sk back m1705) | Not looked at, becaus
+post gap 10ms size 20000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1709  (use it with: sk back m1709) | Not looked at, becaus
+post gap 100ms size 20000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1713  (use it with: sk back m1713) | Not looked at, becaus
+pre gap 0ms size 100000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1717  (use it with: sk back m1717) | Not looked at, becaus
+pre gap 4ms size 100000: SHA equal; ok | Put back 1 file (100 KB) in under 0.1 s. | To take this back:  sk back m1720   (how things are now is bookmark
+post gap 0ms size 100000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1728  (use it with: sk back m1728) | Not looked at, becaus
+post gap 10ms size 100000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1732  (use it with: sk back m1732) | Not looked at, becaus
+post gap 100ms size 100000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1737  (use it with: sk back m1737) | Not looked at, becaus
+pre gap 0ms size 3000000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1741  (use it with: sk back m1741) | Not looked at, becaus
+pre gap 4ms size 3000000: SHA equal; ok | Put back 1 file (3.0 MB) in under 0.1 s. | To take this back:  sk back m1744   (how things are now is bookmark
+post gap 0ms size 3000000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1751  (use it with: sk back m1751) | Not looked at, becaus
+post gap 10ms size 3000000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1755  (use it with: sk back m1755) | Not looked at, becaus
+post gap 100ms size 3000000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1759  (use it with: sk back m1759) | Not looked at, becaus
+pre gap 0ms size 3000: SHA equal; ok | Put back 1 file (3.0 KB) in under 0.1 s. | To take this back:  sk back m1762   (how things are now is bookmark
+pre gap 4ms size 3000: SHA equal; ok | Put back 1 file (3.0 KB) in under 0.1 s. | To take this back:  sk back m1769   (how things are now is bookmark
+post gap 0ms size 3000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1777  (use it with: sk back m1777) | Not looked at, becaus
+post gap 10ms size 3000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1781  (use it with: sk back m1781) | Not looked at, becaus
+post gap 100ms size 3000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1785  (use it with: sk back m1785) | Not looked at, becaus
+pre gap 0ms size 20000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1789  (use it with: sk back m1789) | Not looked at, becaus
+pre gap 4ms size 20000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1793  (use it with: sk back m1793) | Not looked at, becaus
+post gap 0ms size 20000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1797  (use it with: sk back m1797) | Not looked at, becaus
+post gap 10ms size 20000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1801  (use it with: sk back m1801) | Not looked at, becaus
+post gap 100ms size 20000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1805  (use it with: sk back m1805) | Not looked at, becaus
+pre gap 0ms size 100000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1809  (use it with: sk back m1809) | Not looked at, becaus
+pre gap 4ms size 100000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1814  (use it with: sk back m1814) | Not looked at, becaus
+post gap 0ms size 100000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1818  (use it with: sk back m1818) | Not looked at, becaus
+post gap 10ms size 100000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1822  (use it with: sk back m1822) | Not looked at, becaus
+post gap 100ms size 100000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1826  (use it with: sk back m1826) | Not looked at, becaus
+pre gap 0ms size 3000000: SHA equal; ok | Put back 1 file (3.0 MB) in under 0.1 s. | To take this back:  sk back m1829   (how things are now is bookmark
+pre gap 4ms size 3000000: absent; WRONG | Put nothing back in under 0.1 s. | Bookmark saved: m1836  (use it with: sk back m1836) | Not looked at, becaus
+post gap 0ms size 3000000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1840  (use it with: sk back m1840) | Not looked at, becaus
+post gap 10ms size 3000000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1844  (use it with: sk back m1844) | Not looked at, becaus
+post gap 100ms size 3000000: absent; ok | Put nothing back in under 0.1 s. | Bookmark saved: m1848  (use it with: sk back m1848) | Not looked at, becaus
+SUMMARY (right / trials)  pre = came back with equal SHA-256; post = correctly left alone
+post gap 0ms size 3000: 3 of 3
+post gap 0ms size 20000: 3 of 3
+post gap 0ms size 100000: 3 of 3
+post gap 0ms size 3000000: 3 of 3
+post gap 10ms size 3000: 3 of 3
+post gap 10ms size 20000: 3 of 3
+post gap 10ms size 100000: 3 of 3
+post gap 10ms size 3000000: 3 of 3
+post gap 100ms size 3000: 3 of 3
+post gap 100ms size 20000: 3 of 3
+post gap 100ms size 100000: 3 of 3
+post gap 100ms size 3000000: 3 of 3
+pre gap 0ms size 3000: 1 of 3
+pre gap 0ms size 20000: 0 of 3
+pre gap 0ms size 100000: 0 of 3
+pre gap 0ms size 3000000: 1 of 3
+pre gap 4ms size 3000: 2 of 3
+pre gap 4ms size 20000: 2 of 3
+pre gap 4ms size 100000: 1 of 3
+pre gap 4ms size 3000000: 2 of 3

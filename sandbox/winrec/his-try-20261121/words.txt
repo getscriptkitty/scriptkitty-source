@@ -1,0 +1,49 @@
+His-try rehearsal, VM 118 (Windows 11 Enterprise LTSC Evaluation, build 26100), 21 Nov 2026, installer 0.2.537 built from main at
+41ab52b (12,080,559 bytes, SHA-256 4db7ee5bc40d5df2e2d5405d7b61f352a54d847b5b90eb967d44786b17ce9328, equal on the Pi and on the VM).
+VM rolled back to fresh-dev-desktop; dev made an administrator with auto sign-in (a person's own PC). The file kept its download name and
+carried ZoneId=3 (set by hand: there is no public download), and was opened by a double-click in Explorer's Downloads, as dev.
+Words below are read from the screen (shots/*.png; one line per line on screen).
+
+[SmartScreen, first view] 16:38
+Windows protected your PC
+Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.
+More info
+(button) Don't run
+
+[SmartScreen, after More info]
+App: ScriptKitty-Setup-0.2.537.exe
+Publisher: Unknown publisher
+(buttons) Run anyway | Don't run
+
+[UAC, after Run anyway]
+User Account Control
+Do you want to allow this app from an unknown publisher to make changes to your device?
+ScriptKitty-Setup-0.2.537.exe
+Publisher: Unknown
+File origin: Hard drive on this computer
+Show more details (link, not opened)
+(an administrator account: no password box; buttons Yes / No, the focus on No)
+
+[Setup, first page]
+ScriptKitty Setup (title bar)
+Welcome to ScriptKitty Setup
+This puts ScriptKitty on this computer: a diary of every change to your files, with the old version kept first, so a change can be undone.
+It runs quietly in the background and puts a cat in the notification area. Removing it later leaves the diary and the kept old versions in place.
+(buttons) Install | Cancel
+
+[Setup, last page] 16:38:58 (Install clicked 16:38:39: 19 s, from the 1-a-second frames)
+Completing ScriptKitty Setup
+ScriptKitty is on and keeping old versions of your files now.
+The cat lives in the notification area, bottom right (click the little arrow if you do not see it). Double-click it to open the window, or find ScriptKitty in the Start menu.
+(buttons) < Back | Finish | Cancel
+
+After Finish: the cat was in the notification-area flyout; a double-click opened the room in about 10 s (cat asleep).
+Pretend agent (tools/pretend-agent, double-clicked .cmd files): setup 6 files; 30 s later wreck (recipes\ with 2 files, project\README.md and
+shopping-list.txt deleted, notes.txt replaced by a rename). The room: plant knocked over, cat awake on the rug, no words until a tap.
+One tap on the plant: "They are back." Step 3: "All 6 files are back, each exactly as it was."; SHA-256 of the 6 files on the VM equal
+to the same files made on the Pi.
+Settings > Apps > Installed apps: "ScriptKitty 0.2.537 | ScriptKitty | 11/21/2026 22.7 MB"; ... > Uninstall; Windows: "This app and its
+related info will be uninstalled." Uninstall; UAC for Uninstall.exe, Yes; the uninstaller's first page (its last line half cut off at the
+bottom of the box); Uninstall; "Uninstallation Complete" about a minute later; the room window closed itself and the cat left the tray.
+After: no Program Files folder, no Apps entry, no task, no process, 0 shadow copies; C:\ProgramData\ScriptKitty and C:\.scriptkitty stay
+(as the page says); the 6 files still equal.

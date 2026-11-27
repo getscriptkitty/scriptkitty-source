@@ -1,0 +1,18 @@
+ok    sk command installed
+ok    service running (launchd)
+ok    first look done: 26372 files under /Users covered, 0 s after the checks began
+ok    sk status answers
+ok    no snapshot, and sk status says 24560 files have a copy kept for an edit inside them (and not that edits can't be undone)
+mark: m726 (no snapshot could be taken; edits made inside files are covered by the copy kept of each file)
+ok    bookmark taken (m726)
+ok    the bookmark covers in-place edits (an APFS snapshot, or row m1's copies): m726 (no snapshot could be taken; edits made inside files are covered by the copy kept of each file)
+ok    the diary has the delete of f1.txt
+ok    the diary has the in-place change of f3.txt
+ok    sk back m726 exit 0
+ok    all       11 files back, every SHA-256 equal
+ok    the file made after the bookmark was left as it is
+ok    the go-back left ~/Library and the Photos library alone (2 of macOS's and apps' own files)
+ok    sk undo 761 put f6.txt back, same SHA-256
+ok    sk window started
+ok    screenshot of the screen with the window
+16 ok, 0 FAIL

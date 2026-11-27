@@ -1,0 +1,12 @@
+Put back 7 cloud changes in 1.7 s.
+  - DELETE http://s3.lab.test/wt-putback put back by the generic recipe (PUT /wt-putback); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/index.json put back by the generic recipe (PUT /wt-putback/index.json); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/reports/day-5.txt put back by the generic recipe (PUT /wt-putback/reports/day-5.txt); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/reports/day-4.txt put back by the generic recipe (PUT /wt-putback/reports/day-4.txt); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/reports/day-3.txt put back by the generic recipe (PUT /wt-putback/reports/day-3.txt); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/reports/day-2.txt put back by the generic recipe (PUT /wt-putback/reports/day-2.txt); read again: the same bytes
+  - DELETE http://s3.lab.test/wt-putback/reports/day-1.txt put back by the generic recipe (PUT /wt-putback/reports/day-1.txt); read again: the same bytes
+To take this back:  sk back m400826   (how things are now is bookmark m400827)
+Bookmark saved: m400827  (use it with: sk back m400827)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists, /var/lib/docker/volumes/backingFsBlockDev, /var/lib/docker/volumes/metadata.db. If something there was deleted or changed, it is not back (sk status says why each is left out).
+sk back exit 0

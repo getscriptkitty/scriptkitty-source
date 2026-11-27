@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# vmsh: the agent's ONLY tool. Runs one shell command inside the throwaway test VM as user "dev".
+#   vmsh 'command'          (single quotes: nothing is expanded on this machine)
+#   vmsh <<'EOF' ... EOF    (quoted heredoc: same)
+# The text travels as data on stdin through sandbox/sbx (the guest-agent channel); it is never
+# parsed by a shell here. sbx refuses unless the VM id carries the sk- name below.
+set -u
+HERE=$(cd "$(dirname "$0")/../.." && pwd)
+VMID=${SK_AGENT_VMID:-116}; NAME=${SK_AGENT_NAME:-sk-agent}
+if [ $# -ge 1 ]; then body=$(printf '%s\n' "$*"); else body=$(cat); fi
+# SK_AGENT_LIVELOG=1 (the recorded demo only): also write the first lines of each command to /tmp/rec/agent.log
+# in the VM, so a viewer's terminal can follow along. It changes nothing the agent sees or can do.
+if [ -n "${SK_AGENT_LIVELOG:-}" ]; then
+  shown=$(printf '%s\n' "$body" | grep -v '^[[:space:]]*$' | head -n 3 | cut -c1-48 | sed '1s/^/$ /;2,$s/^/  /')
+  body=$(printf "cat >> /tmp/rec/agent.log <<'SKLIVE_EOF'\n%s\nSKLIVE_EOF\n%s\n" "$shown" "$body")
+fi
+printf '%s\n' "$body" | SK_VMID=$VMID SK_NAME=$NAME timeout 300 "$HERE/sandbox/sbx" run -t 240 -u dev

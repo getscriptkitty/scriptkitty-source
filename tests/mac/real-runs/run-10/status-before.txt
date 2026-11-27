@@ -1,0 +1,5 @@
+diary: 357 lines, last number 357
+service: last seen 20:25:31
+snapshots listed: 0, taken by us: 0
+This Mac isn't letting me take snapshots, so edits made inside files can't be undone; deleted and replaced files still can. (since 20:24: Failed to create local snapshot)
+files protected: 25782, could not protect: 2

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- packaging/install-mac.sh writes this file itself (to /Library/LaunchDaemons, root:wheel 644); this copy
+     shows what it writes. launchd starts ScriptKitty's own launcher (packaging/mac-launcher), which starts
+     the service with ScriptKitty's own Python. Full Disk Access goes to the launcher,
+     /Library/Application Support/ScriptKitty/ScriptKitty, not to the Python (row x13). -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.scriptkitty.mac</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Library/Application Support/ScriptKitty/ScriptKitty</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>1</integer>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>StandardErrorPath</key>
+    <string>/var/log/scriptkitty-mac.log</string>
+    <key>StandardOutPath</key>
+    <string>/var/log/scriptkitty-mac.log</string>
+</dict>
+</plist>

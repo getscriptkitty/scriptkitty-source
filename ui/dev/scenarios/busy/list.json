@@ -1,0 +1,184 @@
+{
+  "ok": true,
+  "groups": [
+    {
+      "id": 1001,
+      "t0": -18000,
+      "t1": -17990,
+      "who": {
+        "pid": 3201,
+        "comm": "npm",
+        "argv": [
+          "npm",
+          "install"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 3201,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "npm",
+        "node"
+      ],
+      "counts": {
+        "create": 25
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop/node_modules",
+      "paths": [
+        "/home/sam/shop/node_modules/left-pad/index.js",
+        "/home/sam/shop/node_modules/left-pad/package.json"
+      ],
+      "n": 25,
+      "destructive": false,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 1030,
+      "t0": -9000,
+      "t1": -8990,
+      "who": {
+        "pid": 3340,
+        "comm": "git",
+        "argv": [
+          "git",
+          "pull"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 3340,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "git"
+      ],
+      "counts": {
+        "create": 6
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop/src",
+      "paths": [
+        "/home/sam/shop/src/cart.js",
+        "/home/sam/shop/src/checkout.js"
+      ],
+      "n": 6,
+      "destructive": false,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 1100,
+      "t0": -19,
+      "t1": -14,
+      "who": {
+        "pid": 4200,
+        "comm": "npm",
+        "argv": [
+          "npm",
+          "run",
+          "build"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4200,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "npm",
+        "node"
+      ],
+      "counts": {
+        "create": 14
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop/dist",
+      "paths": [
+        "/home/sam/shop/dist/main.js",
+        "/home/sam/shop/dist/main.css"
+      ],
+      "n": 14,
+      "destructive": false,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 1114,
+      "t0": -12,
+      "t1": -8,
+      "who": {
+        "pid": 4210,
+        "comm": "tsc",
+        "argv": [
+          "tsc",
+          "-p",
+          "."
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4210,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "tsc",
+        "node"
+      ],
+      "counts": {
+        "create": 9
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop/dist",
+      "paths": [
+        "/home/sam/shop/dist/cart.js"
+      ],
+      "n": 9,
+      "destructive": false,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    },
+    {
+      "id": 1123,
+      "t0": -6,
+      "t1": -1,
+      "who": {
+        "pid": 4230,
+        "comm": "webpack",
+        "argv": [
+          "webpack",
+          "--watch"
+        ],
+        "uid": 1000,
+        "sid": 3900,
+        "pgid": 4230,
+        "tty": "pts/1",
+        "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+      },
+      "by": [
+        "webpack",
+        "node"
+      ],
+      "counts": {
+        "create": 5
+      },
+      "bytes": 0,
+      "where": "/home/sam/shop/dist",
+      "paths": [
+        "/home/sam/shop/dist/vendor.js"
+      ],
+      "n": 5,
+      "destructive": false,
+      "lost": 0,
+      "undone": false,
+      "by_sk": false
+    }
+  ]
+}

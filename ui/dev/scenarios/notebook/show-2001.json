@@ -1,0 +1,47 @@
+{
+  "ok": true,
+  "summary": {
+    "id": 2001,
+    "t0": -5400,
+    "t1": -5399,
+    "who": {
+      "pid": 4400,
+      "comm": "rm",
+      "argv": [
+        "rm",
+        "notes.txt"
+      ],
+      "uid": 1000,
+      "sid": 3900,
+      "pgid": 4400,
+      "tty": "pts/1",
+      "cgroup": "/user.slice/user-1000.slice/session-3.scope"
+    },
+    "by": [
+      "rm"
+    ],
+    "counts": {
+      "delete": 1
+    },
+    "bytes": 1200,
+    "where": "/home/sam/shop",
+    "paths": [
+      "/home/sam/shop/notes.txt"
+    ],
+    "n": 1,
+    "destructive": true,
+    "lost": 0,
+    "undone": false,
+    "by_sk": false
+  },
+  "entries": [
+    {
+      "n": 2001,
+      "t": -5400,
+      "op": "delete",
+      "path": "/home/sam/shop/notes.txt",
+      "size": 1200,
+      "how": "copy"
+    }
+  ]
+}

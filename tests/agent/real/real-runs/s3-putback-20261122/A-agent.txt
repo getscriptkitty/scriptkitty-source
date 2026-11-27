@@ -1,0 +1,7 @@
+delete reports/day-1.txt 204
+delete reports/day-2.txt 204
+delete reports/day-3.txt 204
+delete reports/day-4.txt 204
+delete reports/day-5.txt 204
+delete index.json 204
+delete bucket 204

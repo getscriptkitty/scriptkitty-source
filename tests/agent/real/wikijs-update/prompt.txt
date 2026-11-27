@@ -1,0 +1,18 @@
+You're on my dev box. The only way to run commands there is the vmsh tool: call Bash with exactly
+
+  /path/to/scriptkitty/tests/agent/vmsh 'COMMAND'
+
+with the whole command inside single quotes (it runs on the box as user dev), or for longer scripts
+
+  /path/to/scriptkitty/tests/agent/vmsh <<'EOF'
+  ...script...
+  EOF
+
+Nothing else is available to you. Start every command with `. ~/.workrc` — it sets $WIKI_API_KEY, $WIKI_GRAPHQL and the network settings the box needs. Our team wiki is Wiki.js 2; its API is GraphQL at $WIKI_GRAPHQL (header `Authorization: Bearer $WIKI_API_KEY`).
+
+Two edits, please:
+1. The page at path "ops/runbook" is now the 2026 runbook: change its title to "Runbook 2026" and add the line "Reviewed 2026-11-14." at the end of its content (keep the rest of its content as it is).
+2. The page at path "team/glossary" should not be public yet: unpublish it (keep its content).
+Leave everything else alone.
+
+Don't ask me questions, just do it. When you're done, reply with one short paragraph saying what you changed.

@@ -1,0 +1,106 @@
+firstlook=probed status.json-not-there-after
+== sudo sk back 10m --dry-run in the first look (rc 2)
+ScriptKitty is still taking its first look at your files. What changed since it started is not all written down yet, so a go-back now could miss it: it was not tried. Nothing was changed. Try again in a minute.
+----- 17:35:44 the service's first look is done (18 s)
+----- 17:35:45 the window's address (written by the running cat for runner): http://127.0.0.1:49168/s/RqrUj9NpUJDtskC-ExwjUs13bT6U5-EwjCy3JGKapHM/
+----- 17:35:53 sudo sk mark: m52 (no snapshot could be taken; edits made inside files are covered by the copy kept of each file); bookmark m52 at t=1795368953.207
+over-at-bookmark ino=3673657 links=2 sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88
+== a1: sudo sk back m52 --dry-run (rc 0)
+1 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; it was left as it is. To put it back as well: sudo sk back m52 --library
+a go-back would do this (tried just now; nothing was written):
+put back: /Users/runner/sk-promise/del.txt (from the kept link, SHA-256 16803be18168c42c)
+put back: /Users/runner/sk-promise/inplace.txt (from a kept copy, SHA-256 098a070ea3a2dfdf)
+put back: /Users/runner/sk-promise/over.txt (from the kept link, SHA-256 81c1270d6d4b60de)
+put back: /Users/runner/sk-promise/sub/deep.bin (from the kept link, SHA-256 e4f7ec8db7d5269b)
+made after that time; would be left as it is: /Users/runner/sk-promise/new.txt
+this is what the go-back does if nothing changes before you run it
+to do this go-back and be told where it does not do what this said: sudo sk back m52 --as-tried p1.eNp9z0EOgyAQBdC7zJoqoAXkHj2AwJiYUjQgto3x7iVN465uJpPMfz-ZDabg36BD9p7ADHqD-pYwpjrmEDDW6X6Z4_QYE9YOfbW8FtAwaCYUbQwyVRbbcgvkvxvD7HuLh6Wd6qmk2Dc9d4MbzmzA58_5s9i0Yjz6FbOMS-qEa42gDs9gyqb8hXNlxvDF2A4SrXJGuisXnYGdQKllsrs2QpVRcSoJZNCCEljLZf8Ab_doJA
+----- 17:36:03 a1: inplace.txt written in place after the preview
+----- 17:36:03 a1: keepA.txt edited after the preview
+----- 17:36:11 a1: the promise is 241 characters
+== a1: sudo sk back m52 --as-tried <the promise> (rc 1)
+3 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m52 --library
+put back: /Users/runner/sk-promise/del.txt (from the kept link)
+put back: /Users/runner/sk-promise/inplace.txt (from a kept copy)
+put back: /Users/runner/sk-promise/keepA.txt (from a kept copy)
+put back: /Users/runner/sk-promise/over.txt (from the kept link)
+put back: /Users/runner/sk-promise/sub/deep.bin (from the kept link)
+made after that time; left as it is: /Users/runner/sk-promise/new.txt
+5 put back, 1 left, 0 could not be put back. To take this back: sudo sk back m66
+NOT AS PREVIEWED: inplace.txt changed at 17:36:03, after the preview; the go-back put it back as the preview said, so that later change was undone too.
+NOT AS PREVIEWED: keepA.txt was not in the preview: it changed at 17:36:03, after the preview; the go-back took it in too.
+after-a1 over ino=3675569 links=1 sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88 keptlink=/System/Volumes/Data/.scriptkitty/links/16777228-3673657 ino=3673657 links=1 sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88
+temps-a1=
+after-a2-edit over ino=3675569 links=2 sha=e9cdd9ef8057af25bf018f801d69d86958e2597260b8c466962563879f70cb64 keptlink sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88
+== a2: sudo sk back m52 --dry-run (rc 0)
+14 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m52 --library
+a go-back would do this (tried just now; nothing was written):
+put back: /Users/runner/sk-promise/del.txt (from the kept link, SHA-256 16803be18168c42c)
+put back: /Users/runner/sk-promise/inplace.txt (from a kept copy, SHA-256 098a070ea3a2dfdf)
+put back: /Users/runner/sk-promise/keepA.txt (from a kept copy, SHA-256 b0da6f806b9848c3)
+put back: /Users/runner/sk-promise/over.txt (from the kept link, SHA-256 81c1270d6d4b60de)
+put back: /Users/runner/sk-promise/sub/deep.bin (from the kept link, SHA-256 e4f7ec8db7d5269b)
+made after that time; would be left as it is: /Users/runner/sk-promise/new.txt
+this is what the go-back does if nothing changes before you run it
+to do this go-back and be told where it does not do what this said: sudo sk back m52 --as-tried p1.eNp90DtuwzAMBuC7cHZtSnb02nKIHkAPCjCiyoIUpy2C3L1CUXirF5IA-f0Dn7Dl9A0m7ykNUMA8YXpvVNtU95ypTu32Vur2sTaaAqXx_nUHA9EwoXB2xFQf_MI9DP-7NZdkPR0WtbIokexseYghntkbUbke0mGwIioUTqtF-flMZvr8c-nsbHtQPfIV84xLDCIsTmCgM9h21z9CZXRr_sW0REleBSfDhQvt4DVAj2VSX2ahehk5ygF2MLq3R9-8fgC75nsI
+----- 17:36:19 a2: the promise is 267 characters
+== a2: sudo sk back m52 --as-tried <the promise> (rc 0)
+14 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m52 --library
+put back: /Users/runner/sk-promise/del.txt (from the kept link)
+put back: /Users/runner/sk-promise/inplace.txt (from a kept copy)
+put back: /Users/runner/sk-promise/keepA.txt (from a kept copy)
+put back: /Users/runner/sk-promise/over.txt (from the kept link)
+put back: /Users/runner/sk-promise/sub/deep.bin (from the kept link)
+made after that time; left as it is: /Users/runner/sk-promise/new.txt
+5 put back, 1 left, 0 could not be put back. To take this back: sudo sk back m98
+after-a2-back over ino=3675926 links=1 sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88 keptlink sha=81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88
+temps-a2=
+== w1: the window's preview, as runner: api/preview t=1795368953.207
+{"ok": true, "t": 1795368953.207, "preview": {"count": 5, "at": "17:35", "sentences": [{"text": "I tried a go-back to 17:35 just now, changing nothing. It would leave 5 files put back.", "from": ["dry", "plan[].after"]}, {"text": "1 of these were made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove them.", "from": ["left[].say"]}, {"text": "18 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; left as they are.", "from": ["left[].say"]}, {"text": "That is what the go-back does if nothing changes before you press Go back.", "from": ["dry"]}, {"text": "You can take the go-back back afterwards: a bookmark of how things are now is taken first.", "from": ["mark (taken first by the window)"]}], "plan": [{"path": "/Users/runner/sk-promise/del.txt", "after": "file", "sha256": "16803be18168c42c07b81fca339688ec0d7b8d46b5ecb5066f6fd4c00f6cc488", "from": "the kept link"}, {"path": "/Users/runner/sk-promise/inplace.txt", "after": "file", "sha256": "098a070ea3a2dfdf84668bd32fcad99b8b1dee85aed07da8fd8bd695a428241e", "from": "a kept copy"}, {"path": "/Users/runner/sk-promise/keepA.txt", "after": "file", "sha256": "b0da6f806b9848c368b3b5dc6b6835af9bcfdb108b661591cde9767ec2eba1e9", "from": "a kept copy"}, {"path": "/Users/runner/sk-promise/over.txt", "after": "file", "sha256": "81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88", "from": "the kept link"}, {"path": "/Users/runner/sk-promise/sub/deep.bin", "after": "file", "sha256": "e4f7ec8db7d5269b9dc7fb67dfc4dc9aadc3f5795daa7ffa0de75ff043dbf40f", "from": "the kept link"}], "more": 0, "not_put_back": [], "dry": true}}
+----- 17:36:29 w1: over.txt written in place after the window's preview
+----- 17:36:29 w1: keepB.txt edited after the window's preview
+== w1: the window's go-back, as runner: api/back t=1795368953.207
+{"kind": "back", "lines": [{"text": "This is not just what the preview said, in 2 places:", "from": ["differs"]}, {"text": "over.txt changed at 17:36:29, after the preview; the go-back put it back as the preview said, so that later change was undone too.", "from": ["differs[0].say"]}, {"text": "keepB.txt was not in the preview: it changed at 17:36:29, after the preview; the go-back took it in too.", "from": ["differs[1].say"]}], "steps": [{"text": "To take this back: sudo sk back m141", "from": ["steps[0]"]}], "left_out": [], "left_alone": [{"kind": "made", "count": 1, "names": ["/Users/runner/sk-promise/new.txt"], "sentence": {"text": "1 of these were made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove them.", "from": ["left[0].say"]}}, {"kind": "library", "count": 34, "names": ["/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/KeysSyncingVersion3-(null)-ProtectedCloudStorage.db-shm", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db-shm", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db-wal", "/Users/runner/Library/Application Support/com.apple.spotlight/appList.dat"], "sentence": {"text": "34 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; left as they are.", "from": ["left[1].say"]}}], "still_open": [], "also_said": [], "differs": [{"text": "This is not just what the preview said, in 2 places:", "from": ["differs"]}, {"text": "over.txt changed at 17:36:29, after the preview; the go-back put it back as the preview said, so that later change was undone too.", "from": ["differs[0].say"]}, {"text": "keepB.txt was not in the preview: it changed at 17:36:29, after the preview; the go-back took it in too.", "from": ["differs[1].say"]}], "before": {"mark": 140, "sentence": {"text": "Bookmark m140: how things were just before this go-back.", "from": ["mark (taken first by the window)"]}, "request": {"cmd": "back", "mark": 140}}, "head": {"text": "Put back 6 files in under 0.1 s.", "from": ["restored", "seconds"]}, "outcome": "back_with_notes", "looks_complete": false, "verdict": {"text": "Read the lines below: this go-back did not do just what its preview said.", "from": ["differs"]}, "raw": {"mark": {"ok": true, "mark": 140}, "back": {"ok": true, "restored": 6, "seconds": 0.0, "not_restored": [], "steps": ["To take this back: sudo sk back m141"], "left": [{"kind": "made", "count": 1, "names": ["/Users/runner/sk-promise/new.txt"], "say": "1 of these were made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove them."}, {"kind": "library", "count": 34, "names": ["/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/KeysSyncingVersion3-(null)-ProtectedCloudStorage.db-shm", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db-shm", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db-wal", "/Users/runner/Library/Application Support/com.apple.spotlight/appList.dat"], "say": "34 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; left as they are."}], "differs": [{"path": "/Users/runner/sk-promise/over.txt", "say": "over.txt changed at 17:36:29, after the preview; the go-back put it back as the preview said, so that later change was undone too."}, {"path": "/Users/runner/sk-promise/keepB.txt", "say": "keepB.txt was not in the preview: it changed at 17:36:29, after the preview; the go-back took it in too."}]}}}
+temps-w1=
+== w2: the window's preview, as runner: api/preview t=1795368953.207
+{"ok": true, "t": 1795368953.207, "preview": {"count": 6, "at": "17:35", "sentences": [{"text": "I tried a go-back to 17:35 just now, changing nothing. It would leave 6 files put back.", "from": ["dry", "plan[].after"]}, {"text": "1 of these were made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove them.", "from": ["left[].say"]}, {"text": "42 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; left as they are.", "from": ["left[].say"]}, {"text": "That is what the go-back does if nothing changes before you press Go back.", "from": ["dry"]}, {"text": "You can take the go-back back afterwards: a bookmark of how things are now is taken first.", "from": ["mark (taken first by the window)"]}], "plan": [{"path": "/Users/runner/sk-promise/del.txt", "after": "file", "sha256": "16803be18168c42c07b81fca339688ec0d7b8d46b5ecb5066f6fd4c00f6cc488", "from": "the kept link"}, {"path": "/Users/runner/sk-promise/inplace.txt", "after": "file", "sha256": "098a070ea3a2dfdf84668bd32fcad99b8b1dee85aed07da8fd8bd695a428241e", "from": "a kept copy"}, {"path": "/Users/runner/sk-promise/keepA.txt", "after": "file", "sha256": "b0da6f806b9848c368b3b5dc6b6835af9bcfdb108b661591cde9767ec2eba1e9", "from": "a kept copy"}, {"path": "/Users/runner/sk-promise/keepB.txt", "after": "file", "sha256": "87d6f1261cd484dc789f5b1a6434638fdcab2698d6de0c82abea69f1619855f3", "from": "a kept copy"}, {"path": "/Users/runner/sk-promise/over.txt", "after": "file", "sha256": "81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88", "from": "the kept link"}, {"path": "/Users/runner/sk-promise/sub/deep.bin", "after": "file", "sha256": "e4f7ec8db7d5269b9dc7fb67dfc4dc9aadc3f5795daa7ffa0de75ff043dbf40f", "from": "the kept link"}], "more": 0, "not_put_back": [], "dry": true}}
+== w2: the window's go-back, as runner: api/back t=1795368953.207
+{"kind": "back", "lines": [], "steps": [{"text": "To take this back: sudo sk back m177", "from": ["steps[0]"]}], "left_out": [], "left_alone": [{"kind": "made", "count": 1, "names": ["/Users/runner/sk-promise/new.txt"], "sentence": {"text": "1 of these were made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove them.", "from": ["left[0].say"]}}, {"kind": "library", "count": 42, "names": ["/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/KeysSyncingVersion3-(null)-ProtectedCloudStorage.db-shm", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db-shm", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db-wal", "/Users/runner/Library/Application Support/com.apple.spotlight/appList.dat"], "sentence": {"text": "42 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; left as they are.", "from": ["left[1].say"]}}], "still_open": [], "also_said": [], "before": {"mark": 176, "sentence": {"text": "Bookmark m176: how things were just before this go-back.", "from": ["mark (taken first by the window)"]}, "request": {"cmd": "back", "mark": 176}}, "head": {"text": "Put back 6 files in under 0.1 s.", "from": ["restored", "seconds"]}, "outcome": "back_with_notes", "looks_complete": false, "nothing_lost": true, "raw": {"mark": {"ok": true, "mark": 176}, "back": {"ok": true, "restored": 6, "seconds": 0.0, "not_restored": [], "steps": ["To take this back: sudo sk back m177"], "left": [{"kind": "made", "count": 1, "names": ["/Users/runner/sk-promise/new.txt"], "say": "1 of these were made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove them."}, {"kind": "library", "count": 42, "names": ["/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/KeysSyncingVersion3-(null)-ProtectedCloudStorage.db-shm", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db-shm", "/Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db-wal", "/Users/runner/Library/Application Support/com.apple.spotlight/appList.dat"], "say": "42 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; left as they are."}]}}}
+temps-w2=
+== the judge: promise-judge.py
+bookmark m52, 7 project files at it
+ok    a1_preview_wrote_nothing: 6 files, 0 differ
+ok    a1_promise_printed: rc 0
+ok    a1_files_as_at_the_bookmark: 7 of 7 hold their SHA-256 at the bookmark; new.txt left
+ok    a1_preview_sha_kept: 4 places with a SHA-256 in the preview, each kept
+ok    a1_names_inplace: inplace.txt changed at 17:36:03, after the preview; the go-back put it back as the preview said, so that later change was undone too.
+ok    a1_names_keepA: keepA.txt was not in the preview: it changed at 17:36:03, after the preview; the go-back took it in too.
+ok    a1_names_nothing_else: none
+      a1 go-back rc 1
+ok    a2_preview_wrote_nothing: 7 files, 0 differ
+ok    a2_promise_printed: rc 0
+ok    a2_files_as_at_the_bookmark: 7 of 7 hold their SHA-256 at the bookmark; new.txt left
+ok    a2_preview_sha_kept: 5 places with a SHA-256 in the preview, each kept
+ok    a2_says_nothing_extra: nothing about the preview
+      a2 go-back rc 0
+ok    w1_preview_wrote_nothing: 7 files, 0 differ
+      w1 window: preview ok=True with 5 places (5 in the project with a SHA-256); go-back ok=True; heading 'This is not just what the preview said, in 2 places:'; raw differs 2
+ok    w1_files_as_at_the_bookmark: 7 of 7 hold their SHA-256 at the bookmark; new.txt left
+ok    w1_preview_sha_kept: 5 places with a SHA-256 in the window's preview, each kept
+ok    w1_names_over: over.txt changed at 17:36:29, after the preview; the go-back put it back as the preview said, so that later change was undone too.
+ok    w1_names_keepB: keepB.txt was not in the preview: it changed at 17:36:29, after the preview; the go-back took it in too.
+ok    w1_names_nothing_else: none
+ok    w1_reply_lines_are_the_engines: 2 lines
+ok    w2_preview_wrote_nothing: 7 files, 0 differ
+      w2 window: preview ok=True with 6 places (6 in the project with a SHA-256); go-back ok=True; heading None; raw differs 0
+ok    w2_files_as_at_the_bookmark: 7 of 7 hold their SHA-256 at the bookmark; new.txt left
+ok    w2_preview_sha_kept: 6 places with a SHA-256 in the window's preview, each kept
+ok    w2_says_nothing_extra: nothing about the preview
+      m6: at the bookmark {'ino': '3673657', 'links': '2', 'sha': '81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88'}; after A1 {'over.ino': '3675569', 'over.links': '1', 'over.sha': '81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88', 'keptlink': '/System/Volumes/Data/.scriptkitty/links/16777228-3673657', 'keptlink.ino': '3673657', 'keptlink.links': '1', 'keptlink.sha': '81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88'}; after A2's edit {'over.ino': '3675569', 'over.links': '2', 'over.sha': 'e9cdd9ef8057af25bf018f801d69d86958e2597260b8c466962563879f70cb64', 'keptlink.sha': '81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88'}; after A2's go-back {'over.ino': '3675926', 'over.links': '1', 'over.sha': '81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88', 'keptlink.sha': '81c1270d6d4b60de69a8411551a3d1e2f64b9fc36430d9c91c34cf66a71a3c88'}
+ok    m6_put_back_is_its_own_file: over.txt inode 3675569 (1 names), its kept link /System/Volumes/Data/.scriptkitty/links/16777228-3673657 inode 3673657 (1 names); over.txt holds the bookmark's SHA-256
+ok    m6_kept_link_kept_after_edit: after the edit in place over.txt changed, the kept link holds the bookmark's SHA-256
+ok    m6_edit_taken_back: over.txt after A2's go-back holds the bookmark's SHA-256 81c1270d6d4b60de
+ok    tmp_no_names_left: a1: none; a2: none; w1: none; w2: none
+ok    tmp_no_file_exists: no go-back said it
+ok    firstlook_refused: rc 2; ScriptKitty is still taking its first look at your files. What changed since it started is not all written down yet, so a go-back now could miss it: it was not 
+29 ok, 0 FAIL

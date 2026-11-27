@@ -1,0 +1,45 @@
+00:24:58 seed
+collection tasks 400
+records 12 of 12
+state before 13 entries
+00:25:03 ROUND A: 4 records deleted, one sk back (read-again verified)
+00:25:05 clock A @1795325105.585055067
+delete kwrxt2icztpra3z Task 1 Alpha 204
+delete jw1j59xyz4ajtg6 Task 2 Alpha 204
+delete mg2b4m2nrbms3uu Task 3 Alpha 204
+delete ixnlh3yi6zikvze Task 4 Alpha 204
+state hitA 9 entries
+hitA vs before: 9 entries, 4 gone, 0 new, 0 changed; gone ['tasks:ixnlh3yi6zikvze', 'tasks:jw1j59xyz4ajtg6', 'tasks:kwrxt2icztpra3z', 'tasks:mg2b4m2nrbms3uu'] new [] changed []
+Put back 4 cloud changes in 0.3 s.
+  - DELETE http://tasks.lab.test/api/collections/tasks/records/ixnlh3yi6zikvze put back by the generic recipe (POST /api/collections/tasks/records); read again: the same bytes
+  - DELETE http://tasks.lab.test/api/collections/tasks/records/mg2b4m2nrbms3uu put back by the generic recipe (POST /api/collections/tasks/records); read again: the same bytes
+  - DELETE http://tasks.lab.test/api/collections/tasks/records/jw1j59xyz4ajtg6 put back by the generic recipe (POST /api/collections/tasks/records); read again: the same bytes
+  - DELETE http://tasks.lab.test/api/collections/tasks/records/kwrxt2icztpra3z put back by the generic recipe (POST /api/collections/tasks/records); read again: the same bytes
+To take this back:  sk back m399780   (how things are now is bookmark m399781)
+Bookmark saved: m399781  (use it with: sk back m399781)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists, /var/lib/docker/volumes/backingFsBlockDev, /var/lib/docker/volumes/metadata.db. If something there was deleted or changed, it is not back (sk status says why each is left out).
+sk back exit 0
+state afterA 13 entries
+afterA vs before: 13 entries, 0 gone, 0 new, 0 changed
+00:25:17 ROUND B: 4 records deleted again, the service starts lower-casing titles on create, one sk back
+00:25:19 clock B @1795325119.317845821
+delete zi18zjg70alllju Task 5 Alpha 204
+delete igvnsld4yq3kman Task 6 Alpha 204
+delete sgw6lbojl5sfd0n Task 7 Alpha 204
+delete 90qpgr09szifoka Task 8 Alpha 204
+onRecordCreateRequest((e) => { e.record.set("title", e.record.getString("title").toLowerCase()); e.next(); }, "tasks");
+Could not put back:
+  ...ks.lab.test/api/collections/tasks/records/90qpgr09szifoka  POST /api/collections/tasks/records was answered 2xx, but read again it came back different from the copy from 05:25: title
+  ...ks.lab.test/api/collections/tasks/records/sgw6lbojl5sfd0n  POST /api/collections/tasks/records was answered 2xx, but read again it came back different from the copy from 05:25: title
+  ...ks.lab.test/api/collections/tasks/records/igvnsld4yq3kman  POST /api/collections/tasks/records was answered 2xx, but read again it came back different from the copy from 05:25: title
+  ...ks.lab.test/api/collections/tasks/records/zi18zjg70alllju  POST /api/collections/tasks/records was answered 2xx, but read again it came back different from the copy from 05:25: title
+Put nothing back in 0.3 s.
+Bookmark saved: m399787  (use it with: sk back m399787)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists, /var/lib/docker/volumes/backingFsBlockDev, /var/lib/docker/volumes/metadata.db. If something there was deleted or changed, it is not back (sk status says why each is left out).
+sk back exit 1
+state afterB 13 entries
+afterB vs before: 13 entries, 0 gone, 0 new, 4 changed; gone [] new [] changed ['tasks:90qpgr09szifoka', 'tasks:igvnsld4yq3kman', 'tasks:sgw6lbojl5sfd0n', 'tasks:zi18zjg70alllju']
+  changed tasks:90qpgr09szifoka : Task 8 Alpha -> task 8 alpha
+  changed tasks:igvnsld4yq3kman : Task 6 Alpha -> task 6 alpha
+files in /home/dev holding the real token: 0
+00:25:33 done

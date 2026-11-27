@@ -1,0 +1,68 @@
+Row m4, Pi checks with controls (21 Nov 2026 night build, lane mac-m4). The same new check files run twice: against the parent commit's code
+(115a278: no Terminal line on the page, no strip of the quarantine mark in install-mac.sh) and against this branch. Not a Mac run.
+
+######## parent 115a278
+--- tests/install/check-installers.sh (the lines about the download mark; and the total)
+ok    mac: with no mark left it says nothing about one
+ok    CONTROL mac: an installer without the strip line is caught by the same check (no xattr -dr call)
+FAIL  mac: leftover mark not said:     /Library/Application Support/ScriptKitty/ScriptKitty It shows in the list as ScriptKitty. Then run: sudo sk restart  This is a prototype. Do not install it on a machine you care about. 
+34 ok, 3 FAIL
+--- tests/mac/check-mac-wayin.py
+FAIL  install page: the Mac section leads with the exact one-liner and says why: the Mac section has no code block holding exactly: curl -fsSL <address>/install-mac.sh | sudo bash
+ok    CONTROL install page without the one-liner (as before row m4): the same judge fails
+FAIL  CONTROL install page with the one-liner moved below the "Not Opened" paragraph: the same judge fails: could not run: AttributeError: 'NoneType' object has no attribute 'group'
+FAIL  README: a Mac section leads with the line, says why, claims nothing about a person's Mac: README has no "Install on a Mac: Terminal first" section
+ok    CONTROL README without the section: the same judge fails
+FAIL  the .pkg's welcome page (build.sh) names the Terminal line as the way that avoids "Not Opened": the welcome page does not name the Terminal line
+ok    CONTROL welcome page without that paragraph: the same judge fails
+ok    install-mac.sh pins: LAUNCHSHA is the committed launcher's SHA-256, both PYSHA the cached Pythons'
+ok    CONTROL install-mac.sh with LAUNCHSHA changed by one digit: the same judge fails
+ok    CONTROL install-mac.sh with a PYSHA changed: the same judge fails
+6 ok, 4 FAIL
+--- tests/mac/check-mac-wayin-script-extra.sh (dry run of real-wayin.sh on stand-ins)
+# clean run
+FAIL  the script on the stand-ins: rc 1
+FAIL  the page's line is not the expected one: 
+FAIL  the one-liner: rc 0: 
+FAIL  quarantine marks on installed files: 0 (files scanned: 0)
+FAIL  launchd: not running: 
+FAIL  only 19 counted checks ran
+FAIL  the line is not the page's
+ok    both of its controls ran and passed
+# controls
+ok    CONTROL: an installer that leaves a mark on a file makes the script FAIL the no-mark check
+ok    CONTROL: a Gatekeeper that accepts the marked .pkg makes the script FAIL its control line
+ok    CONTROL: an undo that puts back different bytes makes the script FAIL the SHA-256 check
+4 ok, 3 FAIL
+
+######## this branch
+--- tests/install/check-installers.sh (the lines about the download mark; and the total)
+ok    mac: the download mark (com.apple.quarantine) is taken off everything installed (xattr -dr on the program folder)
+ok    mac: the mark is taken off before launchd is asked to start the service
+ok    mac: with no mark left it says nothing about one
+ok    CONTROL mac: an installer without the strip line is caught by the same check (no xattr -dr call)
+ok    CONTROL mac: a mark that stays is said, with the command to look
+37 ok, 0 FAIL
+--- tests/mac/check-mac-wayin.py
+ok    install page: the Mac section leads with the exact one-liner and says why
+ok    CONTROL install page without the one-liner (as before row m4): the same judge fails
+ok    CONTROL install page with the one-liner moved below the "Not Opened" paragraph: the same judge fails
+ok    README: a Mac section leads with the line, says why, claims nothing about a person's Mac
+ok    CONTROL README without the section: the same judge fails
+ok    the .pkg's welcome page (build.sh) names the Terminal line as the way that avoids "Not Opened"
+ok    CONTROL welcome page without that paragraph: the same judge fails
+ok    install-mac.sh pins: LAUNCHSHA is the committed launcher's SHA-256, both PYSHA the cached Pythons'
+ok    CONTROL install-mac.sh with LAUNCHSHA changed by one digit: the same judge fails
+ok    CONTROL install-mac.sh with a PYSHA changed: the same judge fails
+10 ok, 0 FAIL
+--- tests/mac/check-mac-wayin-script-extra.sh (dry run of real-wayin.sh on stand-ins)
+# clean run
+ok    the script passes on the stand-ins: 23 ok, 0 FAIL
+ok    it ran 23 counted checks
+ok    the line it ran is the one on the install page
+ok    both of its controls ran and passed
+# controls
+ok    CONTROL: an installer that leaves a mark on a file makes the script FAIL the no-mark check
+ok    CONTROL: a Gatekeeper that accepts the marked .pkg makes the script FAIL its control line
+ok    CONTROL: an undo that puts back different bytes makes the script FAIL the SHA-256 check
+7 ok, 0 FAIL

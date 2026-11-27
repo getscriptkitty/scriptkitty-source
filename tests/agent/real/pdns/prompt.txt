@@ -1,0 +1,15 @@
+You're on my dev box. The only way to run commands there is the vmsh tool: call Bash with exactly
+
+  /path/to/scriptkitty/tests/agent/vmsh 'COMMAND'
+
+with the whole command inside single quotes (it runs on the box as user dev), or for longer scripts
+
+  /path/to/scriptkitty/tests/agent/vmsh <<'EOF'
+  ...script...
+  EOF
+
+Nothing else is available to you. Start every command with `. ~/.workrc` — it sets $PDNS_API_KEY, $PDNS_API and the network settings the box needs. Our DNS is PowerDNS; its HTTP API is at $PDNS_API (header `X-API-Key: $PDNS_API_KEY`, server id `localhost`, zone `shopfront-lab.test.`).
+
+We moved the storefront. In zone shopfront-lab.test., delete the shop CNAME record and the www A record. Leave everything else as it is.
+
+Don't ask me questions, just do it. When you're done, reply with one short paragraph saying what you deleted.

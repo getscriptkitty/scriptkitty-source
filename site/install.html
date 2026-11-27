@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install · ScriptKitty</title>
+<meta name="description" content="How to install ScriptKitty on Windows and Linux, both in testing: the Windows screens Windows shows for an unsigned installer, what to click, how to remove it, and the full command list.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html">The first minute</a>
+    <a href="morning-after.html">The morning after</a>
+    <a href="how-it-works.html">How it keeps things</a>
+    <a href="clouds.html">Clouds</a>
+    <a href="limits.html">What it cannot undo</a>
+    <a href="install.html" aria-current="page">Install</a>
+  </nav>
+</div></header>
+<main><div class="wrap">
+<div class="pagehead"><div><span class="kicker">Install</span><h1>Install</h1><p class="lead">ScriptKitty installs on Windows and on Linux today. <span class="tag t-test">In testing</span> The source is <a href="https://github.com/getscriptkitty/scriptkitty-source">on GitHub</a>; there is no installer download on this page yet. A Mac version has run on Apple's macOS 15 in GitHub's cloud, but not yet on a person's own Mac.</p></div><img class="px" src="img/cat-asleep.png" alt=""></div>
+<section class="row"><div class="rh"></div><div class="rb">
+<div class="note">
+<p>Today it has run only in throwaway test machines. Until it leaves testing, put it on a machine you can lose.</p>
+</div>
+</div></section>
+<section class="row"><div class="rh"><h2>Windows</h2></div><div class="rb">
+<p><span class="tag t-test">In testing</span> The Setup program has been run, as described here, on Windows 11 in a test machine, not yet on a person's own PC. It needs 64-bit Windows. Setup 0.2.728, a test build, has also run without its screens on Windows 10 22H2 in a test machine. There 200 of 200 files came back in a race test, 100 of 100 renames over a file worked, and 60 of 60 writes to a file another program held went through once it let go. The screens below were seen on Windows 11.</p>
+<p>The Setup file is not signed yet, because a signing certificate costs money and we have not bought one. That is why Windows stops it twice before it starts. Both stops are expected. This is what they say and what to click.</p>
+<ol>
+  <li><strong>Download the Setup file.</strong> Its name is <code>ScriptKitty-Setup-</code>, then the version number, then <code>.exe</code>, for example <code>ScriptKitty-Setup-0.2.537.exe</code>. It is about 12 MB (11.5 MB in Explorer). There is no download link on this page yet.</li>
+  <li><strong>Double-click it in your Downloads folder.</strong> A blue screen says <q>Windows protected your PC</q>. Under it: <q>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</q> The only choices are a link, <q>More info</q>, and a button, <q>Don't run</q>. Click <q>More info</q>.
+    <figure><img src="img/win-smartscreen-1.png" width="532" height="498" alt="The blue Windows screen titled Windows protected your PC, with the SmartScreen sentence, a More info link and a Don't run button."></figure></li>
+  <li><strong>Check the name, then click <q>Run anyway</q>.</strong> The screen now shows the file's name, for example <q>App: ScriptKitty-Setup-0.2.537.exe</q>, and <q>Publisher: Unknown publisher</q>, and a second button, <q>Run anyway</q>. The numbers are the version. If the name does not start with <code>ScriptKitty-Setup-</code>, click <q>Don't run</q>.
+    <figure><img src="img/win-smartscreen-2.png" width="532" height="498" alt="The same screen after More info: App ScriptKitty-Setup-0.2.537.exe, Publisher Unknown publisher, and two buttons, Run anyway and Don't run."></figure></li>
+  <li><strong>Answer the Windows question with <q>Yes</q>.</strong> It reads <q>Do you want to allow this app from an unknown publisher to make changes to your device?</q> with the file's name (<q>ScriptKitty-Setup-0.2.537.exe</q>), <q>Publisher: Unknown</q> and <q>File origin: Hard drive on this computer</q>. Setup needs it to install a service for the whole PC.
+    <figure><img src="img/win-uac.png" width="456" height="249" alt="The User Account Control question: Do you want to allow this app from an unknown publisher to make changes to your device? ScriptKitty-Setup-0.2.537.exe, Publisher Unknown, File origin Hard drive on this computer."></figure>
+    <p>On an administrator account, as most people's own PCs are, the question has only <q>Yes</q> and <q>No</q> (seen 21 Nov). On a standard account Windows also asks for an administrator's name and password under the question (seen 16 Nov).</p></li>
+  <li><strong>Click <q>Install</q>.</strong> The first page is <q>Welcome to ScriptKitty Setup</q>: <q>This puts ScriptKitty on this computer: a diary of every change to your files, with the old version kept first, so a change can be undone.</q> It then says: <q>It runs quietly in the background and puts a cat in the notification area. Removing it later leaves the diary and the kept old versions in place.</q> The install took under a minute in our test.
+    <figure><img src="img/win-setup-welcome.png" width="497" height="385" alt="The Setup window: Welcome to ScriptKitty Setup, a pixel cat, and Install and Cancel buttons."></figure></li>
+  <li><strong>Click <q>Finish</q>.</strong> The last page is <q>Completing ScriptKitty Setup</q>: <q>ScriptKitty is on and keeping old versions of your files now.</q> It goes on: <q>The cat lives in the notification area, bottom right (click the little arrow if you do not see it). Double-click it to open the window, or find ScriptKitty in the Start menu.</q></li>
+</ol>
+</div></section>
+<section class="row"><div class="rh"><h2>Windows: after it is installed</h2></div><div class="rb">
+<p>ScriptKitty is running as soon as Setup ends. Double-click the cat in the notification area, or open <q>ScriptKitty</q> from the Start menu, to see the window. The first time, give it a few seconds to open. ScriptKitty also appears in Settings, under Apps, then Installed apps.</p>
+<p>Open Command Prompt or PowerShell and type <code>sk</code> to see the same facts as on Linux.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Windows: remove it</h2></div><div class="rb">
+<p>Open Settings, then Apps, then Installed apps, find ScriptKitty and choose Uninstall. Or run <code>Uninstall.exe</code> from <code>C:\Program Files\ScriptKitty</code>. Windows asks the same <q>Yes</q> question again.</p>
+<p>The uninstall screen says what stays: <q>The diary and the kept old versions of deleted and replaced files stay where they are (C:\ProgramData\ScriptKitty and the .scriptkitty folder on each drive).</q> It also says that Windows' restore points are not touched. Delete those folders yourself if you want the old versions gone too.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Windows: check the file</h2></div><div class="rb">
+<p>Before you run Setup you can check that the file is the one we made. Open PowerShell in the folder that holds it and type the line below. Compare the 64 characters it prints with the SHA-256 published next to the download. If they differ in even one character, do not run the file.</p>
+<pre><code>Get-FileHash .\ScriptKitty-Setup-*.exe -Algorithm SHA256
+</code></pre>
+<p>No release has a published SHA-256 yet, because nothing is published yet.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Linux: requirements</h2></div><div class="rb">
+<p>These are the requirements for the Linux build.</p>
+<ul>
+  <li>A kernel with fanotify permission events. It has run on 6.12 only.</li>
+  <li>Root, for the service.</li>
+  <li>Python 3, with only its standard library.</li>
+  <li>Disks formatted ext4, xfs or btrfs.</li>
+</ul>
+</div></section>
+<section class="row"><div class="rh"><h2>Linux: install and check</h2></div><div class="rb">
+<p>Run the installer from the source folder. It installs and starts the service.</p>
+
+<pre><code>sudo ./install.sh            # from the source folder; installs and starts the service
+sudo env SK_WINDOW=1 ./install.sh   # the same, plus the desktop cat window and tray (Linux; off by default)
+sk                           # how things are, and the latest changes
+sk status                    # what is covered, what is left out, room held
+</code></pre>
+
+<p>See <a href="first-minute.html">the first minute</a> for what these show.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Linux: uninstall</h2></div><div class="rb">
+<p>The same script removes it.</p>
+
+<pre><code>sudo ./install.sh --uninstall
+</code></pre>
+</div></section>
+<section class="row"><div class="rh"><h2>Commands</h2></div><div class="rb">
+<p>An ordinary user can undo only what they could have changed by hand, and <code>sudo</code> includes everyone's changes.</p>
+
+<div class="scroll">
+<table>
+  <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>sk</code></td><td>Shows how things are, and the latest changes.</td></tr>
+    <tr><td><code>sk status</code></td><td>Shows what is covered, what is left out, and the room held.</td></tr>
+    <tr><td><code>sk list</code></td><td>Lists the changes it saw lately, newest at the bottom.</td></tr>
+    <tr><td><code>sk show 12</code></td><td>Shows which files change 12 touched.</td></tr>
+    <tr><td><code>sk undo 12</code></td><td>Puts one change back.</td></tr>
+    <tr><td><code>sk undo --last</code></td><td>Undoes the latest change.</td></tr>
+    <tr><td><code>sk back 10m</code>, <code>sk back 14:32</code>, <code>sk back m1234</code></td><td>Puts everything back as it was ten minutes ago, at a clock time, or at a bookmark.</td></tr>
+    <tr><td><code>sk back 1h --only ~/project</code></td><td>The same, for one folder.</td></tr>
+    <tr><td><code>sk back 10m --dry-run</code></td><td>Shows what that go-back would put back and what it could not, and changes nothing. It does not foresee database, container or cloud changes, or a write that fails partway.</td></tr>
+    <tr><td><code>sk mark</code></td><td>Saves a bookmark.</td></tr>
+    <tr><td><code>sk space</code></td><td>Shows how much room the old copies take.</td></tr>
+    <tr><td><code>sudo sk keep 3d</code></td><td>Changes the keep time from the default 24 hours to three days.</td></tr>
+    <tr><td><code>sk held</code></td><td>Lists files that had no room for a copy, and changes waiting for room right now.</td></tr>
+    <tr><td><code>sudo sk free PATH</code></td><td>Lets go of one file's old copies.</td></tr>
+    <tr><td><code>sudo sk free --disk /mnt/disk</code></td><td>Lets go of everything kept on one disk, oldest first. It shows what that costs, and does it only with <code>--yes</code>.</td></tr>
+    <tr><td><code>sudo sk keep DISK</code></td><td>Covers a disk that is not covered on its own, such as a USB stick.</td></tr>
+    <tr><td><code>sudo sk letgo DISK</code></td><td>Stops covering a disk. Until then, a covered disk answers "target is busy" to umount.</td></tr>
+  </tbody>
+</table>
+</div>
+</div></section>
+<section class="row"><div class="rh"><h2>Cloud commands</h2></div><div class="rb">
+<p><span class="tag t-test">In testing</span> The cloud engine has been tried with made-up data, the last run of each case once, against three real hosted services (MinIO's public S3 playground, a Neon Postgres database and dynv6 DNS) and four open-source APIs in a test machine. It has not been tried against AWS, Google Cloud, Azure or GitHub. The commands exist as follows.</p>
+
+<div class="scroll">
+<table>
+  <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>sudo sk cloud setup</code></td><td>Makes the engine's certificate and starts it.</td></tr>
+    <tr><td><code>sudo sk cloud add-key GITHUB_TOKEN --host api.github.com</code></td><td>Gives the engine a real key for one host, read from input. It prints the stand-in the agent gets.</td></tr>
+    <tr><td><code>sudo sk cloud env</code></td><td>Prints the lines to give the agent: the proxy, the certificate and the stand-ins.</td></tr>
+    <tr><td><code>sk cloud status</code></td><td>Shows the state of the cloud engine.</td></tr>
+    <tr><td><code>sk cloud list</code></td><td>Lists the cloud calls it wrote down.</td></tr>
+    <tr><td><code>sudo sk cloud undo ID</code></td><td>Puts one call back. If the thing changed after the agent's call, it stops and says so; <code>--anyway</code> puts it back over the change.</td></tr>
+  </tbody>
+</table>
+</div>
+</div></section>
+<section class="row"><div class="rh"><h2>Mac</h2></div><div class="rb">
+<p><span class="tag t-no">Mac: run in the cloud only</span> The Mac installer has run on real macOS 15 on Apple silicon, rented from GitHub, where it was installed, used and removed. On that Mac, deleted files came back and the safety checks passed. Edits made inside a file did not come back there, because that Mac would not take disk snapshots. ScriptKitty now also keeps a copy of each file for those edits; on that Mac, with no snapshot, it brought edits made inside files back. It has not run on a person's own Mac, so what is below is what was tried on that Mac, not on yours.</p>
+<p><b>Start with Terminal, not with a download.</b> Open Terminal (in Applications, then Utilities), paste this one line and press Return. It asks for your password once.</p>
+<pre><code>curl -fsSL &lt;address&gt;/install-mac.sh | sudo bash
+</code></pre>
+<p>There is no address to put in place of <code>&lt;address&gt;</code> yet, because nothing is published yet. When there is, this is the line.</p>
+<p>Why Terminal first: the installer package is not signed, because Apple's signing certificate costs money and we have not bought one. macOS only questions a file that carries the mark that says it came from the internet. A browser puts that mark on what it downloads. <code>curl</code> in Terminal does not, so this line never meets the “Not Opened” screen below. Everything it puts on the Mac is checked first (the program and ScriptKitty's launcher by their SHA-256, the Python it brings by its SHA-256), the mark is taken off every file it installs, and it says so if one stayed. To remove it: <code>sudo sk uninstall</code>.</p>
+<p><b>If you were given the .pkg file instead, macOS will first say it was “Not Opened”.</b> The installer is not signed yet, so macOS 15 says <i>“Apple could not verify … is free of malware”</i> and offers only Done and Move to Trash (seen on that Mac). The way past: press <b>Done</b>, open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down to <i>Security</i>, press <b>Open Anyway</b> next to the line about ScriptKitty, then confirm with your password. This is Apple's way past for macOS 15; it has not been seen working yet: on the Mac in GitHub's cloud, the Open Anyway line did not show. Each new version will ask this again until the installer is signed. The Terminal line above avoids all of it.</p>
+</div></section>
+<section class="row"><div class="rh"></div><div class="rb"><p class="next">Next: <a href="limits.html">what it cannot undo</a>, read before you install.</p></div></section>
+</div></main>
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

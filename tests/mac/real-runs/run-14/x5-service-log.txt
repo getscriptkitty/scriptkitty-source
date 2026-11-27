@@ -1,0 +1,22 @@
+total 656
+drwx------    5 root  wheel     160 Nov 22 06:17 .
+drwxr-xr-x  119 root  wheel    3808 Nov 22 06:17 ..
+-rw-------    1 root  wheel  273161 Nov 22 06:20 diary.jsonl
+-rw-r--r--    1 root  wheel       0 Nov 22 06:17 diary.jsonl.lock
+-rw-r--r--    1 root  wheel     126 Nov 22 06:20 status.json
+==> /var/log/scriptkitty-mac.log <==
+06:17:28 first walk: 25862 files
+
+==> /var/log/scriptkitty-pkg.log <==
+The cat is in your menu bar.
+Installed to /Library/Application Support/ScriptKitty and started. Use: sudo sk status | list | mark | undo N | back 10m
+To keep a copy before an agent's cloud call deletes something: sudo sk cloud setup (then sudo sk cloud env says how to point the agent at it).
+The window: sk window (without sudo), or click the cat.
+
+One step only you can do: give ScriptKitty Full Disk Access, or macOS may keep it out of Documents,
+Desktop, Downloads and iCloud Drive. In System Settings > Privacy & Security > Full Disk Access, press +,
+then Command-Shift-G, paste this path, press Return and then Open:
+    /Library/Application Support/ScriptKitty/ScriptKitty
+It shows in the list as ScriptKitty. Then run: sudo sk restart
+
+This is a prototype. Do not install it on a machine you care about.

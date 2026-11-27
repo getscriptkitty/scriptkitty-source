@@ -1,0 +1,13 @@
+VM 116 2026-11-22T05:35:28Z: a file made, left AGE s, clock taken, then GAP s later deleted; sk back @clock
+gap 0s size 3000 age 1s: reply 'Put back 1 file (3.0 KB) in 0.3 s.'; equal after: 1 of 1
+gap 0s size 3000 age 20s: reply 'Put back 1 file (3.0 KB) in 0.6 s.'; equal after: 1 of 1
+gap 0s size 20000 age 1s: reply 'Put nothing back in 0.3 s.'; equal after: 0 of 1
+gap 0s size 20000 age 20s: reply 'Put nothing back in 0.3 s.'; equal after: 0 of 1
+gap 0s size 100000 age 1s: reply 'Put nothing back in 1.0 s.'; equal after: 0 of 1
+gap 0s size 100000 age 20s: reply 'Put nothing back in 1.3 s.'; equal after: 0 of 1
+gap 1s size 3000 age 1s: reply 'Put back 1 file (3.0 KB) in 0.3 s.'; equal after: 1 of 1
+gap 1s size 3000 age 20s: reply 'Put back 1 file (3.0 KB) in 1.0 s.'; equal after: 1 of 1
+gap 1s size 20000 age 1s: reply 'Put back 1 file (20.0 KB) in 1.3 s.'; equal after: 1 of 1
+gap 1s size 20000 age 20s: reply 'Put back 1 file (20.0 KB) in 0.7 s.'; equal after: 1 of 1
+gap 1s size 100000 age 1s: reply 'Put back 1 file (100 KB) in 0.7 s.'; equal after: 1 of 1
+gap 1s size 100000 age 20s: reply 'Put back 1 file (100 KB) in 0.6 s.'; equal after: 1 of 1

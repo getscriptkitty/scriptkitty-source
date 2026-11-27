@@ -1,0 +1,1 @@
+onRecordCreateRequest((e) => { e.record.set("title", e.record.getString("title").toLowerCase()); e.next(); }, "tasks");

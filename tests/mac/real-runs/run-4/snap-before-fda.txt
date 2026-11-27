@@ -1,0 +1,52 @@
+== csrutil
+System Integrity Protection status: disabled.
+== tmutil from this step's shell
+Failed to create local snapshot
+NOTE: local snapshots are considered purgeable and may be removed at any time by deleted(8).
+rc 73
+Snapshots for disk /System/Volumes/Data:
+== why (run 3: root's own shell failed too, SIP off)
+Timestamp               Ty Process[PID:TID]
+2026-11-21 18:07:10.921 A  tmutil[3583:3aea] (libsystem_info.dylib) Retrieve User by ID
+2026-11-21 18:07:10.921 Df tmutil[3583:3aea] [com.apple.xpc:connection] [0x600003558000] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.daemon
+2026-11-21 18:07:13.739 A  tmutil[3672:3d65] (libsystem_info.dylib) Retrieve User by ID
+2026-11-21 18:07:13.740 Df tmutil[3672:3d65] [com.apple.xpc:connection] [0x600002838000] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.daemon
+2026-11-21 18:07:13.741 E  tmutil[3672:3d64] [com.apple.TimeMachine:General] TM_MSG_CREATE_LOCAL_SNAPSHOTS message failed!
+2026-11-21 18:07:13.778 A  tmutil[3673:3d6c] (libsystem_info.dylib) Retrieve User by ID
+2026-11-21 18:07:13.778 Df tmutil[3673:3d6c] [com.apple.xpc:connection] [0x600003ed0000] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.daemon
+2026-11-21 18:07:13.778 Df tmutil[3673:3d6d] [com.apple.xpc:connection] [0x600003ed8000] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.agent
+== the disk
+APFS Containers (3 found)
++-- Container disk2 8420F6D8-FE24-4364-A7A2-4DE64FD7DE6B
+|   APFS Container Reference:     disk2
+|   +-> Volume disk2s1 13789735-0167-4F77-8944-7B486DF7E710
+|   |   APFS Volume Disk (Role):   disk2s1 (System)
+|   |   Sealed:                    Yes
+|   |   FileVault:                 No
+|   |   Snapshot:                  801F50F5-AEB0-4DDA-8084-7F691E52BF6A
+|   |   Snapshot Disk:             disk2s1s1
+|   |   Snapshot Mount Point:      /
+|   |   Snapshot Sealed:           Yes
+|   +-> Volume disk2s2 95880953-CF4E-447E-864D-69977C013735
+|   |   APFS Volume Disk (Role):   disk2s2 (Preboot)
+|   |   Sealed:                    No
+|   |   FileVault:                 No
+|   +-> Volume disk2s3 957395E3-56CF-4B9D-99CD-877FDA46E4E7
+|   |   APFS Volume Disk (Role):   disk2s3 (Recovery)
+|   |   Sealed:                    No
+|   |   FileVault:                 No
+|   +-> Volume disk2s5 46FCCEAE-70D4-4AE8-A66A-9D2888A5E790
+|   |   APFS Volume Disk (Role):   disk2s5 (Data)
+|   |   Sealed:                    No
+|   |   FileVault:                 No
+|   +-> Volume disk2s6 A893F4D3-D601-424D-BD27-B27FFE6E33B0
+|       APFS Volume Disk (Role):   disk2s6 (VM)
+|       Sealed:                    No
+|       FileVault:                 No
++-- Container disk4 1A6CB6F0-7399-4DDF-8286-2CD9E323D74A
+    APFS Container Reference:     disk4
+    +-> Volume disk4s1 A4B97E21-47AA-4E5E-A5D5-1F7563C37536
+== with Time Machine switched on
+Failed to create local snapshot
+NOTE: local snapshots are considered purgeable and may be removed at any time by deleted(8).
+rc 73

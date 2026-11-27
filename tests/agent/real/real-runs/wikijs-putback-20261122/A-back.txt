@@ -1,0 +1,7 @@
+Put back 2 cloud changes in 3.6 s.
+  - POST http://wiki.lab.test/graphql put back by the service's own schema: pages create with the old values; it came back under a new id, 7 (it was 6), because the service gives a new id to anything made again; links or other records that pointed at 6 will not find it; read again: every field it put back is the same (the service sets createdAt, id, updatedAt itself: not compared)
+  - POST http://wiki.lab.test/graphql put back by the service's own schema: pages create with the old values; it came back under a new id, 8 (it was 5), because the service gives a new id to anything made again; links or other records that pointed at 5 will not find it; read again: every field it put back is the same (the service sets createdAt, id, updatedAt itself: not compared)
+To take this back:  sk back m399868   (how things are now is bookmark m399869)
+Bookmark saved: m399869  (use it with: sk back m399869)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists, /var/lib/docker/volumes/backingFsBlockDev, /var/lib/docker/volumes/metadata.db. If something there was deleted or changed, it is not back (sk status says why each is left out).
+sk back exit 0

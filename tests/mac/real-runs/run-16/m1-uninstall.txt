@@ -1,0 +1,9 @@
+ScriptKitty is stopped and removed, and its cat is gone from the menu bar.
+Left in place on purpose, because they hold deleted data: the diary and the kept old versions. Removing them would free at most 1201.1 MB:
+  /var/db/scriptkitty  (0.1 MB)
+  /System/Volumes/Data/.scriptkitty  (1201.0 MB)
+To remove them when sure: sudo rm -rf /var/db/scriptkitty /System/Volumes/Data/.scriptkitty
+If ScriptKitty is still listed in System Settings > Privacy & Security > Full Disk Access, select it there and press -.
+service gone
+sk command gone
+no cat process left

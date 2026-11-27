@@ -1,0 +1,52 @@
+# row m1, Pi checks with their control, 2026-11-21 23:30:51 EST (Raspberry Pi, Linux; fakes stand in for the Mac)
+## tests/mac/check-mac-inplace-copies.py on branch night-m1 (the fix: skd/mac.py Engine.shelve)
+ok    f3_f4_back_to_the_bookmark_without_a_snapshot
+ok    f3_undo_by_its_number_and_take_back
+ok    each_edit_keeps_its_own_old_version
+ok    two_writes_before_one_notice_are_one_line_with_the_first_old_version
+ok    a_write_racing_the_copy_never_gives_a_wrong_version
+ok    written_inside_then_deleted_before_any_notice
+ok    snapshot_stays_first_and_the_copy_is_the_fallback
+ok    root_owned_file_hard_linked_in_comes_back_as_the_persons_own
+ok    a_persons_own_undo_and_anothers_copy
+ok    a_disk_that_cannot_clone_says_so
+ok    words_stay_true
+ok    files_over_the_size_get_no_copy
+ok    no_copy_of_database_working_files_nor_of_files_not_on_this_mac
+ok    no_copies_while_the_disk_is_nearly_full
+ok    copies_pruned_past_the_keep_time_and_strays_removed
+ok    a_restart_makes_the_copies_again
+16 ok, 0 FAIL
+
+## CONTROL: the same file run in a worktree at 115a278 (main, the code before the fix)
+FAIL  f3_f4_back_to_the_bookmark_without_a_snapshot: AssertionError {'n': 4, 't': 1795321863.335, 'op': 'change', 'path': '<vol>/home/src/f3.txt', 'size': 4, 'in_place': True, 'fx': 'edited', 'kept': {'kind': 'none', 'why': 'no snapshot had been taken before this change'}} (line 125)
+FAIL  f3_undo_by_its_number_and_take_back: AssertionError (1, 'could not put back: <vol>/home/src/f3.txt: no snapshot had been taken before this change\n0 put back, 0 left, 1 could not be put back. To take this back: sudo sk back m3\n') (line 147)
+FAIL  each_edit_keeps_its_own_old_version: AssertionError [{'n': 2, 't': 1795321861.335, 'op': 'change', 'path': '<vol>/home/a.txt', 'size': 2, 'in_place': True, 'fx': 'edited', 'kept': {'kind': 'none', 'why': 'no snapshot had been taken before this change'}}, {'n': 3, 't': 1795321871.335, 'op': 'change', 'path': '/tmp/sk (line 168)
+FAIL  two_writes_before_one_notice_are_one_line_with_the_first_old_version: AssertionError (1, 'could not put back: <vol>/home/a.txt: no snapshot had been taken before this change\n0 put back, 0 left, 1 could not be put back. To take this back: sudo sk back m3\n') (line 191)
+FAIL  a_write_racing_the_copy_never_gives_a_wrong_version: AttributeError 'Engine' object has no attribute 'shelf' (line 202)
+FAIL  written_inside_then_deleted_before_any_notice: AssertionError {'kind': 'link', 'name': '35-12110087', 'vol': '<vol>', 'size': 2, 'mt': 1795321851344501135} (line 232)
+FAIL  snapshot_stays_first_and_the_copy_is_the_fallback: AssertionError {'kind': 'snapshot', 'snap': '1795321861', 'vol': '<vol>'} (line 253)
+FAIL  root_owned_file_hard_linked_in_comes_back_as_the_persons_own: AssertionError (1, 'could not put back: <vol>/home/a.txt: no snapshot had been taken before this change\n0 put back, 0 left, 1 could not be put back. To take this back: sudo sk back m4\n', 'root only') (line 291)
+FAIL  a_persons_own_undo_and_anothers_copy: AssertionError (1, 'could not put back: <vol>/home/a.txt: no snapshot had been taken before this change\n0 put back, 0 left, 1 could not be put back. To take this back: sudo sk back m4\n') (line 313)
+FAIL  a_disk_that_cannot_clone_says_so: AttributeError 'Engine' object has no attribute 'shelf' (line 328)
+FAIL  words_stay_true: AttributeError 'Engine' object has no attribute 'shelf' (line 343)
+FAIL  files_over_the_size_get_no_copy: AttributeError module 'mac' has no attribute 'SHELF_MAX' (line 371)
+FAIL  no_copy_of_database_working_files_nor_of_files_not_on_this_mac: AttributeError 'Engine' object has no attribute 'shelve' (line 418)
+FAIL  no_copies_while_the_disk_is_nearly_full: AttributeError 'Engine' object has no attribute 'room_low' (line 434)
+FAIL  copies_pruned_past_the_keep_time_and_strays_removed: KeyError 'name' (line 460)
+FAIL  a_restart_makes_the_copies_again: FileNotFoundError [Errno 2] No such file or directory: '<vol>/.scriptkitty/shelf' (line 494)
+0 ok, 16 FAIL
+
+## tests/mac/check-mac-pages.py row m1 (Installer pages and site words), night-m1 then CONTROL at 115a278
+ok    row m1: Installer pages tie edits inside files to snapshots or copies (not "only if snapshots"); install and limits pages say the copies have not run on a Mac yet
+9 ok, 0 FAIL
+FAIL  row m1: Installer pages tie edits inside files to snapshots or copies (not "only if snapshots"); install and limits pages say the copies have not run on a Mac yet: ({'welcome': 'ScriptKitty Scri
+8 ok, 1 FAIL
+
+## tests/mac/check-mac-uninstall-extra.sh (the shelf removed at uninstall, 'at most'), night-m1 then CONTROL with 115a278's install-mac.sh
+ok    it says what removing the leftovers frees at most, links to files still in folders not counted
+ok    the copies kept for the next edit inside a file (the shelf) are removed and not counted
+9 ok, 0 FAIL
+FAIL  sizes: ScriptKitty is stopped and removed, and its cat is gone from the menu bar.
+FAIL  shelf: /tmp/tmp.DtNg0N91Hh/data/.scriptkitty: links shelf  /tmp/tmp.DtNg0N91Hh/data/.scriptkitty/links: a b c  /tmp/tmp.DtNg0N91Hh/data/.scriptkitty/shelf
+7 ok, 2 FAIL

@@ -1,0 +1,6 @@
+e6e1cdb7481ae86eb119c0a60347df094107be392229dad0d6092978deaf3e24  /Users/runner/sk-promise/inplace.txt
+db67c0753431d05c227618bb1b9cc3871ac6c8ce94ac0d84afc30745658dec53  /Users/runner/sk-promise/keepA.txt
+b564439e2a69c5783f1fb38574ed79cf430f0ffa5093558198c9f6dcf0680e07  /Users/runner/sk-promise/keepB.txt
+97c4efbdb4370db094effeee710354db16edf5a0f61ddbb2fb936c4e08b4f8aa  /Users/runner/sk-promise/new.txt
+d4d0d66667e3ea3bee1a811eef31e9d0db54441ed98cfa8e14338f0be8c6b49f  /Users/runner/sk-promise/over.txt
+8cc5a7eb24e73b1b362c3f125b3d1295c7da4397abe4a214dad7ea454d336a95  /Users/runner/sk-promise/same.txt

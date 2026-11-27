@@ -1,0 +1,2 @@
+read with the real key now: {"errors": [{"message": "Forbidden", "locations": [{"line": 1, "column": 8}], "path": ["pages", "list"], "extensions": {"code": "INTERNAL_SERVER_ERROR", "exception": {"stacktrace": ["Error: Forbidden", "    at field.resolve (/wiki/server/graph/directives/auth.js:47:17)", "    at field.resolve (/wiki
+write with the real key now (page 99999 does not exist, so only the permission shows): {"data": {"pages": {"update": {"responseResult": {"succeeded": false, "message": "Invalid Page Id"}}}}}

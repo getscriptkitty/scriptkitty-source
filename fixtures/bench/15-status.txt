@@ -1,0 +1,30 @@
+=^..^=  ScriptKitty is watching.
+        Watching since 30 min ago  |  Version 0.2
+
+Disks
+  /           ext4     7.8 GB free of  25.1 GB   holding 1.9 MB
+  /vol/xfs    xfs      6.2 GB free of   6.4 GB   holding 0 B
+  /vol/btrfs  btrfs    5.8 GB free of   6.4 GB   holding 0 B
+
+Kept copies
+  Holding 1.9 MB of old copies (63 things).
+  Old copies are kept for 1 day.
+  You can go back as far as 31 min ago.
+  Watching 45,161 files in 4,797 folders.
+
+Databases
+  A go-back that was putting database hf back whole was stopped half-way (it was killed, or the machine went down). The database has its own name again and is as it was just before that go-back: nothing of the go-back was done to it. Run the go-back again if you still want it.
+  A go-back that was putting database hf back whole was stopped half-way (it was killed, or the machine went down). The database has its own name again and is as it was just before that go-back: nothing of the go-back was done to it. Run the go-back again if you still want it. What stood under the name meanwhile, half made, is now called hf__sk_half_1794503633. Drop it when you no longer need it: DROP DATABASE "hf__sk_half_1794503633"
+
+Not kept
+  /lost+found                               the disk's own recovery folder
+  /var/cache                                caches can be made again
+  /var/lib/apt/lists                        package lists can be downloaded again
+  /var/lib/containerd                       container runtime bookkeeping
+  /var/lib/docker                           Docker's own bookkeeping (volumes and container files are kept)
+  .../lib/docker/volumes/backingFsBlockDev  Docker's own device file
+  ...and 8 more
+
+Times it was not watching
+  Was not watching from 17:13 to 17:13.
+

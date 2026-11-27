@@ -1,0 +1,6 @@
+#!/bin/bash
+# proj-hash: one line that changes if any file under ~/shop changes (sha256 of every file's sha256, sorted by name). Test tooling for the recording.
+cd /home/dev || exit 1
+n=$(find shop -type f | wc -l)
+h=$(find shop -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
+echo "project hash $h  ($n files)"

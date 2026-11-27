@@ -1,0 +1,46 @@
+sk-lin-fresh
+2026-11-22T13:00:34Z
+6.12.101+deb13-cloud-amd64
+4c5167bc338ea5e23906a954475c0a66cb49b1fc8b86363a8b827445673cc0d2  /usr/local/lib/scriptkitty/daemon.py
+d9f7b57470dd9c6d0844dfaea87eb7b0e7275ccba207d223866b25d5ef4dc45c  /usr/local/lib/scriptkitty/cli.py
+T = 1795352436.115546
+sk free f.txt: Let go of 1 old copy kept for /home/dev/dr/f.txt. That freed 12.3 KB. It can no longer be brought back.
+---- sk back @T --dry-run (rc 0)
+A go-back to @1795352436.115546 would do this (tried just now; nothing was written):
+  put back: /home/dev/dr/a.txt (SHA-256 48d66836a70a9abf)
+  put back: /home/dev/dr/b.bin (SHA-256 47c1772e6ff2aefa)
+  put back: /home/dev/dr/big.bin (SHA-256 4f157f7dc4a95fba)
+  put back: /home/dev/dr/c.txt (SHA-256 d18b57c2c67afb7a)
+  taken away: /home/dev/dr/d-renamed.txt
+  moved back: /home/dev/dr/d.txt (from /home/dev/dr/d-renamed.txt)
+  taken away: /home/dev/dr/new.txt
+  taken away: /home/dev/dr/newdir
+  taken away: /home/dev/dr/newdir/x.txt
+  folder made again: /home/dev/dr/sub
+  put back: /home/dev/dr/sub/s1.txt (SHA-256 49e2df992e475e60)
+  put back: /home/dev/dr/sub/s2.txt (SHA-256 f43b8c373625d4ba)
+  would NOT be put back: /home/dev/dr/f.txt: its kept copy was let go on purpose with sk free
+  Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists. If something there was deleted or changed, it is not back (sk status says why each is left out).
+  not tried here: a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs
+This is what the go-back does if nothing changes before you run it. To do it: sk back @1795352436.115546
+PREVIEW WROTE NOTHING: yes (0 of 8 places differ after the preview)
+preview: dry=True, 12 places, 1 not put back, unplanned [{'what': 'files open for writing', 'why': 'a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs'}]
+---- the real go-back: restored 8 removed 3 renamed 1 folders 1, not put back [('/home/dev/dr/f.txt', 'its kept copy was let go on purpose with sk free')]
+---- place by place (inside /home/dev/dr)
+EQUAL a.txt                  preview: file 48d66836a70a9abf          after: 48d66836a70a9abf; equals the bytes before the agent: yes
+EQUAL b.bin                  preview: file 47c1772e6ff2aefa          after: 47c1772e6ff2aefa; equals the bytes before the agent: yes
+EQUAL big.bin                preview: file 4f157f7dc4a95fba          after: 4f157f7dc4a95fba; equals the bytes before the agent: yes
+EQUAL c.txt                  preview: file d18b57c2c67afb7a          after: d18b57c2c67afb7a; equals the bytes before the agent: yes
+EQUAL d-renamed.txt          preview: nothing                        after: nothing
+EQUAL d.txt                  preview: moved back 4d66e0d1e15ca88a    after: 4d66e0d1e15ca88a; equals the bytes before the agent: yes
+EQUAL new.txt                preview: nothing                        after: nothing
+EQUAL newdir                 preview: nothing                        after: nothing
+EQUAL newdir/x.txt           preview: nothing                        after: nothing
+EQUAL sub                    preview: folder                         after: folder
+EQUAL sub/s1.txt             preview: file 49e2df992e475e60          after: 49e2df992e475e60; equals the bytes before the agent: yes
+EQUAL sub/s2.txt             preview: file f43b8c373625d4ba          after: f43b8c373625d4ba; equals the bytes before the agent: yes
+not put back, preview: [('/home/dev/dr/f.txt', 'its kept copy was let go on purpose with sk free')]
+not put back, go-back: [('/home/dev/dr/f.txt', 'its kept copy was let go on purpose with sk free')]
+RESULT: 12 places in the preview, 0 differ from the go-back; not-put-back rows the same; preview wrote nothing: yes
+probe exit 0
+[exit 0]

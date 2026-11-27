@@ -1,0 +1,79 @@
+2026-11-23T09:49:26Z
+(package manager processes above; none = none)
+bookmark m614833
+Setting up sk-race-big (1.0) ...
+---- sk back m614833 --only /usr/share/sk-race-big --dry-run | the lines that are not places
+A go-back to m614833 would do this (tried just now; nothing was written):
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f0 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f1 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f10 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f11 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f12 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f13 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f14 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f15 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f16 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f17 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f18 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f19 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f2 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f20 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f21 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f22 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f23 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f24 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f25 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f26 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f27 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f28 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f29 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f3 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f30 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f31 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f32 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f33 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f34 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f35 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f36 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f37 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f38 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f39 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f4 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f40 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f41 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f42 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f43 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f44 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f45 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f46 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f47 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f48 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f49 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f5 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f50 (nothing is there now)
+  left as it is: /usr/share/sk-race-big/d0.dpkg-new/f51 (nothing is there now)
+  and 8030 more (--all lists them)
+  not tried here: a program has files open for writing right now; what it wrote into them since they were opened is looked at only when the go-back runs
+This is what the go-back does if nothing changes before you run it. To do it: sk back m614833
+To do it and be told where it does not do what this said: sk back m614833 --as-tried <promise>
+---- sk back m614833 --only /usr/share/sk-race-big --as-tried <promise>
+Put nothing back in 2.6 s.
+Cleared away 4,040 files that were not there yet.
+To take this back:  sk back m626952   (how things are now is bookmark m635033)
+Bookmark saved: m635033  (use it with: sk back m635033)
+exit 0
+---- dpkg's view after
+sk-race-big install ok installed
+files of it still on the disk: 0
+dpkg --audit rc 0
+missing     /usr/share/sk-race-big/d0
+missing     /usr/share/sk-race-big/d0/f0
+missing     /usr/share/sk-race-big/d0/f1
+dpkg --verify sk-race-big: 4040 lines
+---- clean-up: dpkg --purge sk-race-big
+(Reading database ... 28030 files and directories currently installed.)
+Removing sk-race-big (1.0) ...
+purge rc 0
+dpkg-query: no packages found matching sk-race-big
+dpkg --audit rc 0

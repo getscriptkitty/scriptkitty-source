@@ -1,0 +1,10 @@
+VM 116 2026-11-22T05:32:58Z: a file made, left AGE seconds, deleted; sk back to a clock between; equal bytes?
+size 3000 age 1s: reply 'Put nothing back in 0.4 s.'; equal after: 0 of 1
+size 3000 age 5s: reply 'Put nothing back in 0.3 s.'; equal after: 0 of 1
+size 3000 age 20s: reply 'Put nothing back in 1.0 s.'; equal after: 0 of 1
+size 20000 age 1s: reply 'Put nothing back in 0.8 s.'; equal after: 0 of 1
+size 20000 age 5s: reply 'Put nothing back in 0.3 s.'; equal after: 0 of 1
+size 20000 age 20s: reply 'Put nothing back in 0.3 s.'; equal after: 0 of 1
+size 100000 age 1s: reply 'Put back 1 file (100 KB) in 0.3 s.'; equal after: 1 of 1
+size 100000 age 5s: reply 'Put nothing back in 0.3 s.'; equal after: 0 of 1
+size 100000 age 20s: reply 'Put nothing back in 0.9 s.'; equal after: 0 of 1

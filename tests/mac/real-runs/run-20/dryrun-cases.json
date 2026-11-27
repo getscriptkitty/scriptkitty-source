@@ -1,0 +1,1 @@
+{"root": "/Users/runner/sk-dryrun", "plan": ["/Users/runner/sk-dryrun/del.txt", "/Users/runner/sk-dryrun/over.txt", "/Users/runner/sk-dryrun/inplace.txt", "/Users/runner/sk-dryrun/sub/deep.bin"], "not_restored": ["/Users/runner/sk-dryrun/letgo.txt"], "left": ["/Users/runner/sk-dryrun/new.txt"], "untouched": ["/Users/runner/sk-dryrun/same.txt"]}

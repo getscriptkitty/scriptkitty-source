@@ -1,0 +1,16 @@
+installer: Package name is ScriptKitty
+installer: Upgrading at base path /
+installer: The upgrade was successful.
+package-id: com.scriptkitty.mac.pkg
+version: 0.2.617
+volume: /
+location: 
+install-time: 1795363476
+3e00f2d7f1df704a59f16fa830b34a635dde1a95dc4806084b094115a47d37a9  /Library/Application Support/ScriptKitty/mac.py
+0a675360bb04c4284c1fe191a0a934b79ecdc3cfa6a39213d87dd97a7fb44164  /Library/Application Support/ScriptKitty/ui/server.py
+ef962bb63651a02ccd7b28474af8d279b67009a7e9fcc90ba2662ba4109bf04c  /Library/Application Support/ScriptKitty/ui/words.py
+a1e0c46b7720a37fa89087d85b964c4b607078b8ca654983b547d37c584b635d  /Library/Application Support/ScriptKitty/ui/engine.py
+ 3902     1 root             /Library/Application Support/ScriptKitty/ScriptKitty
+ 3904  3902 root             /Library/Application Support/ScriptKitty/python/bin/python3 -E -s -u /Library/Application Support/ScriptKitty/mac.py serve
+ 3912     1 runner           /Library/Application Support/ScriptKitty/python/bin/python3 /Library/Application Support/ScriptKitty/ui/tray.py
+ 3927  3912 runner           /usr/bin/osascript -l JavaScript /Library/Application Support/ScriptKitty/ui/mac_tray.js /var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/scriptkitty-cat-xtq0f2u3/state.json

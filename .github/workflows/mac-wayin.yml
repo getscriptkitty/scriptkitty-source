@@ -1,0 +1,73 @@
+# Row m4 on a real Mac: the Terminal one-liner is a way in that Gatekeeper never blocks. Started by hand only
+# (workflow_dispatch): never on push. Job 1 builds, on Linux as the Pi does, the .pkg and the one-line installer
+# (packaging/mac-pkg/build.sh, packaging/bundle.sh). Job 2, on a hosted macOS runner, serves them from 127.0.0.1 ONLY (nothing
+# public), runs the exact line from site/install.html, and measures (tests/mac/real/real-wayin.sh): no com.apple.quarantine
+# on anything installed, launchd started the launcher, sk status answers, a delete undone with an equal SHA-256, uninstall
+# clean, and as the control the same .pkg WITH a quarantine mark is still rejected. Results: the artifact "mac-wayin".
+# About 5 Mac minutes. Share the runner with mac-real and mac-try (one Mac at a time).
+name: mac-wayin
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-real
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: debian:trixie        # the Pi's own Debian (Ubuntu 24.04 has no xar package)
+    timeout-minutes: 20
+    steps:
+      - name: build tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git ca-certificates curl xar cpio gzip file python3 libxml2-dev build-essential >/dev/null
+          git config --global --add safe.directory '*'
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: build the .pkg and the one-line installer
+        run: |
+          bash packaging/mac-pkg/build.sh
+          mkdir -p wayin
+          cp dist/ScriptKitty-*.pkg wayin/
+          bash packaging/bundle.sh --url http://127.0.0.1:8765 --out wayin-bundle
+          cp wayin-bundle/install-mac.sh wayin/
+          ls -l wayin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wayin-dist
+          path: wayin/
+          retention-days: 3
+  mac:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      OUT: /private/tmp/sk-out        # not under /Users (what ScriptKitty covers)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wayin-dist
+          path: wayin
+      - name: the home as a person's (the CI tool caches out, before ScriptKitty first looks at /Users)
+        timeout-minutes: 6
+        run: |
+          mkdir -p "$OUT"
+          for d in "$HOME/hostedtoolcache" "$HOME/Library/Android" "$HOME/.rustup" "$HOME/.cargo" "$HOME/.ghcup" "$HOME/.dotnet"; do sudo rm -rf "$d"; done
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>/dev/null || true
+          { sw_vers; uname -m; } | tee "$OUT/mac.txt"
+      - name: "m4: the one-liner, no mark on anything installed, the control, uninstall"
+        timeout-minutes: 12
+        run: DIST=wayin bash tests/mac/real/real-wayin.sh
+      - name: gather
+        if: always()
+        run: mkdir -p out && sudo cp -R "$OUT"/. out/ && sudo chown -R "$(id -un)" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-wayin
+          path: out/
+          retention-days: 14

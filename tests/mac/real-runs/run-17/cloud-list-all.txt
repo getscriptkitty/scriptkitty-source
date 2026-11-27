@@ -1,0 +1,40 @@
+  408 06:47:29 change /Users/runner/Library/Preferences/com.apple.Maps.mapssyncd.plist  731B  old version kept (link)
+  409 06:47:29 change /Users/runner/Library/Group Containers/group.com.apple.tips/Library/Preferences/group.com.apple.tips.plist  80077B  old version kept (link)
+  410 06:47:29 change /Users/runner/Library/Preferences/com.apple.GenerativeFunctions.GenerativeFunctionsInstrumentation.plist  190B  old version kept (link)
+  411 06:47:29 change /Users/runner/Library/Preferences/com.apple.tipsd.plist  6793B  old version kept (link)
+  412 06:47:29 change /Users/runner/Library/Preferences/com.apple.xpc.activity2.plist  20968B  old version kept (link)
+  413 06:47:32 cloud  DELETE https://127.0.0.1/items/1  [kept]
+  414 06:47:33 cloud  DELETE https://127.0.0.1/items/2  [kept]
+  415 06:47:33 cloud  DELETE https://127.0.0.1/items/3  [kept]
+  416 06:47:33 cloud  DELETE https://127.0.0.1/items/4  [kept]
+  417 06:47:34 cloud  DELETE https://127.0.0.1/items/5  [kept]
+  418 06:47:34 cloud  DELETE https://127.0.0.1/items/6  [kept]
+  419 06:47:34 cloud  DELETE https://127.0.0.1/items/7  [kept]
+  420 06:47:35 cloud  DELETE https://127.0.0.1/items/8  [kept]
+  421 06:47:35 cloud  DELETE https://127.0.0.1/items/9  [kept]
+  422 06:47:35 cloud  DELETE https://127.0.0.1/items/10  [kept]
+  423 06:47:35 cloud  DELETE https://127.0.0.1/items/11  [kept]
+  424 06:47:36 cloud  DELETE https://127.0.0.1/items/12  [kept]
+  425 06:47:36 cloud  DELETE https://127.0.0.1/items/13  [kept]
+  426 06:47:36 cloud  DELETE https://127.0.0.1/items/14  [kept]
+  427 06:47:37 cloud  DELETE https://127.0.0.1/items/15  [kept]
+  428 06:47:37 cloud  DELETE https://127.0.0.1/items/16  [kept]
+  429 06:47:37 cloud  DELETE https://127.0.0.1/items/17  [kept]
+  430 06:47:38 cloud  DELETE https://127.0.0.1/items/18  [kept]
+  431 06:47:38 cloud  DELETE https://127.0.0.1/items/19  [kept]
+  432 06:47:38 cloud  DELETE https://127.0.0.1/items/20  [kept]
+  433 06:47:40 change /Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db  61440B  old version kept (copy)
+  434 06:47:40 change /Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db-shm  32768B  none: no snapshot had been taken before this change; no copy of it had been made
+  435 06:47:40 change /Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db-wal  0B  none: no snapshot had been taken before this change; no copy of it had been made
+  436 06:47:40 change /Users/runner/Library/Preferences/com.apple.xpc.activity2.plist  20968B  old version kept (link)
+  437 06:47:40 change /Users/runner/Library/Trial/NamespaceDescriptors/system.data  830B  old version kept (link)
+  438 06:47:40 change /Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/KeysSyncingVersion3-(null)-ProtectedCloudStorage.db-shm  32768B  none: no snapshot had been taken before this change; no copy of it had been made
+  439 06:47:40 change /Users/runner/Library/Trial/v7/Database/triald.db  495616B  old version kept (copy)
+  440 06:47:41 change /Users/runner/Library/Application Support/com.apple.ProtectedCloudStorage/PCSAnalytics.db-shm  32768B  none: no snapshot had been taken before this change; no copy of it had been made
+  441 06:47:41 change /Users/runner/Library/Trial/v7/Database/triald.db-wal  230752B  none: no snapshot had been taken before this change; no copy of it had been made
+  442 06:47:41 create /Users/runner/Library/Trial/Treatments/750/factorPacks/65a81173096f6a1f1ba46525/factorPack.fb  112B  none: a new file: only this line is kept
+  443 06:47:41 create /Users/runner/Library/Trial/Treatments/750/factorPacks/65a81173096f6a1f1ba46525/factorPack.pb  52B  none: a new file: only this line is kept
+  444 06:47:41 create /Users/runner/Library/Trial/Treatments/SIRI_EXPERIENCE_CAM/factorPacks/65a81173096f6a1f1ba46525/factorPack.fb  112B  none: a new file: only this line is kept
+  445 06:47:41 create /Users/runner/Library/Trial/Treatments/SIRI_EXPERIENCE_CAM/factorPacks/65a81173096f6a1f1ba46525/factorPack.pb  52B  none: a new file: only this line is kept
+  446 06:47:42 change /Users/runner/Library/Trial/v7/Database/triald.db  495616B  old version kept (copy)
+  447 06:47:42 change /Users/runner/Library/Trial/v7/Database/triald.db-wal  366712B  none: no snapshot had been taken before this change; no copy of it had been made

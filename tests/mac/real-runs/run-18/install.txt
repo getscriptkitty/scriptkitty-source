@@ -1,0 +1,10 @@
+installed by Installer.app (real-installer.sh)
+package-id: com.scriptkitty.mac.pkg
+version: 0.2.589
+volume: /
+location: 
+install-time: 1795354035
+12068     1 root             /Library/Application Support/ScriptKitty/ScriptKitty
+12070 12068 root             /Library/Application Support/ScriptKitty/python/bin/python3 -E -s -u /Library/Application Support/ScriptKitty/mac.py serve
+12086     1 runner           /Library/Application Support/ScriptKitty/python/bin/python3 /Library/Application Support/ScriptKitty/ui/tray.py
+12100 12086 runner           /usr/bin/osascript -l JavaScript /Library/Application Support/ScriptKitty/ui/mac_tray.js /var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/scriptkitty-cat-hdnwgzig/state.json

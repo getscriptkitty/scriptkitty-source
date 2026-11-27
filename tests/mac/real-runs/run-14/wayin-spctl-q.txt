@@ -1,0 +1,4 @@
+== spctl -a -vv -t install, WITH the quarantine mark
+/private/tmp/sk-wayin-q.pkg: rejected
+source=no usable signature
+rc 3

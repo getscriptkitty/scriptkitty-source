@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""wbx: the door into the throwaway WINDOWS sandbox VM (runs on the Pi, drives the Proxmox host's guest agent).
+
+  wbx run [-t SECONDS] [-u dev]   PowerShell script on stdin. Default: runs as SYSTEM via the guest agent.
+                                  -u dev: runs as the local NON-admin user 'dev' through a one-shot
+                                  scheduled task; output + exit code go to files, wbx polls and reads them.
+                                  Scripts over 10 KB are refused (use put).
+  wbx put LOCAL REMOTE            copy one file in (base64 chunks, written as SYSTEM)
+  wbx get REMOTE LOCAL            copy one file out (base64 chunks)
+  wbx up?                         exit 0 if the guest agent answers
+
+Which VM: SK_VMID (default 117) and SK_NAME (default sk-win, must start with "sk-").
+Refuses unless that id carries that name on the Proxmox host (SK_PVE_HOST, see sandbox/site.sh). Never touches any other guest.
+The dev password is read on the VM side (C:\\ProgramData\\sk-test\\dev-pass); it never reaches the Pi.
+"""
+import base64, json, os, subprocess, sys, time, uuid
+
+VMID = os.environ.get("SK_VMID", "117")
+NAME = os.environ.get("SK_NAME", "sk-win")
+if not VMID.isdigit() or not NAME.startswith("sk-") or not NAME.replace("-", "").isalnum():
+    raise SystemExit("wbx: SK_VMID must be a number and SK_NAME must start with sk-")
+def _site(key, default):
+    """A lab setting: the environment first, then SK_SANDBOX_CONF (~/.config/scriptkitty/sandbox.env, outside the repo)."""
+    if os.environ.get(key):
+        return os.environ[key]
+    try:
+        with open(os.environ.get("SK_SANDBOX_CONF") or os.path.expanduser("~/.config/scriptkitty/sandbox.env")) as f:
+            for ln in f:
+                k, _, v = ln.strip().removeprefix("export ").partition("=")
+                if k.strip() == key and v.strip():
+                    return v.strip().strip("'\"")
+    except OSError:
+        pass
+    return default
+
+
+PVE = _site("SK_PVE_HOST", "proxmox")   # the Proxmox host's ssh name
+MAXSCRIPT = 10 * 1024
+GUARD = f'grep -q "^name: {NAME}$" /etc/pve/qemu-server/{VMID}.conf || {{ echo "wbx: VM {VMID} is not {NAME}" >&2; exit 97; }}; '
+
+
+def _ssh(remote_cmd, timeout=None):
+    return subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", PVE, GUARD + remote_cmd],
+                          capture_output=True, timeout=timeout)
+
+
+def _enc(script: str) -> str:
+    return base64.b64encode(script.encode("utf-16-le")).decode()
+
+
+def _clixml(err: str) -> str:
+    """PowerShell wraps stderr in CLIXML when run non-interactively: unwrap the error text, drop progress."""
+    if not err.startswith("#< CLIXML"):
+        return err
+    import re, html
+    parts = re.findall(r'<S S="Error">(.*?)</S>', err, re.S)
+    return html.unescape("".join(parts)).replace("_x000D__x000A_", "\n").replace("_x000D_", "")
+
+
+def guest_ps(script: str, timeout=120):
+    """Run a PowerShell script as SYSTEM through the guest agent. Returns (exitcode, stdout, stderr)."""
+    if len(script.encode()) > MAXSCRIPT:
+        raise SystemExit("wbx: script over 10 KB; use put")
+    script = "$ProgressPreference='SilentlyContinue'\n" + script
+    r = _ssh(f"qm guest exec {VMID} --timeout {int(timeout)} -- powershell.exe -NoProfile -NonInteractive "
+             f"-ExecutionPolicy Bypass -EncodedCommand {_enc(script)}", timeout=timeout + 60)
+    out = r.stdout.decode("utf-8", "replace")
+    try:
+        j = json.loads(out[out.index("{"):])
+    except Exception:
+        return (r.returncode or 98, out, r.stderr.decode("utf-8", "replace"))
+    if not j.get("exited", 1):
+        return (124, j.get("out-data", ""), j.get("err-data", "") + "\n[wbx: still running at timeout]")
+    err = _clixml(j.get("err-data", ""))
+    return (j.get("exitcode", 0), j.get("out-data", ""), err)
+
+
+def guest_user(script: str, user: str, timeout=120):
+    """Run as a local non-admin user through a one-shot scheduled task; poll files for output."""
+    if not user.isalnum():
+        raise SystemExit("wbx: bad user name")
+    if len(script.encode()) > MAXSCRIPT:
+        raise SystemExit("wbx: script over 10 KB; use put")
+    tid = uuid.uuid4().hex[:10]
+    d = r"C:\ProgramData\sk-test\run"
+    body = base64.b64encode(script.encode("utf-8")).decode()
+    # the inner script: runs as the user, writes stdout+stderr to .out, exit code to .rc
+    inner = (
+        "$ErrorActionPreference='Continue'; $ProgressPreference='SilentlyContinue'\n"
+        f"$o='{d}\\{tid}.out'; $c='{d}\\{tid}.rc'; $u='{d}\\{tid}.user.ps1'\n"
+        f"[IO.File]::WriteAllText($u,[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{body}')),(New-Object Text.UTF8Encoding $true))\n"
+        "# a child powershell, so a script that says 'exit N' gives its code instead of killing this wrapper\n"
+        "& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $u *>&1 | Out-String -Width 400 | Set-Content -LiteralPath $o -Encoding UTF8\n"
+        "Set-Content -LiteralPath $c -Value $LASTEXITCODE -Encoding ASCII\n"
+    )
+    # the runner (SYSTEM): writes the inner script, registers the task with the dev password read here, starts it
+    runner = (
+        f"$ErrorActionPreference='Stop'; $d='{d}'; New-Item -ItemType Directory -Force -Path $d | Out-Null\n"
+        f"$u='{user}'; icacls $d /grant \"${{u}}:(OI)(CI)M\" | Out-Null; $pw=(Get-Content -LiteralPath 'C:\\ProgramData\\sk-test\\{user}-pass' -Raw).Trim()\n"
+        f"$p=\"$d\\{tid}.ps1\"; [IO.File]::WriteAllText($p, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"
+        f"{base64.b64encode(inner.encode()).decode()}')), (New-Object Text.UTF8Encoding $true))\n"
+        f"$a=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument \"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `\"$p`\"\"\n"
+        f"Register-ScheduledTask -TaskName 'sk-run-{tid}' -Action $a -User $u -Password $pw -RunLevel Limited -Force | Out-Null\n"
+        f"Start-ScheduledTask -TaskName 'sk-run-{tid}'\n"
+    )
+    rc, out, err = guest_ps(runner, 60)
+    if rc:
+        return (rc, out, "wbx: could not start the task as user\n" + err)
+    deadline = time.time() + timeout
+    code = None
+    while time.time() < deadline:
+        rc, out, err = guest_ps(f"if(Test-Path '{d}\\{tid}.rc'){{ Get-Content '{d}\\{tid}.rc' -Raw }}", 30)
+        if out.strip():
+            code = int(out.strip().splitlines()[-1])
+            break
+        time.sleep(1.5)
+    timed_out = code is None
+    if timed_out:
+        guest_ps(f"Stop-ScheduledTask -TaskName 'sk-run-{tid}' -ErrorAction SilentlyContinue", 30)
+    rc, out, err = guest_ps(
+        f"$f='{d}\\{tid}.out'; if(Test-Path $f){{ Get-Content -LiteralPath $f -Raw }}\n"
+        f"Unregister-ScheduledTask -TaskName 'sk-run-{tid}' -Confirm:$false -ErrorAction SilentlyContinue\n"
+        f"Remove-Item \"{d}\\{tid}.*\" -Force -ErrorAction SilentlyContinue", 30)
+    if timed_out:
+        return (124, out, "[wbx: still running at timeout, task stopped]")
+    return (code, out, "")
+
+
+def cmd_run(args):
+    timeout, user = 120, None
+    while args and args[0] in ("-t", "-u"):
+        if args[0] == "-t":
+            timeout = int(args[1])
+        else:
+            user = args[1]
+        args = args[2:]
+    script = sys.stdin.buffer.read().decode("utf-8", "replace")
+    rc, out, err = guest_user(script, user, timeout) if user else guest_ps(script, timeout)
+    sys.stdout.write(out)
+    sys.stderr.write(err)
+    sys.exit(rc)
+
+
+def cmd_put(local, remote):
+    data = open(local, "rb").read()
+    CH = 4500                                  # base64 of this fits the 10 KB script limit
+    rc, _, err = guest_ps(f"New-Item -ItemType Directory -Force -Path (Split-Path -Parent '{remote}') | Out-Null; "
+                          f"[IO.File]::WriteAllBytes('{remote}.wbxpart', [byte[]]@())")
+    if rc:
+        raise SystemExit(f"wbx put: {err}")
+    for i in range(0, len(data), CH):
+        b = base64.b64encode(data[i:i + CH]).decode()
+        rc, _, err = guest_ps(f"$f=[IO.File]::Open('{remote}.wbxpart','Append'); $b=[Convert]::FromBase64String('{b}'); "
+                              f"$f.Write($b,0,$b.Length); $f.Close()")
+        if rc:
+            raise SystemExit(f"wbx put: {err}")
+    rc, _, err = guest_ps(f"Move-Item -Force '{remote}.wbxpart' '{remote}'")
+    if rc:
+        raise SystemExit(f"wbx put: {err}")
+
+
+def cmd_get(remote, local):
+    rc, out, err = guest_ps(f"(Get-Item -LiteralPath '{remote}').Length")
+    if rc:
+        raise SystemExit(f"wbx get: {err}")
+    size, CH, buf = int(out.strip()), 20000, b""
+    for off in range(0, max(size, 1), CH):
+        rc, out, err = guest_ps(
+            f"$f=[IO.File]::Open('{remote}','Open','Read','ReadWrite'); $f.Seek({off},'Begin')|Out-Null; "
+            f"$b=New-Object byte[] {CH}; $n=$f.Read($b,0,{CH}); $f.Close(); [Convert]::ToBase64String($b,0,$n)")
+        if rc:
+            raise SystemExit(f"wbx get: {err}")
+        buf += base64.b64decode(out.strip() or "")
+    with open(local, "wb") as f:
+        f.write(buf)
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        raise SystemExit(__doc__)
+    if a[0] == "run":
+        cmd_run(a[1:])
+    elif a[0] == "put":
+        cmd_put(a[1], a[2])
+    elif a[0] == "get":
+        cmd_get(a[1], a[2])
+    elif a[0] == "up?":
+        r = _ssh(f"qm guest cmd {VMID} ping", timeout=30)
+        sys.exit(0 if r.returncode == 0 else 1)
+    else:
+        raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

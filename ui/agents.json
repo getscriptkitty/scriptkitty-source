@@ -1,0 +1,17 @@
+{
+ "note": "AI coding helpers the first minute looks for, by the folders, files and commands they leave behind. From general knowledge (13 Nov 2026); not checked against each tool's own pages. One entry per helper; nothing here is ever run.",
+ "agents": [
+  {"name": "Claude Code", "dirs": ["~/.claude"], "files": ["~/.claude.json"], "commands": ["claude"], "procs": ["claude"]},
+  {"name": "OpenAI Codex CLI", "dirs": ["~/.codex"], "commands": ["codex"], "procs": ["codex"]},
+  {"name": "Gemini CLI", "dirs": ["~/.gemini"], "commands": ["gemini"], "procs": ["gemini"]},
+  {"name": "Cursor", "dirs": ["~/.cursor", "~/.config/Cursor"], "commands": ["cursor", "cursor-agent"], "procs": ["cursor", "Cursor"]},
+  {"name": "Windsurf", "dirs": ["~/.codeium/windsurf", "~/.config/Windsurf"], "commands": ["windsurf"], "procs": ["windsurf"]},
+  {"name": "GitHub Copilot CLI", "dirs": ["~/.copilot"], "commands": ["copilot"], "procs": ["copilot"]},
+  {"name": "Aider", "files": ["~/.aider.conf.yml"], "commands": ["aider"], "procs": ["aider"]},
+  {"name": "Goose", "dirs": ["~/.config/goose"], "commands": ["goose"], "procs": ["goose"]},
+  {"name": "opencode", "dirs": ["~/.config/opencode", "~/.local/share/opencode"], "commands": ["opencode"], "procs": ["opencode"]},
+  {"name": "Amp", "dirs": ["~/.config/amp"], "commands": ["amp"], "procs": ["amp"]},
+  {"name": "Cline (VS Code)", "globs": ["~/.vscode/extensions/saoudrizwan.claude-dev-*", "~/.vscode-server/extensions/saoudrizwan.claude-dev-*"]},
+  {"name": "Continue (VS Code)", "dirs": ["~/.continue"], "globs": ["~/.vscode/extensions/continue.continue-*"]}
+ ]
+}

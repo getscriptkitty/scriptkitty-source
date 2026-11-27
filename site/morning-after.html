@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The morning after · ScriptKitty</title>
+<meta name="description" content="How to see what an overnight agent run changed with ScriptKitty, and put back one change, one folder or everything since a moment.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html">The first minute</a>
+    <a href="morning-after.html" aria-current="page">The morning after</a>
+    <a href="how-it-works.html">How it keeps things</a>
+    <a href="clouds.html">Clouds</a>
+    <a href="limits.html">What it cannot undo</a>
+    <a href="install.html">Install</a>
+  </nav>
+</div></header>
+<main><div class="wrap">
+<div class="pagehead"><div><span class="kicker">Putting it back</span><h1>The morning after a bad overnight run</h1><p class="lead">An agent ran all night and something is wrong. This page walks through finding out what it changed and putting it back, with the commands you would type.</p></div><img class="px" src="img/cat-up.png" alt=""></div>
+<section class="row"><div class="rh"><h2>See what changed</h2></div><div class="rb">
+<p>Start with <code>sk</code>. It shows how things are and the latest changes. <code>sk list</code> shows the changes it saw lately, newest at the bottom. Behind it is the diary, which records what appeared, vanished, moved or changed, when, and which program did it, with that program's parents.</p>
+<p><code>sk show 12</code> shows which files change 12 touched.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Put back one change</h2></div><div class="rb">
+<p>When one entry in the list is the damage, <code>sk undo 12</code> puts that change back. <code>sk undo --last</code> is there too. An ordinary user can undo only what they could have changed by hand, and <code>sudo</code> includes everyone's changes. If the agent ran as a different user, you will want <code>sudo</code>.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Put back everything since a moment</h2></div><div class="rb">
+<p>When the whole night went wrong, go back to a time before it started. <code>sk back 02:00</code> puts everything back as it was at 02:00. <code>sk back 1h</code> goes back an hour. To limit it to one folder, add <code>--only</code>, as in <code>sk back 1h --only ~/project</code>, and the rest of the machine stays as it is.</p>
+<p>A bookmark works the same way. <code>sk mark</code> saves one, and <code>sk back m1234</code> returns to it.</p>
+<p>To see first what a go-back would do, add <code>--dry-run</code>: <code>sk back 1h --dry-run</code> lists what would come back and what would not, and changes nothing. It does not foresee database, container or cloud changes, or a write that fails partway. A time ahead of the computer's clock is refused, with a pointer to a bookmark. If the clock was moved back, go back by bookmark.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Clock time or bookmark</h2></div><div class="rb">
+<p>A clock time is fuzzy by milliseconds. That matters for a file that was being written at that moment, and a go-back to a time in the middle of a file a program keeps writing through one open handle leaves that file as it is, and says so. A bookmark made with <code>sk mark</code> is exact and avoids the problem. If you are about to start an agent on something that matters, make a bookmark first.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>Taking a go-back back</h2></div><div class="rb">
+<p>A go-back is written down. It ends with a bookmark of how things were just before it, and <code>sk back</code> to that bookmark takes the go-back back. On a full disk, or in the cases listed on <a href="limits.html">what it cannot undo</a>, it may not come back exactly, and the go-back names what it could not.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>One session, with the commands only</h2></div><div class="rb">
+<p>The session below shows the commands in the order you might use them. The comments say what each is for, and no output is shown.</p>
+
+<pre><code>sk                              # how things are, and the latest changes
+sk list                         # the changes it saw lately, newest at the bottom
+sk show 12                      # which files change 12 touched
+sk undo 12                      # put that one change back
+sk back 02:00                   # everything as it was at 02:00
+sk back 1h --only ~/project     # the same, for one folder and one hour
+sk mark                         # save a bookmark before trying something
+sk back m1234                   # go to a bookmark, which is exact
+                                # a go-back leaves a bookmark too; going back to it takes the go-back back
+</code></pre>
+</div></section>
+<section class="row"><div class="rh"><h2>The window with the cat</h2></div><div class="rb">
+<p><span class="tag t-test">In testing</span> The cat lives in a pixel-art room window that shows the last 24 hours, and a tap on a fallen thing in the room puts that change back. The window has run in test machines on Linux and Windows and on GitHub's Mac. On Windows, a script deleted six files and one tap in the window brought them back.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>What a go-back leaves alone</h2></div><div class="rb">
+<p>Some things do not come back, such as a mail already sent or a payment already made. Something an agent made through a cloud call is removed by a go-back when the API's answer said where it is; otherwise it is left, and the go-back says so. The full list is on <a href="limits.html">what it cannot undo</a>.</p>
+</div></section>
+<section class="row"><div class="rh"></div><div class="rb"><p class="next">Next: <a href="limits.html">what it cannot undo</a>, <a href="how-it-works.html">how it keeps things</a>, or <a href="install.html">install</a>.</p></div></section>
+</div></main>
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

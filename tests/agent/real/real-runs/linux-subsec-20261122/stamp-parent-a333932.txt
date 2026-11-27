@@ -1,0 +1,34 @@
+VM 119 sk-lin-fresh (Debian 13, kernel 6.12.101, CONFIG_HZ=250, clock_getres(CLOCK_REALTIME_COARSE) = 0.004 s), service from main a333932, 22 Nov 2026.
+probe-stamp.py: a file made and left 1.2 s, then T = time.time(), os.unlink(path) at once (same process); the diary's delete line
+is read from the service's own socket (`dump`) and its time compared with T (the caller's clock) and with U (the clock read after the unlink returned).
+Output of the first run (6 rounds of 3000, 20000, 100000, 3000000 bytes), kept as printed:
+size  T->line(ms)  line->U(ms)  obj-kind
+   3000    -5.27    +5.38 small   <-- BEFORE T
+  20000    -2.17    +2.25 small   <-- BEFORE T
+ 100000    -1.76    +1.86 tracker   <-- BEFORE T
+3000000    -5.14    +5.22 tracker   <-- BEFORE T
+   3000    -1.94    +2.10 small   <-- BEFORE T
+  20000    -2.91    +3.04 small   <-- BEFORE T
+ 100000    -3.81    +3.89 tracker   <-- BEFORE T
+3000000    -2.50    +2.58 tracker   <-- BEFORE T
+   3000    -2.09    +2.17 small   <-- BEFORE T
+  20000    -2.63    +2.71 small   <-- BEFORE T
+ 100000    -3.48    +3.54 tracker   <-- BEFORE T
+3000000    -5.25    +5.34 tracker   <-- BEFORE T
+   3000    -1.99    +2.07 small   <-- BEFORE T
+  20000    -2.64    +2.86 small   <-- BEFORE T
+ 100000    -0.42    +0.57 tracker   <-- BEFORE T
+3000000    -3.54    +3.62 tracker   <-- BEFORE T
+   3000    -4.02    +4.11 small   <-- BEFORE T
+  20000    -4.68    +4.88 small   <-- BEFORE T
+ 100000    -1.98    +2.06 tracker   <-- BEFORE T
+3000000    -4.35    +4.52 tracker   <-- BEFORE T
+   3000    -1.31    +1.50 small   <-- BEFORE T
+  20000    -2.20    +2.45 small   <-- BEFORE T
+ 100000    -3.53    +3.59 tracker   <-- BEFORE T
+3000000    -2.12    +2.20 tracker   <-- BEFORE T
+lines stamped at or before T: 24 of 24
+A second run (30 rounds each of 3000 and 100000, idle): "lines stamped at or before T: 60 of 60".
+A third run under 4 busy loops: the earliest stamp was 6.07 ms before T (the rest of that run's output was cut by my own shell line; not kept).
+So the stamp is 0.4 to 5.3 ms before T idle, and 6.1 ms under load, for every size and for both ways the service keeps a deleted file
+("small": a pack record, "tracker": a second name of the file).

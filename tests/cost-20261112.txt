@@ -1,0 +1,149 @@
+Thu Nov 12 05:02:14 EST 2026
+synced 948 files
+### control (service stopped)
+mode control
+free_mb_start 7858
+rss_kb_start 0
+bigA_free_mb_before 7858
+bigA_write_2g_s 7.269
+bigA_settle_s 0
+bigA_free_mb_after_make 5810
+bigA_read_all_s 0.596
+bigA_open_for_write_1_byte_s 0.016
+bigA_settle2_s 0
+bigA_free_mb_after_first_change 5810
+bigA_open_for_write_same_file_again_s 0.015
+bigA_settle3_s 0
+bigA_free_mb_after_second_change 5810
+bigB_write_2g_s 10.988
+bigB_settle_s 0
+bigB_empty_by_path_s 0.067
+bigB_settle2_s 0
+bigB_free_mb_after_empty 7858
+bigC_write_2g_s 9.830
+bigC_settle_s 0
+bigC_free_mb_before_delete 5810
+bigC_delete_s 0.064
+bigC_settle2_s 0
+bigC_free_mb_after_delete 7858
+rss_kb_after_big 0
+small_make_20000_s 0.201
+small_settle_s 0
+rss_kb_after_make 0
+small_read_all_s 0.180
+small_rm_rf_s 0.108
+small_settle2_s 0
+open_read_1mb_us_r1 1.1
+open_read_2kb_us_r1 1.0
+open_write_1mb_unchanged_us_r1 1.0
+open_write_2kb_unchanged_us_r1 1.0
+open_folder_us_r1 1.1
+stat_us_r1 0.7
+open_read_1mb_us_r2 1.0
+open_read_2kb_us_r2 1.0
+open_write_1mb_unchanged_us_r2 1.0
+open_write_2kb_unchanged_us_r2 1.0
+open_folder_us_r2 1.0
+stat_us_r2 0.7
+open_read_1mb_us_r3 1.0
+open_read_2kb_us_r3 1.0
+open_write_1mb_unchanged_us_r3 1.0
+open_write_2kb_unchanged_us_r3 1.0
+open_folder_us_r3 1.0
+stat_us_r3 0.7
+opens_settle_s 0
+free_mb_end 7857
+rss_kb_end 0
+rc=0
+Thu Nov 12 05:02:58 EST 2026
+### with ScriptKitty running
+start_to_watching_after_reset_s 0.06
+mode sk
+free_mb_start 7922
+rss_kb_start 69964
+bigA_free_mb_before 7922
+bigA_write_2g_s 6.838
+bigA_settle_s 0.054
+bigA_free_mb_after_make 5858
+bigA_read_all_s 0.572
+bigA_open_for_write_1_byte_s 6.130
+bigA_settle2_s 0.076
+bigA_free_mb_after_first_change 3810
+bigA_open_for_write_same_file_again_s 6.887
+bigA_settle3_s 0.070
+bigA_free_mb_after_second_change 1762
+bigA_back_s 0.077
+bigA_back_again_rc 1
+bigA_after_back DIFFERENT
+bigA_free_mb_after_back 1762
+bigA_third_change_on_tight_disk_s 11.229
+bigA_third_change_rc 0
+bigA_held_now 0
+bigA_free_mb_end 1762
+statusA| =^..^=  ScriptKitty is watching.
+statusA|         Watching since 39 s ago  |  Version 0.2
+statusA| 
+statusA| Disks
+statusA|   /           ext4     1.8 GB free of  25.1 GB   holding 4.3 GB
+statusA|   /vol/xfs    xfs      6.2 GB free of   6.4 GB   holding 0 B
+statusA|   /vol/btrfs  btrfs    5.8 GB free of   6.4 GB   holding 0 B
+statusA| 
+statusA| Kept copies
+statusA|   Holding 4.3 GB of old copies (3 things).
+statusA|   Old copies are kept for 1 day.
+statusA|   You can go back as far as 36 s ago.
+bigB_write_2g_s 6.808
+bigB_settle_s 0.062
+bigB_empty_by_path_s 6.208
+bigB_settle2_s 0.070
+bigB_free_mb_after_empty 5858
+bigB_back_s 13.541
+bigB_after_back SAME
+bigC_write_2g_s 6.860
+bigC_settle_s 0.068
+bigC_free_mb_before_delete 5858
+bigC_delete_s 0.016
+bigC_settle2_s 0.056
+bigC_free_mb_after_delete 5858
+bigC_back_s 0.061
+bigC_after_back SAME
+bigC_kept {"kept": {"bytes": 2147403456, "things": 2, "standing_bytes": 1267250}}
+rss_kb_after_big 70212
+small_make_20000_s 3.154
+small_settle_s 0.191
+rss_kb_after_make 80160
+small_read_all_s 0.473
+small_rm_rf_s 0.935
+small_settle2_s 0.068
+small_back_s 4.232
+small_back_rc 0
+small_after_back SAME
+small_files_back 20000
+held_after_small {"kept": {"bytes": 23792500, "things": 20000, "standing_bytes": 1267250}}
+rss_kb_after_small 145960
+store_mb 0
+open_read_1mb_us_r1 14.3
+open_read_2kb_us_r1 13.4
+open_write_1mb_unchanged_us_r1 32.4
+open_write_2kb_unchanged_us_r1 36.9
+open_folder_us_r1 15.0
+stat_us_r1 0.7
+open_read_1mb_us_r2 15.7
+open_read_2kb_us_r2 14.0
+open_write_1mb_unchanged_us_r2 29.1
+open_write_2kb_unchanged_us_r2 37.4
+open_folder_us_r2 13.8
+stat_us_r2 0.7
+open_read_1mb_us_r3 14.4
+open_read_2kb_us_r3 14.5
+open_write_1mb_unchanged_us_r3 32.4
+open_write_2kb_unchanged_us_r3 36.2
+open_folder_us_r3 14.9
+stat_us_r3 0.7
+opens_settle_s 0.058
+free_mb_end 7852
+rss_kb_end 145976
+stats {"events": 85788, "gate_waits": 413, "hook_pictures": 1, "hook_wait_ms": 0, "leases": 17349, "leases_taken": 17350, "picture_bytes": 2315826, "pictures": 53, "state_bytes": 5011658, "state_ms": 1461, "trackers": 17393}
+rc=0
+Thu Nov 12 05:05:35 EST 2026
+ALLDONE

@@ -1,0 +1,11 @@
+7 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m231 --library
+put back: /Users/runner/sk-proj/docs/n1.md (from the kept link)
+put back: /Users/runner/sk-proj/docs/n2.md (from the kept link)
+put back: /Users/runner/sk-proj/docs/n3.md (from the kept link)
+put back: /Users/runner/sk-proj/src/f1.txt (from the kept link)
+put back: /Users/runner/sk-proj/src/f2.txt (from the kept link)
+put back: /Users/runner/sk-proj/src/f5.txt (from the kept link)
+made after that time; left as it is: /Users/runner/sk-proj/src/new.txt
+could not put back: /Users/runner/sk-proj/src/f3.txt: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot)
+could not put back: /Users/runner/sk-proj/src/f4.txt: no snapshot had been taken before this change (snapshots could not be listed: Failed to create local snapshot)
+6 put back, 1 left, 2 could not be put back. To take this back: sudo sk back m251

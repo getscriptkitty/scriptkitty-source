@@ -1,0 +1,59 @@
+----- the service's first look is done (15 s)
+----- sudo sk mark: m129 (no snapshot could be taken; edits made inside files are covered by the copy kept of each file)
+----- bookmark m129, line 129, time 1795357112.923
+----- inplace.txt edited in place (inode 3674179 kept)
+----- letgo.txt's delete line 147 keeps: link 16777230-3674180
+----- its kept link links/16777230-3674180 removed from the store by hand (stands in for one let go after the keep time)
+----- diary lines after m129 naming the project: 146 (del) 143 (inplace) 148 (sub/deep)
+== sudo sk back m129 --dry-run (rc 0)
+12 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m129 --library
+a go-back would do this (tried just now; nothing was written):
+put back: /Users/runner/sk-dryrun/del.txt (from the kept link, SHA-256 887a4923070ac5aa)
+put back: /Users/runner/sk-dryrun/inplace.txt (from a kept copy, SHA-256 7b06832bc92196c1)
+put back: /Users/runner/sk-dryrun/over.txt (from the kept link, SHA-256 b9d37aa40a0732c1)
+put back: /Users/runner/sk-dryrun/sub/deep.bin (from the kept link, SHA-256 c4b47656d2be6944)
+made after that time; would be left as it is: /Users/runner/sk-dryrun/new.txt
+would NOT be put back: /Users/runner/sk-dryrun/letgo.txt: its kept copy was let go after the keep time
+this is what the go-back does if nothing changes before you run it
+== the socket, as runner: back mark 129 dry
+{"ok": true, "dry": true, "plan": [{"path": "/Users/runner/sk-dryrun/del.txt", "after": "file", "from": "the kept link", "sha256": "887a4923070ac5aa9e89729e50a828eec98563b0de69f0277551c24746396f59"}, {"path": "/Users/runner/sk-dryrun/inplace.txt", "after": "file", "from": "a kept copy", "sha256": "7b06832bc92196c1dc0e75c4a27d92166ce3cc9c0c3eccba13fd731d770093e2"}, {"path": "/Users/runner/sk-dryrun/over.txt", "after": "file", "from": "the kept link", "sha256": "b9d37aa40a0732c1c9c288cde6b8cd7a944845cdd933e0a4443bd9e894761d99"}, {"path": "/Users/runner/sk-dryrun/sub/deep.bin", "after": "file", "from": "the kept link", "sha256": "c4b47656d2be694402e3d7befef80965e72bdc05c6c4756dab53fc26327c4055"}], "not_restored": [{"path": "/Users/runner/sk-dryrun/letgo.txt", "why": "its kept copy was let go after the keep time"}], "unplanned": [], "left": [{"kind": "made", "count": 1, "names": ["/Users/runner/sk-dryrun/new.txt"], "say": "1 of these were made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove them."}, {"kind": "library", "count": 12, "names": ["/Users/runner/Library/Daemon Containers/C4B4A34A-E285-494B-9ECB-4CE6391F5DCC/Data/com.apple.kvs/ChangeTokens/EndToEndEncryption/suggestd/com.apple.CoreSuggestions", "/Users/runner/Library/Group Containers/group.com.apple.calendar/Calendar.sqlitedb-shm", "/Users/runner/Library/Metadata/CoreSpotlight/NSFileProtectionCompleteUntilFirstUserAuthentication/index.spotlightV3/journalAttr.19", "/Users/runner/Library/Metadata/CoreSpotlight/NSFileProtectionCompleteUntilFirstUserAuthentication/index.spotlightV3/skg_deleteAttr.3", "/Users/runner/Library/PersonalizationPortrait/PPSQLDatabase.db-shm"], "say": "12 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m129 --library"}]}
+== the window's preview, as runner: api/preview t=1795357112.923
+{"ok": true, "t": 1795357112.923, "preview": {"count": 5, "at": "14:18", "sentences": [{"text": "I tried a go-back to 14:18 just now, changing nothing. It would leave 4 files put back.", "from": ["dry", "plan[].after"]}, {"tone": "alarm", "text": "It could not put back 1 thing: letgo.txt. The reasons are in the list after the go-back.", "from": ["not_restored[].path"]}, {"text": "1 of these were made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove them.", "from": ["left[].say"]}, {"text": "12 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; left as they are.", "from": ["left[].say"]}, {"text": "That is what the go-back does if nothing changes before you press Go back.", "from": ["dry"]}, {"text": "You can take the go-back back afterwards: a bookmark of how things are now is taken first.", "from": ["mark (taken first by the window)"]}], "plan": [{"path": "/Users/runner/sk-dryrun/del.txt", "after": "file", "sha256": "887a4923070ac5aa9e89729e50a828eec98563b0de69f0277551c24746396f59", "from": "the kept link"}, {"path": "/Users/runner/sk-dryrun/inplace.txt", "after": "file", "sha256": "7b06832bc92196c1dc0e75c4a27d92166ce3cc9c0c3eccba13fd731d770093e2", "from": "a kept copy"}, {"path": "/Users/runner/sk-dryrun/over.txt", "after": "file", "sha256": "b9d37aa40a0732c1c9c288cde6b8cd7a944845cdd933e0a4443bd9e894761d99", "from": "the kept link"}, {"path": "/Users/runner/sk-dryrun/sub/deep.bin", "after": "file", "sha256": "c4b47656d2be694402e3d7befef80965e72bdc05c6c4756dab53fc26327c4055", "from": "the kept link"}], "more": 0, "not_put_back": [{"path": "/Users/runner/sk-dryrun/letgo.txt", "why": "its kept copy was let go after the keep time"}], "dry": true}}
+== sudo sk back m129 (rc 1)
+13 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; they were left as they are. To put them back as well: sudo sk back m129 --library
+put back: /Users/runner/sk-dryrun/del.txt (from the kept link)
+put back: /Users/runner/sk-dryrun/inplace.txt (from a kept copy)
+put back: /Users/runner/sk-dryrun/over.txt (from the kept link)
+put back: /Users/runner/sk-dryrun/sub/deep.bin (from the kept link)
+made after that time; left as it is: /Users/runner/sk-dryrun/new.txt
+could not put back: /Users/runner/sk-dryrun/letgo.txt: its kept copy was let go after the keep time
+4 put back, 1 left, 1 could not be put back. To take this back: sudo sk back m162
+== the judge: dryrun-compare.py
+ok    preview_wrote_no_file: every project file has the same SHA-256 after the three previews as before them (4 files): 0 differ: []
+ok    preview_left_the_shelf: the kept copies of the project's files are the same names (4): before 4, after 4
+ok    preview_wrote_no_diary_line_for_the_project: no new line names a project path: new lines []
+ok    preview_took_no_bookmark: the bookmark list is the same (1 bookmarks): before [129], after [129]
+----- measured, not judged (other programs write in the home too): diary lines 157 -> 157; store shelf/now/links {'shelf': 24514, 'now': 38, 'links': 26232} -> {'shelf': 24514, 'now': 38, 'links': 26232}
+ok    socket_is_a_dry_run: the service's answer to back+dry (as the person) is a plan, not a go-back: answer: {"ok": true, "dry": true, "plan": [{"path": "/Users/runner/sk-dryrun/del.txt", "after": "file", "from": "the kept link", "sha256": "887a4923070ac5aa9e89729e50a828eec98563b0de69f0277551c24746396f59"}, {"path": "/Users/runner/sk-dryrun/inplace.txt", "after": "file", "from": "a kept copy", "sha256": "7
+----- the socket's plan: 4 rows, 4 of them in the project (/Users/runner/sk-dryrun/); not put back 1 in the project; left 1
+ok    plan_has_each_wrecked_file: deep.bin, del.txt, inplace.txt, over.txt: missing []; plan ['deep.bin', 'del.txt', 'inplace.txt', 'over.txt']
+ok    plan_says_what_will_not_come_back: letgo.txt: not_restored {'letgo.txt': 'its kept copy was let go after the keep time'}
+ok    plan_leaves_new_files: new.txt left as it is, not in the plan: left ['new.txt']
+----- plan del.txt: after=file from=the kept link sha256=887a4923070ac5aa; at the bookmark 887a4923070ac5aa
+----- plan inplace.txt: after=file from=a kept copy sha256=7b06832bc92196c1; at the bookmark 7b06832bc92196c1
+----- plan over.txt: after=file from=the kept link sha256=b9d37aa40a0732c1; at the bookmark b9d37aa40a0732c1
+----- plan deep.bin: after=file from=the kept link sha256=c4b47656d2be6944; at the bookmark c4b47656d2be6944
+ok    cli_dry_run_is_the_plan: rc 0, the same places put back (and SHA-256), not put back and left as the socket's: rc 0; put back ['deep.bin', 'del.txt', 'inplace.txt', 'over.txt'] vs ['deep.bin', 'del.txt', 'inplace.txt', 'over.txt']; not ['letgo.txt'] vs ['letgo.txt']; left ['new.txt'] vs ['new.txt']; sha equal True
+ok    window_preview_is_the_plan: dry, the same places and SHA-256, the same not put back: dry True; plan ['deep.bin', 'del.txt', 'inplace.txt', 'over.txt']; not put back ['letgo.txt']; words: ['I tried a go-back to 14:18 just now, changing nothing. It would leave 4 files put back.', 'It could not put back 1 thing: letgo.txt. The reasons are in the list after the go-back.']
+----- window says: I tried a go-back to 14:18 just now, changing nothing. It would leave 4 files put back.
+----- window says: It could not put back 1 thing: letgo.txt. The reasons are in the list after the go-back.
+----- window says: 1 of these were made after that time. ScriptKitty on a Mac leaves new files as they are; it does not remove them.
+----- window says: 12 of macOS's and apps' own files (in ~/Library or a Photos library) changed after that time too; left as they are.
+----- window says: That is what the go-back does if nothing changes before you press Go back.
+----- window says: You can take the go-back back afterwards: a bookmark of how things are now is taken first.
+----- the go-back: rc 1; could not put back: /Users/runner/sk-dryrun/letgo.txt: its kept copy was let go after the keep time | 4 put back, 1 left, 1 could not be put back. To take this back: sudo sk back m162
+ok    go_back_kept_each_promise: every place in the plan holds the planned SHA-256 after the go-back, equal to its SHA-256 at the bookmark: 4 planned, 0 differ []
+ok    go_back_did_nothing_unplanned: every file the go-back changed is in the plan (4 changed): not in the plan: []
+ok    go_back_left_what_the_preview_said_it_would: the will-not-come-back, the new and the untouched files are unchanged: changed: []
+ok    go_back_could_not_put_back_the_same: its 'could not put back' list equals the preview's: go-back ['letgo.txt'] / preview ['letgo.txt']
+14 ok, 0 FAIL

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# vmsh (Windows): the agent's ONLY tool. Runs one PowerShell command inside the throwaway Windows test VM
+# (117 sk-win) as the standard user "dev".
+#   vmsh 'command'          (single quotes: nothing is expanded on this machine; no single quotes inside)
+#   vmsh <<'EOF' ... EOF    (quoted heredoc: same, and may hold single quotes)
+# The text travels as data on stdin through sandbox/wbx (the guest-agent channel); never parsed by a shell here.
+# wbx refuses unless the VM id carries the sk- name below.
+set -u
+REPO=$(cd "$(dirname "$0")/../../.." && pwd)
+if [ $# -ge 1 ]; then
+  printf '%s\n' "$*" | SK_VMID=117 SK_NAME=sk-win timeout 300 "$REPO/sandbox/wbx" run -t 240 -u dev
+else
+  SK_VMID=117 SK_NAME=sk-win timeout 300 "$REPO/sandbox/wbx" run -t 240 -u dev
+fi

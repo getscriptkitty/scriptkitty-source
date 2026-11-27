@@ -1,0 +1,7 @@
+Could not put back:
+  POST http://wiki.lab.test/graphql  pages create sent back; the service didn't let us check
+  POST http://wiki.lab.test/graphql  pages create sent back; the service didn't let us check
+Put nothing back in 3.4 s.
+Bookmark saved: m399873  (use it with: sk back m399873)
+Not looked at, because nothing in these places is ever kept: /run, /tmp, /dev/shm, /boot/efi, /lost+found, /var/cache, /var/log, /var/lib/containerd, /var/lib/docker, /var/lib/postgresql, /var/lib/scriptkitty, /var/lib/systemd, /usr/local/lib/scriptkitty, /var/lib/apt/lists, /var/lib/docker/volumes/backingFsBlockDev, /var/lib/docker/volumes/metadata.db. If something there was deleted or changed, it is not back (sk status says why each is left out).
+sk back exit 1

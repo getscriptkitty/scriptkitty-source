@@ -1,0 +1,9 @@
+/* The room is one canvas of drawn pixels, shown at a whole-number scale with no smoothing. room.js
+   gives the canvas every screen pixel itself; the image-rendering lines are a second belt.
+   Nothing else is on the page: no font, no box, no gradient. */
+html, body { margin: 0; height: 100%; background: #0B0614; overflow: hidden; }
+body { display: flex; align-items: center; justify-content: center; }
+#room { display: block; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: none;
+        outline: none; cursor: default; -webkit-tap-highlight-color: transparent; }
+/* the cat's line again as real text, for a screen reader only */
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

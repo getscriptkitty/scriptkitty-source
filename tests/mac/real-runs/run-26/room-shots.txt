@@ -1,0 +1,21 @@
+== early (2026-11-23T00:08:09Z): /Users/runner/sk-room made before the .pkg
+5f1e115bfdd400017743fd614464ca1f36666e7e6565c8d62f63030b8d538bed  /Users/runner/sk-room/a.txt
+b919cec0cc3247e780d3de2dd47e28b2a03b948968412e980654a24bdbc3542b  /Users/runner/sk-room/b.txt
+c2b7596dc9cb32fbb9db06c41a318d1f0467cc3acb5eeadc686b9f3675f3f6c2  /Users/runner/sk-room/c.txt
+the first look done: yes (25 s)
+== room (2026-11-23T00:08:44Z): the wreck: a.txt deleted, b.txt edited in place
+00:08:50 the running window's address (the cat's own server, as runner): http://127.0.0.1:49174/<its secret path>
+00:08:50 Chrome started as: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=/private/tmp/sk-room-prof --remote-debugging-port=0 --no-first-run --no-default-browser-check --window-position=60,60 --window-size=1100,800 --app=http://127.0.0.1:49174/<its secret path>
+00:08:54 the room is drawn: data-room=[240, 135], knots=228
+00:08:55 shot-room-start.png taken
+00:08:58 after 3 ArrowLeft: the sign NOT shown; knots at 228
+00:08:58 on the thread: a click at room (208, 124), 20 px left of its end
+00:09:00 after the click on the thread: the sign at [171, 99, 67, 14]
+00:09:01 the preview card after 0.5 s, its words (#said): Go back to yesterday 21:55? I tried a go-back to yesterday 21:55 just now, changing nothing. It would leave 4 files put back. I keep a bookmark first, so you can take it back. Buttons: Go back, Not now.
+00:09:02 SHOT 1 shot-room-preview.png taken
+00:09:02 /Users/runner/sk-room/b.txt written in place after the preview
+00:09:10 Go back button at [79, 78, 37, 15]
+00:09:11 the answer card after 0.5 s, its words (#said): Put back 4 files in 0.3 s. This is not just what the preview said, in 1 place: b.txt changed at 00:09:02, after the preview; the go-back put it back as the preview said, so that later change was undone too. There is more I can't show here. The notebook has it. Buttons: Take it back, Open the notebook, OK.
+00:09:11 names the change after the preview: True
+00:09:12 SHOT 2 shot-room-goback.png taken
+00:09:12 Chrome stopped; its profile folder removed

@@ -1,0 +1,14 @@
+/Library/Application Support/ScriptKitty/python/bin/python3|2
+/Library/Application Support/ScriptKitty/python/bin/python3.13|2
+/Library/Application Support/Veertu/Anka/addons/ankarund|0
+/bin/bash|2
+/opt/hca/start_hca.sh|2
+/usr/libexec/sshd-keygen-wrapper|0
+/usr/local/opt/runner/runprovisioner.sh|2
+com.apple.Terminal|2
+com.microsoft.wdav|2
+com.microsoft.wdav.epsext|2
+== sk mark after Full Disk Access
+m120 (no snapshot could be taken; in-place edits are not covered by it)
+rc 0
+Snapshots for disk /System/Volumes/Data:

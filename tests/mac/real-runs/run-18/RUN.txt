@@ -1,0 +1,16 @@
+Mac run 18 of 22 Nov, GitHub's macos-15 (15.8.2, arm64, SIP off), private repo getscriptkitty/scriptkitty, workflow mac-real.yml,
+branch w30-macrun at c6d4434, dispatched with m4=false m1=false x5=false w30=true.
+run 18  45027175273  build-pkg (Linux) + ONE Mac job mac-w30, 13:24:20 to 13:31:01 UTC (6:41, billed 7).
+Billing API (gh api /orgs/getscriptkitty/settings/billing/usage, November): before 132 Mac + 33 Linux minutes (64.7 Mac left), after 139 Mac + 35 Linux (57.5 left); every netAmount 0.
+Steps, in order, all on the same Mac: real-wayin.sh (wayin*.txt, shot-wayin-*.png: the one-liner, then the .pkg with and without the mark),
+real-installer.sh (installer.txt, shot-installer-*.png: Installer.app driven to its last page; it installed ScriptKitty, install.txt),
+real-inplace.sh (inplace*.txt; sections 7 and 8 are new: the 1.5 GB file, two writes in one notice), real-x5.sh (results-x5.txt, x5-probes.txt, shot-x5-*.png: the mouse first),
+then the service log and the uninstall (service-log.txt, uninstall.txt).
+Screenshots were reduced to 64 colours to keep them small (shot-installer-page-2.png, the welcome page again, left out); read after reducing:
+  shot-installer-welcome.png / shot-wayin-without-mark.png: Installer's welcome page, first paragraph "A way that never meets "Not Opened": install from Terminal with one line, curl -fsSL <address>/install-mac.sh | sudo bash. ...", no scrolling.
+  shot-wayin-with-mark.png: ""sk-wayin-q.pkg" Not Opened", Done and Move to Trash.
+  shot-installer-page-3.png: Select a Destination ("for all users of this computer"); shot-installer-page-4.png: Standard Install on "Macintosh HD", Install.
+  shot-installer-last.png: System Settings at Full Disk Access in front (no ScriptKitty in its list); the cat in the menu bar.
+  shot-installer-last-front.png: Installer in front: "The installation was completed successfully.", Summary, "ScriptKitty is on.", the Full Disk Access step, steps 1 and 2 (the rest below the fold).
+  shot-x5-before.png: no ScriptKitty window, System Settings in front. shot-x5-mouse-menu.png: the cat's menu open: Open ScriptKitty / Keeping. Changes are happening right now. / Quit.
+  shot-x5-mouse-window.png: the room in a Chrome window titled ScriptKitty.

@@ -1,0 +1,9 @@
+ScriptKitty is stopped and removed, and its cat is gone from the menu bar.
+Left in place on purpose, because they hold deleted data: the diary and the kept old versions (3.5G in all):
+  /var/db/scriptkitty  (456K)
+  /System/Volumes/Data/.scriptkitty  (3.5G)
+To remove them when sure: sudo rm -rf /var/db/scriptkitty /System/Volumes/Data/.scriptkitty
+service gone
+sk command gone
+package receipt gone
+no cat process left

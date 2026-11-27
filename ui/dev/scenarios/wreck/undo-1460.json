@@ -1,0 +1,22 @@
+{
+  "ok": false,
+  "restored": 3,
+  "bytes": 1200,
+  "not_restored": [
+    {
+      "path": "/home/sam/shop/worker/jobs/3.json",
+      "why": "this one needs sudo"
+    },
+    {
+      "path": "/home/sam/shop/worker/jobs/4.json",
+      "why": "no copy was kept"
+    }
+  ],
+  "say": "1 of these need sudo. Run the same command with sudo to put those back too.",
+  "steps": [
+    "started the service shop-worker again"
+  ],
+  "services": 1,
+  "seconds": 0.2,
+  "mark": 1910
+}
