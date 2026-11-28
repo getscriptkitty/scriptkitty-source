@@ -71,6 +71,10 @@ is built to stay out of a program's way, and there are known cases where it does
   that the go-back can itself be taken back. On a full disk it puts the old version back
   anyway and names that file as one this go-back cannot take back. (Checked on the Pi with the
   disk's room made up; not yet run on a full disk.)
+- On ext4, a go-back of a deleted big file writes a new file from the kept copy, so it needs
+  room as well: on a full disk it puts nothing back for that file and names it ("the disk is
+  full"); the kept copy stays and the same go-back works once there is room. The preview does
+  not warn of this yet.
 - When ScriptKitty's own copy of a file fails for another reason than a full disk (a failing
   disk, for one), the change goes through with no copy kept. `sk status` lists the file under
   "Could not protect", and a go-back over that moment names the file and leaves it. (Read in

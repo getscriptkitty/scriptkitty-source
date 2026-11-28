@@ -60,7 +60,7 @@
   </thead>
   <tbody>
     <tr><td>Small files, 4 KB or less</td><td>A real copy, packed into the store.</td><td>Brings the copy back.</td></tr>
-    <tr><td>Bigger files on ext4 (over 4 KB; a new file once it passes 64 KB), and on xfs made without shared blocks</td><td>A second name (a hard link) in a hidden store on the same disk. It costs no room and no copying.</td><td>For a delete, gives the very same file its name back, in one call at any size. A changed file is copied back.</td></tr>
+    <tr><td>Bigger files on ext4 (over 4 KB; a new file once it passes 64 KB), and on xfs made without shared blocks</td><td>A second name (a hard link) in a hidden store on the same disk. It costs no room and no copying.</td><td>For a delete, puts the file back as a new file made from that second name: a clone where the disk can, else a copy of the bytes, so it takes time and room (1 GiB took 2.4 s on an NVMe disk, ext4). A changed file is copied back.</td></tr>
     <tr><td>Files on btrfs, and on xfs made with shared blocks (reflink)</td><td>A free clone, which shares blocks until one side changes.</td><td>For a changed file, puts the clone back.</td></tr>
   </tbody>
 </table>

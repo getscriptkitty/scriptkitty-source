@@ -4295,6 +4295,18 @@ def root_of(mnt, hx):
 STALE_WHY = "it came back as it was when last saved; a later change was not caught in time"
 DRIFT_WHY = ("it came back different from the last copy the diary has%s: the kept file was changed in place after "
              "that, and no older copy of it is kept")
+KEPT_ITSELF_WHY = ("it is the kept file itself, put back by a go-back made before 28 Nov, and it was changed in place "
+                   "since: the bytes of that time are not kept any more")
+
+
+def kept_relink(e):
+    """May a delete's put-back give the name back to the store's own kept file (its cur/ name), instead of making a
+    new file from it?  Only when the line says that kept file drifted: it is then given back as it is, and named.
+    Otherwise the put-back file and the kept copy would be ONE file (one inode, two names), so a write in place to
+    the put-back file would change the kept copy too, and a second go-back to the same bookmark would hand back the
+    new bytes and say it worked (break test XB3, 26 Nov, 4 of 4; limits.html, "Found by the break test").  The Mac
+    had the same shape and was fixed the same way (mac.py _put_link makes a new file; tests/open-list.py)."""
+    return bool(e.get("drift"))
 
 
 class Undoer:
@@ -4448,6 +4460,34 @@ class Undoer:
     def same(self, e, hx):
         return root_of(e.get("fs"), hx) == root_of(e.get("fs"), e["h"])
 
+    def kept_moved(self, e, st, hx):
+        """A delete line whose place already holds the very file it names (put back by an earlier go-back, or the
+        same file come back): nothing needs to be made.  But when that file's size or modified time is not the
+        line's, a write reached it after that time with no line of its own in this stretch (break test XB3, 26 Nov:
+        put back, written in place, and a second go-back to the same bookmark said it worked).  Then the kept bytes
+        are put back as for a change line: the change line to run is returned, never "already as it was".  None
+        when the file holds the line's state, or when the place is only in a dry run's picture (an earlier step of
+        the same go-back put it there).  A place that is the store's kept file itself (a put-back made before
+        kept_relink) is said, with KEPT_ITSELF_WHY: what it held at that time is not kept any more."""
+        obj = e.get("obj")
+        if (isinstance(st, _VSt) or not obj or e.get("k", "f") != "f" or not stat.S_ISREG(st.st_mode)
+                or e.get("size") is None):
+            return None
+        if st.st_size == e["size"] and (not e.get("mt") or mt_equal(st.st_mtime_ns, e["mt"])):
+            return None
+        if obj.startswith("c:"):
+            fs = fs_by_mnt(e["fs"])
+            try:
+                kt = os.stat(obj_path(obj), dir_fd=fs.sfd, follow_symlinks=False)
+            except OSError:
+                kt = None
+            if kt is not None and (kt.st_dev, kt.st_ino) == (st.st_dev, st.st_ino):
+                self.touched.add(e["path"])
+                raise Differs(KEPT_ITSELF_WHY)
+        meta = e.get("meta")
+        return {"n": e.get("n"), "op": "change", "path": e["path"], "fs": e["fs"], "h": hx, "before": obj,
+                "bm": e.get("mt"), "uid": meta[1] if meta else st.st_uid, "t": e.get("t")}
+
     # each of these reverses one kind of diary line
     def create(self, e):
         try:
@@ -4523,6 +4563,9 @@ class Undoer:
         st, hx = self.look(pfd, name)
         if st is not None:
             if self.same(e, hx):
+                fix = self.kept_moved(e, st, hx)
+                if fix is not None:
+                    self.change(fix)
                 return
             raise Refuse("something else is there now")
         fs = fs_by_mnt(e["fs"])
@@ -4550,8 +4593,11 @@ class Undoer:
         obj = e.get("obj")
         if not obj:
             raise Refuse(e.get("why") or "it was gone before a copy could be kept")
-        if e.get("linked") or obj.startswith("c:"):
-            # the very same file: give it its name back (instant at any size)
+        if e.get("linked") or (obj.startswith("c:") and kept_relink(e)):
+            # The very same file is still alive under another name: give it this name back too (instant at any size).
+            # The store's own kept file is given back only when the line says it drifted (kept_relink); otherwise a
+            # new file is made from it below (a clone where the disk can, else a copy), so the kept copy stays the
+            # bookmark's bytes whatever is written to the put-back file afterwards.
             done = False
             if e.get("linked"):
                 fd = opath(fs, fs.tag + bytes.fromhex(e["h"]))
@@ -4562,7 +4608,7 @@ class Undoer:
                     except OSError:
                         pass
                     os.close(fd)
-            if not done and obj.startswith("c:"):
+            if not done and obj.startswith("c:") and kept_relink(e):
                 try:
                     os.link(obj_path(obj), name, src_dir_fd=fs.sfd, dst_dir_fd=pfd, follow_symlinks=False)
                     done = True
@@ -5114,6 +5160,9 @@ class DryUndoer(Undoer):
         st, hx = self.look(d, name)
         if st is not None:
             if self.same(e, hx):
+                fix = self.kept_moved(e, st, hx)
+                if fix is not None:
+                    self.change(fix)
                 return
             raise Refuse("something else is there now")
         fs = fs_by_mnt(e["fs"])
@@ -5126,7 +5175,7 @@ class DryUndoer(Undoer):
         if not obj:
             raise Refuse(e.get("why") or "it was gone before a copy could be kept")
         root = (e["fs"], root_of(e["fs"], e["h"]))
-        if e.get("linked") or obj.startswith("c:"):
+        if e.get("linked") or (obj.startswith("c:") and kept_relink(e)):
             sha = None
             if e.get("linked"):
                 fd = oread(fs, fs.tag + bytes.fromhex(e["h"]))
@@ -5136,7 +5185,7 @@ class DryUndoer(Undoer):
                         sha = digest_fd(fd, n)
                     finally:
                         os.close(fd)
-            if sha is None and obj.startswith("c:"):
+            if sha is None and obj.startswith("c:") and kept_relink(e):
                 sha, n = self._sha_obj(fs, obj, e)
             if sha is not None:
                 self._put(e, "file", meta, sha, n)

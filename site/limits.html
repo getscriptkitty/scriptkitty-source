@@ -64,9 +64,9 @@
 </ul>
 </div></section>
 <section class="row"><div class="rh"><h2>Found by the break test on 26 Nov</h2></div><div class="rb">
-<p>We tried to break the go-back on Linux with 14 new cases, 30 runs, each compared byte for byte with how things were. 10 of the cases came back whole in every run. Three of the other four lost data, and they are not fixed yet.</p>
+<p>We tried to break the go-back on Linux with 14 new cases, 30 runs, each compared byte for byte with how things were. 10 of the cases came back whole in every run. Three of the other four lost data; one of them is fixed since 28 Nov, and two are not fixed yet.</p>
 <ul>
-  <li>A file put back after a delete, then changed in place, does not go back to the bookmark's bytes on a second go-back to the same bookmark. The go-back says it worked. (4 of 4 runs.)</li>
+  <li>Fixed 28 Nov on Linux: a file put back after a delete, then changed in place, did not go back to the bookmark's bytes on a second go-back to the same bookmark, and the go-back said it worked. (4 of 4 runs on 26 Nov.) A delete is now put back as a new file, so the kept copy stays as it was.</li>
   <li>A file renamed over while another program still holds it open comes back with what that program wrote after the rename. The go-back says a program still has an old copy open, but not that the file came back with that program's later writes. (6 of 6 runs.)</li>
   <li>A go-back to a clock time run right after a big burst of changes left 8 small files missing and did not name them. Runs of this case have not agreed with each other, with or without a wait first.</li>
 </ul>
@@ -104,7 +104,7 @@
 <p>The way big files are kept on ext4 is being rebuilt so that no file carries a second name there either.</p>
 </div></section>
 <section class="row"><div class="rh"><h2>When a disk fills up</h2></div><div class="rb">
-<p>Deleting files on a covered disk does not give the room back while ScriptKitty holds them. On a disk with no room left for a copy, a change to a file still goes through, with no copy kept; a go-back over that moment cannot put that file back, and it says so. <code>sudo sk free PATH</code> lets go of what is kept for a file or folder, and <code>sudo sk free --disk MOUNT</code> lets go of everything kept on one disk, oldest first, after it shows what that costs. On a nearly full disk <code>sk status</code> says how much of deleted files is held there and names that command. In one test-VM run on a full disk, <code>sudo sk free --disk</code> gave the room back; <code>sudo sk free PATH</code> has not been measured there. ScriptKitty's own copies take room, so on a nearly full disk a program can be told "No space left on device" for a write that would have fitted without it.</p>
+<p>Deleting files on a covered disk does not give the room back while ScriptKitty holds them. On a disk with no room left for a copy, a change to a file still goes through, with no copy kept; a go-back over that moment cannot put that file back, and it says so. <code>sudo sk free PATH</code> lets go of what is kept for a file or folder, and <code>sudo sk free --disk MOUNT</code> lets go of everything kept on one disk, oldest first, after it shows what that costs. On a nearly full disk <code>sk status</code> says how much of deleted files is held there and names that command. In one test-VM run on a full disk, <code>sudo sk free --disk</code> gave the room back; <code>sudo sk free PATH</code> has not been measured there. ScriptKitty's own copies take room, so on a nearly full disk a program can be told "No space left on device" for a write that would have fitted without it. On ext4, a go-back of a deleted big file now writes a new file from the kept copy, so it needs room: on a disk with no room it puts nothing back for that file and names it ("the disk is full"); the kept copy stays, and the same go-back works once there is room. The preview does not warn of this yet.</p>
 </div></section>
 <section class="row"><div class="rh"><h2>Other limits</h2></div><div class="rb">
 <p>A few more limits do not fit the groups above.</p>
