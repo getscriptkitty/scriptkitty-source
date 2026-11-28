@@ -8610,6 +8610,14 @@ def request(req, uid, gids, note=None):
     cmd = req.get("cmd")
     if (cmd in ROOT_ONLY or (cmd == "keep" and req.get("hours") is not None)) and uid != 0:
         return {"ok": False, "denied": True, "say": SUDO_SAY}
+    if cmd == "back" and req.get("finish") is True:
+        # `sudo sk back --finish` (W50, 28 Nov): a database go-back that was stopped half-way is finished only on
+        # this word (or by the next go-back); the housekeeping only says that one waits
+        if uid != 0:
+            return {"ok": False, "denied": True, "say": SUDO_SAY}
+        if not adapters or not adapters.db_ready():
+            return {"ok": True, "nothing": True, "say": "No database is kept here, so no go-back of one is waiting."}
+        return adapters.db_finish()
     if cmd == "ext":
         # The cloud engine (cloud.py, its own service) writes its lines here, so that sk list, sk undo and sk back
         # see cloud calls beside files.  Root only, and only lines of its own kinds.

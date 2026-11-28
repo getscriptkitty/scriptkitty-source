@@ -1539,6 +1539,37 @@ def db_back(t_epoch, rep):
         rep["not_restored"].append({"path": "databases", "why": "undo stopped on an unexpected error (%s)" % type(e).__name__})
 
 
+def db_finish():
+    """`sudo sk back --finish` (W50, 28 Nov): finish, on the person's word, a go-back that was stopped half-way while
+    it put a database back whole (pgtrash finish).  The housekeeping only says that one waits."""
+    rc, out, err = _run(["python3", PGTRASH, "finish"], timeout=900)
+    js = None
+    for line in reversed((out or "").splitlines()):
+        if line.strip().startswith("{"):
+            try:
+                js = json.loads(line)
+                break
+            except ValueError:
+                pass
+    db_tend_now()                  # `sk status` reads the state again at once (sk wait waits for it)
+    if rc != 0 or not isinstance(js, dict):
+        s = _short(err)
+        return {"ok": False, "say": (s[len("pgtrash: "):] if s.startswith("pgtrash: ") else s)
+                or "The database trash can could not finish it (pgtrash ended with code %s)." % rc}
+    did = [str(x) for x in js.get("did") or []]
+    if js.get("had"):
+        with _db_state_lock:
+            _db_state.pop("putback_stuck", None)
+    for x in did:
+        _L("database trash can: " + x)
+    if did:
+        return {"ok": True, "finished": did, "say": " ".join(did)}
+    if js.get("had"):
+        return {"ok": True, "finished": [], "say": "The go-back that was stopped half-way had left nothing more to do: "
+                                                   "it is finished."}
+    return {"ok": True, "nothing": True, "say": "No go-back of a database was waiting to be finished."}
+
+
 def db_undo(xid, rep):
     """Reverse the destructive transaction xid (and anything after it)."""
     try:

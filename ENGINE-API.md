@@ -36,6 +36,7 @@ Gate (daemon.py:4533): root only if `cmd` is in `ROOT_ONLY = {keep_set, release,
 | `mark` | none | `{"ok":true,"mark":<diary line number>,"t":<epoch>}` | anyone | `sk mark` |
 | `undo` | `id` int (a group id) or `last` true (newest destructive, not undone, not made by `sk`, caller's own) | undo reply (3.5) | anyone, see 3.5 for how it is narrowed | `sk undo ID`, `sk undo --last` |
 | `back` | `t` epoch seconds, or `mark` int (bookmark); `only` absolute path (optional prefix filter on `path` and `to`). Without `t` and `mark`: error "Go back to when?" | undo reply (3.5) | anyone, see 3.5 | `sk back TIME [--only PATH]` |
+| `back` with `finish` true | nothing else. Finishes a go-back of a database that was stopped half-way (pgtrash `finish`); the housekeeping only reports one as `databases.putback_stuck` (W50, 28 Nov) | `{"ok":true,"finished":[lines],"say":...}`, or `{"ok":true,"nothing":true,"say":...}`; `{"ok":false,"say":...}` when it could not | root only | `sudo sk back --finish` |
 | `keep` | `hours` float, optional. Without it: read only. With it (must be > 0): sets `keep_hours`, saves settings, triggers expiry. | `{"ok":true,"keep_hours":N}` | read: anyone. set: root only. | `sk keep` / `sudo sk keep 3d` |
 | `held` | none | `{"ok":true,"held":[...]}` (3.4) | anyone. NOT narrowed: every user sees every held path. | `sk held` |
 | `release` | `id` int (held id) | `{"ok":true,"say":...,"path":...}`; error "Nothing with that number is being held." | root only | `sudo sk release ID` |

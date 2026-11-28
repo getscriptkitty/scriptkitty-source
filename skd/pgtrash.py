@@ -8,6 +8,7 @@ can be undone afterwards.  Nothing about the application or the server configura
   python3 pgtrash.py setup
   python3 pgtrash.py list [--since EPOCH] [--plain]
   python3 pgtrash.py undo (--before-xid N | --to-time ISO) [--db NAME] [--json]
+  python3 pgtrash.py finish        finish a go-back that was stopped half-way (sudo sk back --finish runs it)
 
 Run as root (or as the postgres user).  Standard library plus the psql / pg_* tools only.
 """
@@ -711,7 +712,7 @@ def _mend_putback(meta, did):
                     "again." % (db, "What is under that name now may be incomplete." if here else "Nothing was made."))
     except PgTrashError as e:
         return ("After a go-back that was stopped half-way, database %s could not be given its name back yet (%s). "
-                "This is tried again every minute.%s"
+                "Try again with: sudo sk back --finish.%s"
                 % (db, str(e)[-200:], (" By hand: ALTER DATABASE %s RENAME TO %s" % (_qi(was), qd)) if was else ""))
     # the stopped go-back's temporary server may still be running, with a full copy of the base beside it
     pid = str(m.get("pid") or "")
@@ -725,6 +726,63 @@ def _mend_putback(meta, did):
         meta.setdefault("mended", []).append({"t": time.time(), "text": line})
         did.append(line)
     return None
+
+
+def _putback_waiting():
+    """What `sk status` says of a go-back that was stopped half-way while it put a database back whole (its steps are
+    still in PUTBACK), or None.  It only reads: nothing is renamed, opened or closed here.  W50 (28 Nov): the
+    housekeeping used to finish such a go-back by itself within a minute, renaming databases and cutting off the
+    programs connected to them, with nobody having asked; now it says one waits, and only `sudo sk back --finish`
+    (finish() below) or the next go-back finishes it.  None too while the go-back that wrote the steps still runs."""
+    m = _load(PUTBACK, None)
+    if not isinstance(m, dict) or not m.get("db"):
+        return None
+    pid = str(m.get("pid") or "")
+    if pid.isdigit() and int(pid) != os.getpid():
+        try:
+            with open("/proc/%s/cmdline" % pid, "rb") as f:
+                if b"pgtrash" in f.read():
+                    return None               # that go-back is still at work
+        except OSError:
+            pass
+    db, was = str(m["db"]), m.get("was")
+    if m.get("step") == "made":
+        first = ("A go-back that put database %s back whole was stopped just before its end. The database is back as it "
+                 "was at that moment%s." % (db, "; how it was just before that go-back is still beside it as database "
+                                            "%s" % was if was else ""))
+    else:
+        first = ("A go-back that was putting database %s back whole was stopped half-way (it was killed, or the machine "
+                 "went down), so %s may be missing or half made, and programs may not be able to connect to it."
+                 % (db, db))
+    return first + (" Nothing more is done about it until you ask. To finish it: sudo sk back --finish (it gives the "
+                    "database its own name again and says what it found). The next go-back over a time does the same "
+                    "first.")
+
+
+def finish():
+    """`sudo sk back --finish`: finish, on the person's word, a go-back that was stopped half-way while it put a
+    database back whole (_mend_putback).  -> {"did": [what was found and done], "had": whether one was waiting}."""
+    if os.geteuid() != 0:
+        raise PgTrashError("This needs to be run as root.")
+    if _load(PUTBACK, None) is None:
+        return {"did": [], "had": False}
+    if not _server_up():
+        raise PgTrashError("The database server is not answering, so the go-back that was stopped half-way could not be "
+                           "finished. Start the server, then run this again: sudo sk back --finish")
+    with _Lock(alone=True, wait=False) as lk:
+        if not lk.ok:
+            raise PgTrashError("A go-back of the databases is running right now. Run this again when it has ended: "
+                               "sudo sk back --finish")
+        meta = _load(META, {})
+        did = []
+        stuck = _mend_putback(meta, did)
+        if stuck:
+            raise PgTrashError(stuck)
+        try:
+            _save(META, meta)
+        except OSError:
+            pass
+    return {"did": did, "had": True}
 
 
 def tend(keep_hours=24.0, hold_max=None):
@@ -812,18 +870,15 @@ def tend(keep_hours=24.0, hold_max=None):
     # 4. let go of what no moment inside the keep time needs
     with _Lock(alone=True, wait=False) as lk:
         if lk.ok:
-            if up:
-                try:
-                    stuck = _mend_putback(meta, did)
-                except (PgTrashError, OSError) as e:
-                    stuck = "A go-back that was stopped half-way could not be looked at (%s)." % str(e)[-200:]
-                if stuck:
-                    out["putback_stuck"] = stuck
             _prune(meta, time.time() - keep_s, did)
             try:
                 _save(META, meta)
             except OSError:
                 pass
+    # 5. a go-back stopped half-way is said, never finished here (W50): `sudo sk back --finish` finishes it
+    waiting = _putback_waiting()
+    if waiting:
+        out["putback_stuck"] = waiting
     if gap is not None:
         out["state"] = "gap"
         out["gap"] = dict(_gap_pub(gap), needs_bytes=out.get("needs_bytes"))
@@ -2199,8 +2254,8 @@ def _rebuild_db(tmp, dbname, rep, words, live=True):
     was = "%s__sk_was_%d" % (dbname[:40], ts)
     qw = _qi(was)
     saved = None
-    # the steps are written down before the first one is taken: if this run is killed between them, the
-    # housekeeping and the next go-back find the note and give the database its name back (_mend_putback)
+    # the steps are written down before the first one is taken: if this run is killed between them, `sk status`
+    # says so, and `sudo sk back --finish` or the next go-back gives the database its name back (_mend_putback)
     mark = {"db": dbname, "was": was if live else None, "ts": ts, "step": "aside", "pid": os.getpid()}
     try:
         _note_putback(mark)
@@ -3161,6 +3216,7 @@ def main(argv=None):
     pt.add_argument("--keep-hours", type=float, default=24.0)
     pt.add_argument("--hold-max-mb", type=float, default=None,
                     help="the most of its own log the live server may keep for us (default: 1 GiB, or a quarter of the room on its disk)")
+    sub.add_parser("finish", help="finish a go-back that was stopped half-way; prints JSON (sudo sk back --finish)")
     pu = sub.add_parser("undo")
     pu.add_argument("--before-xid", type=int)
     pu.add_argument("--to-time")
@@ -3190,6 +3246,8 @@ def main(argv=None):
             print("Reset done: " + ("; ".join(done) if done else "nothing was there to remove") + ".")
         elif a.cmd == "tend":
             print(json.dumps(tend(a.keep_hours, None if a.hold_max_mb is None else int(a.hold_max_mb * 1048576))))
+        elif a.cmd == "finish":
+            print(json.dumps(finish()))
         elif a.cmd == "list":
             with _Lock():
                 rows_ = list_changes(a.since, adds=a.adds, wait=a.wait)

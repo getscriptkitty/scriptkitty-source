@@ -1141,6 +1141,20 @@ def cmd_undo(ctx, args):
 
 
 def cmd_back(ctx, args):
+    if getattr(args, "finish", False):
+        # W50 (28 Nov): a database go-back that was stopped half-way is finished only when asked, with this
+        if args.time is not None or args.only or getattr(args, "dry_run", False) or getattr(args, "as_tried", None):
+            raise Stop(2, "sk back --finish takes nothing else: it only finishes a go-back of a database that was "
+                          "stopped half-way. Use it alone: sudo sk back --finish")
+        r = ask(ctx, {"cmd": "back", "finish": True})
+        if ctx.json:
+            return 0 if r.get("ok") else (5 if r.get("denied") else 2)
+        if not r.get("ok"):
+            return refused(r) or 2
+        say(str(r.get("say") or "Done."))
+        return 0
+    if args.time is None:
+        raise Stop(2, "Go back to when? For example: sk back 10m")
     kind, val = parse_time(args.time)
     req = {"cmd": "back", "mark": val} if kind == "mark" else {"cmd": "back", "t": val}
     if args.only:
@@ -1881,6 +1895,7 @@ def help_text(st):
         "                      (a file being written at that time is named and left; sk mark is more exact)",
         "  sk back 1h --only ~/project    go back, but only for one folder",
         "  sk back 1h --dry-run           what that go-back would do, file by file; changes nothing",
+        "  sudo sk back --finish          finish a database go-back that was stopped half-way (sk status says so)",
         "  sk mark             save a bookmark in time; prints m1234 for sk back m1234",
         "  sk space            how much room the old copies take",
         "  sk keep 3d          keep old copies for 3 days",
@@ -1922,8 +1937,9 @@ def build_parser():
     a.add_argument("--all", action="store_true")
     a.add_argument("--last", action="store_true")
     a = sub.add_parser("back")
-    a.add_argument("time")
+    a.add_argument("time", nargs="?")
     a.add_argument("--only")
+    a.add_argument("--finish", action="store_true")
     a.add_argument("--dry-run", action="store_true")
     a.add_argument("--as-tried")      # the promise --dry-run printed: the go-back says where it did not keep it
     a.add_argument("--all", action="store_true")
