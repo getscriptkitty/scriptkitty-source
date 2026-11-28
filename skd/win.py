@@ -247,6 +247,16 @@ LOOK_TIMEOUT = 40.0
 # A PowerShell stopped at its timeout: its output pipes are waited for at most this long after the stop, then left (run 28,
 # Platform._ps). So a look holds the loop at most LOOK_TIMEOUT + 2 * KILL_GRACE (the taskkill is bounded by it too).
 KILL_GRACE = 3.0
+# W41: even bounded, a look held the loop for all of its LOOK_TIMEOUT + 2 * KILL_GRACE, and make_copy and tick each took one.
+# Now a look runs on a thread of its own (Keeper._look_start) and the loop waits for looks at most LIST_WAIT seconds a tick,
+# tick's own and make_copy's together; a look that answers later is judged at the next tick, once (Keeper._look_take).
+# LIST_STALL is the most the loop may stand still for a look: WINDOW_BEHIND, the most a change may wait unwritten before the
+# window's go-back has to catch up first. make_copy takes the last list that answered when it answered at most LIST_TTL
+# seconds ago, else asks for a new one within the tick's LIST_WAIT, else goes on with the last list that answered, however
+# old; what such a list can get wrong, and how each is held, is in Keeper.make_copy.
+LIST_STALL = WINDOW_BEHIND
+LIST_WAIT = 1.5
+LIST_TTL = 1.0
 # n28 (real run 18, finding 144): a copy that is gone is said to be cleared BY WINDOWS only with Windows' own evidence, a System
 # log Volsnap event of these ids for that volume between the look that last saw the copy and the look that missed it
 # (Platform.volsnap_cleared). 33 is one event per copy (the oldest); 25, 35 and 36 take every copy of the volume.
@@ -3002,6 +3012,11 @@ class Keeper:
         self._next_prune = 0
         self._held_said = {}   # vol -> how many of ours past the keep time were last said to stay (tick)
         self._next_look = {}   # vol -> plat.now() when tick next looks at Windows' list of copies (absent: now; LOOK_EVERY)
+        self._look_lock = threading.Lock()
+        self._look_thr = None  # the thread of the look running now, or of the last one (_look_start)
+        self._look_new = None  # (disks, our ids read before it, its start, when it answered, its list) not judged yet
+        self._look_last = None     # (when it answered, its list) of the newest look judged that could be read
+        self.list_wait = LIST_WAIT     # the most make_copy waits for a look when tick gives it no bound (Cli.mark: more)
         self.beat = Beat()     # what the loop is doing, for the heartbeat thread (see Beat)
         self.lag = Lag()       # how far behind its watchers the loop is (serve gives it the queue; see caught)
         self.unseen = {}       # path -> [first, last event t]: a change the watcher reported and the loop found gone (_seen)
@@ -3635,6 +3650,57 @@ class Keeper:
         t = self.plat.now() + LOOK_SOON
         self._next_look[vol] = min(self._next_look.get(vol, t), t)
 
+    # --- the look off the loop (W41, LIST_WAIT): one look at a time, on a thread of its own
+    def _look_start(self, vols):
+        """Starts a look at Windows' list of copies (one serves every disk) on a thread of its own, unless one is running.
+        Our list is read here, BEFORE the look starts, as _reconcile1 needs. -> (its thread, True when this call started it)."""
+        with self._look_lock:
+            th = self._look_thr
+            if th is not None and th.is_alive():
+                return th, False
+            vols = list(vols)
+            before = {v: {s['id'] for s in self.reg.ours(v)} for v in vols}      # our list read BEFORE Windows' list
+            t0 = self.plat.now()
+
+            def run():
+                try:
+                    listed = self.plat.list_shadows(vols[0] if vols else None)
+                except Exception:            # a look that broke reads as one that could not be read: nothing judged by it
+                    listed = None
+                t1 = self.plat.now()
+                with self._look_lock:
+                    self._look_new = (vols, before, t0, t1, listed)
+            th = self._look_thr = threading.Thread(target=run, name='sk-look', daemon=True)
+            th.start()
+            return th, True
+
+    def _look_take(self):
+        """Judges the look that answered and was not judged yet, once: _reconcile for each disk it was taken for, with our
+        list as read before it began; a list that could be read is kept as the last known one (make_copy). A list is never
+        judged twice, so one look that missed a copy is never counted as the second look that clears it (finding 92).
+        -> (its start, its list or None), or None when no look had answered."""
+        with self._look_lock:
+            got, self._look_new = self._look_new, None
+        if got is None:
+            return None
+        vols, before, t0, t1, listed = got
+        if listed is not None:
+            self._look_last = (t1, listed)
+        for v in vols:
+            self._reconcile(v, (before.get(v, set()), t0, listed))
+        return t0, listed
+
+    def _look(self, vols, wait):
+        """A look the loop waits for at most `wait` seconds, and only when this call started it: a look still running from
+        before was waited for once already, and is judged when it answers. -> (start, list or None) of the newest look
+        judged here, or None when none answered in time."""
+        got = self._look_take()
+        th, mine = self._look_start(vols)
+        if mine and wait > 0:
+            with self.beat.step('list'):         # a look, not a snapshot: QUIET_STEPS
+                th.join(wait)
+        return self._look_take() or got
+
     def _reconcile(self, vol, pre=None):
         """One look at Windows' list of copies for vol (pre: (our ids read before it, its start, the list) when tick shared
         one look among its disks), then when the next is due: LOOK_SOON while a missing copy waits for its second look,
@@ -3753,10 +3819,38 @@ class Keeper:
             out.append({'id': i, 't': t, 'since': self._since(('others', vol), i), 'dev': dev})
         return out
 
-    def make_copy(self, vol):
-        """Make a copy of the volume; delete OUR oldest first to stay under the cap. (entry|None, reason)"""
+    def make_copy(self, vol, until=None):
+        """Make a copy of the volume; delete OUR oldest first to stay under the cap. (entry|None, reason)
+
+        Windows' list of copies is waited for until `until` (time.time(); tick gives its own LIST_WAIT bound), or at most
+        list_wait. The list used is the last one that answered when it answered at most LIST_TTL ago, else a new one if it
+        answers in that time, else the last one that answered, however old (none: a list that could not be read, as before).
+        What such a stale list can get wrong, and how each is held, so that being wrong refuses or skips and never deletes a
+        copy that is not ours, nor counts a copy that is gone as room or as kept:
+         1. It misses copies made after it. Such a copy is newer than every copy it lists, and deleting a copy makes Windows
+            delete only the OLDER copies of the volume with it (Volsnap 95, copies_safe_to_delete), so a copy it misses can
+            never go with one of ours that it calls safe; and ours made after it are not in it, so are never called safe.
+            Pruning by it takes no copy that is not ours.
+         2. It lists copies that are gone since it (deleted by hand, or cleared by Windows). Our list may still count one
+            until two looks miss it, so room may be made that was not needed (one copy of ours fewer than the cap). When it
+            is the one picked, its delete fails, and only a look newer than the stale list may then say it is gone; none
+            answers in time: it is taken as still there and no copy is made ("could not make room"). Before W41 a look that
+            could not be read here counted it as gone and as room made.
+         3. It is never used to judge a copy gone or cleared, nor to take one out of our list: each look is judged once, as
+            it answers (_look_take), with our list read before it began and two looks apart for a cleared copy (finding 92).
+            So a stale list neither shortens our list nor keeps a copy in it, and the entry recorded here is the copy
+            create_shadow just made, never one from a list. While no look answers, our list is not corrected, as before when
+            a look gave up (LOOK_TIMEOUT): a line kept by a copy that went in that time is found gone at the go-back, as for
+            a copy gone between two looks (LOOK_EVERY)."""
+        end = time.time() + self.list_wait if until is None else until
+        left = lambda: max(0.0, end - time.time())        # noqa: E731
         self._let_asks()
-        listed = self._reconcile(vol)
+        vols = [vol] + [v for v in self.volumes() if v != vol]
+        last = self._look_last
+        if last is None or not 0 <= self.plat.now() - last[0] <= LIST_TTL:
+            self._look(vols, left())
+        last = self._look_last
+        listed = last[1] if last else None
         ours = self.reg.ours(vol)
         need = len(ours) - self.cfg.cap + 1
         if need > 0:
@@ -3776,8 +3870,8 @@ class Keeper:
                     ok, why = self.plat.delete_shadow(sid)
                 if not ok:
                     self._let_asks()             # the look after a failed delete is one more PowerShell call (finding 173)
-                    with self.beat.step('prune'):
-                        still = any(s['id'] == sid for s in (self.plat.list_shadows(vol) or []))
+                    got = self._look(vols, left())       # gone only by a look newer than `listed` (2 above): none in
+                    still = got is None or got[1] is None or any(s['id'] == sid for s in got[1])    # time: still there
                     if still:
                         return None, 'could not make room, deleting our oldest copy failed: ' + why
                 self.reg.update(lambda cur, i=sid: [s for s in cur if s['id'] != i])
@@ -3833,20 +3927,18 @@ class Keeper:
         now = self.plat.now() if now is None else now
         self._flush_held(older=self.HOLD_SECS)    # a held REMOVED with no put-back rename behind it is the person's delete
         vols = self.volumes()
+        # W41: the loop waits for looks at most LIST_WAIT in a tick, this look and make_copy's together; a look that answers
+        # later (it runs on its own thread) is judged here at a later tick, once
+        end = time.time() + LIST_WAIT
+        got = self._look_take()
         # one look serves every disk (Windows' list names every disk's copies), so when one disk is due all are looked at with
         # it: otherwise their times drift apart (make_copy's own look moves one) and two disks cost two looks a minute (run 23)
-        to_look = vols if any(self._look_due(v, now) for v in vols) else []
-        shared, before, t0 = None, {}, now
-        if to_look:
+        if any(self._look_due(v, now) for v in vols):
             self._let_asks()
-            before = {v: {s['id'] for s in self.reg.ours(v)} for v in to_look}      # our list read BEFORE Windows' list
-            t0 = self.plat.now()
-            with self.beat.step('list'):         # a look, not a snapshot: QUIET_STEPS
-                shared = self.plat.list_shadows(to_look[0])
+            got = self._look(vols, max(0.0, end - time.time())) or got
+        shared = got[1] if got else None    # the list judged in this tick, if any (_look_take judged it for every disk)
         for vol in vols:
-            listed = None
-            if vol in to_look:              # (not `due`: that name is the copy that is due, below; run 23 died on it)
-                listed = self._reconcile(vol, (before[vol], t0, shared))
+            listed = shared                 # (not `due`: that name is the copy that is due, below; run 23 died on it)
             ours = self.reg.ours(vol)
             t_of = {s['id']: s['t'] for s in ours}
             newest = ours[-1]['id'] if ours else None
@@ -3874,7 +3966,7 @@ class Keeper:
             ours = self.reg.ours(vol)
             due = now - self.last_copy.get(vol, -1e18) >= self.cfg.interval
             if due and (self.dirty.get(vol) or not ours):
-                ent, why = self.make_copy(vol)
+                ent, why = self.make_copy(vol, until=end)
                 if ent:
                     self.last_fail.pop(vol, None)
                 else:
@@ -5349,14 +5441,20 @@ class Cli:
     def mark(self):
         t = self.plat.now()
         late = self._wait_caught(t, MARK_WAIT, 'the bookmark')
-        for vol in self.k.volumes():
-            ent, why = self.k.make_copy(vol)
-            if not ent and BUSY_CODE in why:
-                self.say('Windows was busy making another copy, so this bookmark is only exact for files changed in '
-                         'place from now on.')
-            elif not ent:
-                self.say('No shadow copy of %s could be made (%s); going back to this bookmark is then only '
-                         'as exact as a clock time for files edited in place.' % (vol, why))
+        # `sk mark` is a command of its own, not the service's loop: its copy may wait for a whole look, as before W41
+        wait = getattr(self.k, 'list_wait', LIST_WAIT)
+        self.k.list_wait = max(wait, LOOK_TIMEOUT + 2 * KILL_GRACE + 1)
+        try:
+            for vol in self.k.volumes():
+                ent, why = self.k.make_copy(vol)
+                if not ent and BUSY_CODE in why:
+                    self.say('Windows was busy making another copy, so this bookmark is only exact for files changed in '
+                             'place from now on.')
+                elif not ent:
+                    self.say('No shadow copy of %s could be made (%s); going back to this bookmark is then only '
+                             'as exact as a clock time for files edited in place.' % (vol, why))
+        finally:
+            self.k.list_wait = wait
         k = self.k.reg.add_mark(self.plat.now())
         self.say('m%d' % k)
         if late:
