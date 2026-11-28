@@ -47,6 +47,8 @@ def check(name, ok, detail=""):
 
 
 W = tempfile.mkdtemp(prefix="flood.")
+import atexit, shutil
+atexit.register(shutil.rmtree, W, True)   # 2026-11-28: 159 of these were left in /tmp (85% full)
 os.chmod(W, 0o755)                         # so the made-up user can pass through to the folders a user could list
 MNT = W + "/disk"
 os.makedirs(MNT + "/.sk/tmp")
