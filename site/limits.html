@@ -72,6 +72,7 @@
 </ul>
 <p>Separately, some go-backs list files that did come back exact under "a later change was not caught in time", and end with an error code.</p>
 <p>One more failure is fixed: a go-back to a time ahead of a clock that had been moved back said "Put nothing back" and ended without an error. It now refuses and says why.</p>
+<p>Found on 27 Nov, not fixed yet: on Linux, when the machine is under heavy load, ScriptKitty's service can miss changes as they happen. In 4 of 5 test runs made while another heavy job ran on the same host, files made during that time were not written down, and a later go-back left about 5,000 of them missing without naming them. With the host idle, the same case lost nothing in 3 of 3 runs.</p>
 </div></section>
 <section class="row"><div class="rh"><h2>On Windows</h2></div><div class="rb">
 <p>A break test on Windows the same day, 11 cases on build 0.2.724, passed 4. These are the known problems there.</p>
