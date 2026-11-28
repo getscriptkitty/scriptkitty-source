@@ -387,6 +387,44 @@ def foreign_why(mnt):
             % (os.path.join(mnt, ".scriptkitty"), shlex.quote(mnt)))
 
 
+def open_store(sp, uid=0, gid=0):
+    """Open the store folder <disk>/.scriptkitty, made 0700 if it is missing, as a real folder that uid (root) owns.
+    Before 28 Nov it was made with makedirs, then chowned, chmodded and opened by its path, each
+    step following a link.  So a link left there before ScriptKitty first kept the disk (by whoever may write to the
+    disk's top folder) turned root's chown and chmod onto what it pointed at, /etc say, and made that the store; and a
+    folder an ordinary user had made was taken over as root's store with everything they had put in it.  Now the
+    folder is opened once without following a link, checked on what was opened, and changed only through that open
+    folder.  -> the open folder (an fd).  A link, a file, or a folder root did not make: OSError(EPERM) whose words say
+    so (sync_mounts shows them as why the disk is not kept), with nothing changed."""
+    mnt = os.path.dirname(sp.rstrip("/")) or "/"
+    after = ("If it is not yours, look at it as the administrator and remove it, then: sudo sk keep %s"
+             % shlex.quote(mnt))
+    try:
+        os.mkdir(sp, 0o700)
+    except FileExistsError:
+        pass
+    try:
+        dfd = os.open(sp, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise OSError(errno.EPERM, "%s is a link or a file, not a folder. ScriptKitty keeps its copies only in a "
+                                       "real folder there that the administrator owns, so it left that alone and does "
+                                       "not keep this disk. %s" % (sp, after))
+        raise
+    try:
+        st = os.fstat(dfd)
+        if st.st_uid != uid:
+            raise OSError(errno.EPERM, "%s was made by someone other than the administrator (user %d), so ScriptKitty "
+                                       "does not keep its copies in it, left it alone, and does not keep this disk. %s"
+                                       % (sp, st.st_uid, after))
+        os.fchown(dfd, uid, gid)
+        os.fchmod(dfd, 0o700)
+    except BaseException:
+        os.close(dfd)
+        raise
+    return dfd
+
+
 def our_cover(sp):
     """Is the mount on top at this folder one of our own covers (see FS.__init__)?"""
     r = mount_row(sp)
@@ -424,11 +462,12 @@ class FS:
         if idx and store_mark(sp) not in (None, "", my_mark()):
             # sync_mounts asks before it comes here; this is the second lock on the same door
             raise OSError(errno.EPERM, "it carries another computer's ScriptKitty folder")
-        os.makedirs(sp, mode=0o700, exist_ok=True)
-        os.chown(sp, 0, 0)
-        os.chmod(sp, 0o700)
+        try:
+            self.sfd = open_store(sp)              # A1: never through a link, never a folder root did not make
+        except OSError:
+            os.close(self.mfd)
+            raise
         self.sp = sp
-        self.sfd = os.open(sp, os.O_RDONLY | os.O_DIRECTORY)
         self.root = "/proc/self/fd/%d" % self.sfd  # still reaches the store after the cover goes on
         self.skip = {self.tag + X.handle_of(fd=self.sfd)}
         for d in ("obj", "cur", "shd", "tmp", "packs"):
