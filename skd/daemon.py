@@ -3545,7 +3545,7 @@ def scan_dir(fs, top, top_hk):
                     continue
                 try:
                     if st.st_size <= small_max:
-                        fd = os.open(child, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+                        fd = X.open_ro(child, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
                         try:
                             data = os.pread(fd, small_max + 1, 0)
                         finally:
@@ -3570,13 +3570,13 @@ def scan_dir(fs, top, top_hk):
                             if fs.cow and hk not in S.shadow:
                                 # where a separate picture costs no room, take one now: a second name alone
                                 # does not survive the file being emptied by path (no open, so no warning)
-                                fd = os.open(child, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+                                fd = X.open_ro(child, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
                                 try:
                                     make_shadow(fs, hk, fd, os.fstat(fd), path=child)
                                 finally:
                                     os.close(fd)
                         else:
-                            fd = os.open(child, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+                            fd = X.open_ro(child, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
                             try:
                                 make_shadow(fs, hk, fd, os.fstat(fd), path=child)
                             finally:
@@ -5341,7 +5341,7 @@ class DryUndoer(Undoer):
                     if stat.S_ISDIR(st.st_mode):
                         row["folder"] = True        # the promise says a folder here, not a file
                     elif stat.S_ISREG(st.st_mode):
-                        fd = os.open(x["at"], os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+                        fd = X.open_ro(x["at"], os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
                         try:
                             row["sha256"] = digest_fd(fd, st.st_size)
                         finally:
@@ -5377,7 +5377,7 @@ class DryUndoer(Undoer):
             st = os.lstat(p)
             if not stat.S_ISREG(st.st_mode) or st.st_size != x.get("size"):
                 return False
-            fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+            fd = X.open_ro(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
             try:
                 return digest_fd(fd, st.st_size) == x.get("sha")
             finally:
@@ -5425,7 +5425,7 @@ class DryUndoer(Undoer):
             elif stat.S_ISREG(st.st_mode):
                 row = {"path": p, "after": "file", "same": True, "settings": ch}
                 try:
-                    fd = os.open(q, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+                    fd = X.open_ro(q, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
                     try:
                         row["sha256"] = digest_fd(fd, st.st_size)
                     finally:
@@ -5657,7 +5657,7 @@ def promise_measure(path, cred=(0, ())):
     if not stat.S_ISREG(st.st_mode):
         return 'o'
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC)
+        fd = X.open_ro(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC)
     except OSError:
         return 'o'
     try:

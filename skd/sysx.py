@@ -52,8 +52,32 @@ libc.mount.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes
 libc.umount2.argtypes = [ctypes.c_char_p, ctypes.c_int]
 
 
-def fanotify_init(flags, event_f_flags=os.O_RDONLY | os.O_LARGEFILE | os.O_CLOEXEC):
+# Reads of a person's files leave their access times alone (audit, 28 Nov: every read the service made moved
+# them, a change to the user's file nobody asked for).  O_NOATIME needs the file's owner or CAP_FOWNER: the
+# service runs as root and has it; anywhere it does not, the open is made again without it rather than failing.
+NOATIME = getattr(os, "O_NOATIME", 0o1000000)
+
+
+def _ro(flags):
+    """Is this an open for reading only (not O_PATH), the kind that can carry O_NOATIME?"""
+    return (flags & os.O_ACCMODE) == os.O_RDONLY and not flags & O_PATH and not flags & os.O_DIRECTORY
+
+
+def open_ro(path, flags, dir_fd=None):
+    """os.open for reading a person's file, with O_NOATIME where the system allows it."""
+    if _ro(flags):
+        try:
+            return os.open(path, flags | NOATIME, dir_fd=dir_fd)
+        except PermissionError:
+            pass
+    return os.open(path, flags, dir_fd=dir_fd)
+
+
+def fanotify_init(flags, event_f_flags=os.O_RDONLY | os.O_LARGEFILE | os.O_CLOEXEC | NOATIME):
+    # the event's own fd is opened by the kernel with these flags: reading through it moves no access time
     fd = libc.fanotify_init(flags, event_f_flags)
+    if fd < 0 and event_f_flags & NOATIME and ctypes.get_errno() == errno.EINVAL:
+        fd = libc.fanotify_init(flags, event_f_flags & ~NOATIME)    # a kernel that will not take it: as before
     if fd < 0:
         _err("fanotify_init")
     return fd
@@ -97,7 +121,13 @@ def open_handle(mount_fd, hbytes, flags=os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLL
     typ = struct.unpack_from("<i", hbytes, 0)[0]
     fh = hbytes[4:]
     buf = ctypes.create_string_buffer(struct.pack("<Ii", len(fh), typ) + fh)
-    fd = libc.open_by_handle_at(mount_fd, buf, flags)
+    fd = -1
+    if _ro(flags):
+        fd = libc.open_by_handle_at(mount_fd, buf, flags | NOATIME)      # leave the access time alone (open_ro)
+        if fd < 0 and ctypes.get_errno() != errno.EPERM:
+            _err("open_by_handle_at")
+    if fd < 0:
+        fd = libc.open_by_handle_at(mount_fd, buf, flags)
     if fd < 0:
         _err("open_by_handle_at")
     return fd
