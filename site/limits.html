@@ -109,7 +109,7 @@
 <section class="row"><div class="rh"><h2>Other limits</h2></div><div class="rb">
 <p>A few more limits do not fit the groups above.</p>
 <ul>
-  <li>A go-back to a clock time is fuzzy by milliseconds. Use a bookmark when it matters.</li>
+  <li>On a Mac and on Windows, a go-back to a clock time is fuzzy by milliseconds. Use a bookmark when it matters. On Linux, since 28 November, a go-back names, as NOT CHECKED, each file changed within a few milliseconds of the time asked for, and does not take away a file made then.</li>
   <li>A go-back of the whole disk on Linux, run as root, waits up to 60 seconds for a package install that is already running, and says so. If it is still running after that, everything goes back except /var/lib/dpkg and /var/lib/apt, and the reply says which were left. Run the same go-back again when the install has finished.</li>
   <li>While the service is down nothing is kept, and the gap is a line in the diary.</li>
   <li>A disk the service covers answers "target is busy" to umount until you run <code>sudo sk letgo DISK</code>.</li>

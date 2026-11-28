@@ -70,6 +70,23 @@ def _coarse_tick():
 # told from it.
 SLACK = max(2 * _coarse_tick(), 0.008)
 DATA_OPS = {"create", "mkdir", "delete", "rmdir", "change", "rename", "attr", "xattr"}
+# L3 (Duet's audit, 28 Nov): a line less than SLACK after the time asked for may be a change made just BEFORE it (its
+# stamp is up to a tick early), so `sk back @T` cannot tell which side of T it is on.  Before this such a line was
+# undone as if after T: a file made 0.2 to 5.1 ms before T was taken away, and one deleted later stayed gone, its
+# make-and-delete pair left out as if it had never been there, named nowhere, exit 0.  Now every such line (pick:
+# "edge") names its file NOT CHECKED (run_undo).  A file made there is not taken away, since it may have been there
+# at T (and when it was deleted later, the delete is undone: it comes back); any other line there is undone as
+# before (a delete in the same breath as T is put back, row l1 of 22 Nov), and said.  The window is from the line's
+# "lo" to its time: "lo" is the last moment the queue was empty when that is later than t - SLACK (the change was
+# queued after it, so it came after it: journal), else t - SLACK.
+EDGE_WHY = {
+    "create": "it was made at %s, within %d ms of the time you asked for, closer than the disk's clock can tell apart. "
+              "Whether it was there at that time is not known, so it was not taken away",
+    "undone": "it was %s at %s, within %d ms of the time you asked for, closer than the disk's clock can tell apart. "
+              "Whether that came before that time is not known; it was undone as if it came after",
+}
+EDGE_VERB = {"delete": "deleted", "rmdir": "removed", "mkdir": "made", "change": "changed", "rename": "moved",
+             "attr": "changed", "xattr": "changed"}
 
 
 def ev_change(st):
@@ -850,6 +867,8 @@ def journal(op, path, who=None, t=None, **kw):
             t = min(t, now)                    # read late on purpose (content-changed events): its own stamp stands
         elif op in DATA_OPS:
             # everything read after the last moment the queue was empty happened after that moment
+            if t is not None and t - SLACK < S.idle_at < t:
+                kw.setdefault("lo", round(S.idle_at, 4))   # where its window of doubt starts (see EDGE_WHY)
             t = max(t, S.idle_at) if t is not None else max(S.idle_at, S.last_ev)
             t = min(t, now) if t else now
             S.last_ev = t
@@ -5808,11 +5827,18 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
     move the exit code, which answers one question: did everything come back that this caller could have
     changed by hand?  places: the closing line about places nothing is ever kept in (a go-back says it every time)."""
     t0 = time.time()
+    # Lines too close to the time asked for to tell which side they are on (pick, EDGE_WHY) are named.  A make there
+    # is left out before the made-and-gone pairs are taken out, so a file made just before T and deleted after it is
+    # put back, and named, instead of left gone and named nowhere.
+    edge = [e for e in entries if e.get("edge") and e["op"] in DATA_OPS]
+    en = {e["n"] for e in edge if e["op"] == "create"}
+    if en:
+        entries = [e for e in entries if e["n"] not in en]
     ents = net_out([e for e in entries if e["op"] not in ("start", "undo", "mark", "held")
                     and not docker_inner(e.get("path"))
                     and not (db_t is not None and e["op"] == "adapter" and e.get("kind") in (DB_LINE, DB_OWN))])
     ents.sort(key=lambda e: -e["n"])
-    if not ents and db_t is None:
+    if not ents and db_t is None and not edge:
         r0 = {"ok": True, "nothing": True, "mark": S.seq, "not_restored": [], "steps": []}
         if dry:
             r0.update(dry=True, plan=[], unplanned=[])
@@ -6028,6 +6054,24 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                     if e.get("before") and gid is not None:
                         why += ". How it was before that writing began is kept: sk undo %d puts that back" % gid
                 rep["not_restored"].append({"path": lst[-1].get("path"), "why": why})
+        edge_told = set()
+        for e in ([] if db_side == "refused" else sorted(edge, key=lambda e: e["n"])):
+            if others(e):
+                left_o.append(e)
+                continue
+            if cred[0] != 0 and not named(e):
+                hidden += 1
+                continue
+            if e.get("path") in edge_told:
+                continue
+            edge_told.add(e.get("path"))
+            at = time.strftime("%H:%M:%S", time.localtime(e["t"])) + ".%03d" % (int(e["t"] * 1000) % 1000)
+            ms = int(round(SLACK * 1000))
+            if e["op"] == "create":
+                why = EDGE_WHY["create"] % (at, ms)
+            else:
+                why = EDGE_WHY["undone"] % (EDGE_VERB.get(e["op"], "changed"), at, ms)
+            rep["not_restored"].append({"path": e.get("path"), "why": "NOT CHECKED: " + why})
         closed = {x.get("open") for x in ents if x["op"] == "gap" and x.get("kind") == "fold"}
         later = None                           # the diary's closing lines, read only if one is not among these lines
         for e in ents:
@@ -7590,6 +7634,8 @@ def pick(req, uid):
         for e in sel:
             if e["op"] == "change" and e.get("since") is not None and e["since"] <= t:
                 e["torn"] = True
+            if e["op"] in DATA_OPS and not e.get("off") and e.get("lo", e["t"] - SLACK) <= t:
+                e["edge"] = True               # closer to t than the clock can tell apart (see EDGE_WHY)
         label, dbt = "time %.3f" % t, t
     # A fold-open line with no readable close anywhere in the diary (its close cut part way and no start has written
     # one since, gate R-A): when that stretch ended is not known, so it may reach past the time asked for though the
