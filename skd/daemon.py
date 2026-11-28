@@ -3538,12 +3538,12 @@ def scan_dir(fs, top, top_hk):
         keep_here = S.dirs[dhk][2]
         nl = nolink(path + "/")
         try:
-            it = os.scandir(path)
+            it = X.scandir_ro(path)        # the folder's access time is left alone (noatime gate's should-fix)
         except OSError:
             continue
-        with it:
-            for ent in it:
-                child = ent.path
+        with it as ents:
+            for ent in ents:
+                child = os.path.join(path, ent.name)
                 try:
                     st = ent.stat(follow_symlinks=False)
                     if st.st_dev != fs.dev:
@@ -5124,7 +5124,11 @@ class DryUndoer(Undoer):
         s = self.state(p)
         if s[0] == "real":
             try:
-                names = set(os.listdir("/proc/self/fd/%d" % self.dirfd(s[1])))
+                fd = X.open_dir_ro(".", dir_fd=self.dirfd(s[1]))     # its access time is left alone (noatime gate)
+                try:
+                    names = set(os.listdir(fd))
+                finally:
+                    os.close(fd)
             except OSError:
                 names = set()
         pre = p.rstrip("/") + "/"

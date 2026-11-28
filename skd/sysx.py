@@ -158,6 +158,45 @@ def drop_lease(fd):
         pass
 
 
+DIR_NOATIME = getattr(os, "O_NOATIME", 0o1000000)
+
+
+def open_dir_ro(path, dir_fd=None):
+    """A folder opened to read its names without moving its access time (the noatime gate's should-fix, 28 Nov:
+    files were read with O_NOATIME, but listing a folder still moved the folder's time, so every folder ScriptKitty
+    looked through showed ScriptKitty as the last one to look).  O_NOATIME is refused (EPERM) when the caller
+    neither owns the folder nor may act as its owner: then it is opened as before, and the time moves as with any
+    listing.  -> the open folder (an fd)."""
+    fl = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
+    try:
+        return os.open(path, fl | DIR_NOATIME, dir_fd=dir_fd)
+    except PermissionError:
+        return os.open(path, fl, dir_fd=dir_fd)
+
+
+class scandir_ro:
+    """with scandir_ro(path) as it: os.scandir(path) without moving the folder's access time (open_dir_ro).  Each
+    entry's stat() is made through the folder opened here, so it stays open until the with block ends.  An entry's
+    .path is its name alone (scandir of an open folder gives it so): join it to the folder yourself."""
+
+    def __init__(self, path):
+        self.fd = open_dir_ro(path)
+        try:
+            self.it = os.scandir(self.fd)
+        except BaseException:
+            os.close(self.fd)
+            raise
+
+    def __enter__(self):
+        return self.it
+
+    def __exit__(self, *a):
+        try:
+            self.it.close()
+        finally:
+            os.close(self.fd)
+
+
 def standing_lease(fd, sig):
     """Hold a read lease on fd; the kernel sends `sig` (naming this fd) when somebody wants to write to the file
     or to empty it by path, and makes them wait until the lease is given up.  OSError: a writer has it open."""
