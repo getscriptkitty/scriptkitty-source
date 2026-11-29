@@ -73,8 +73,17 @@ is built to stay out of a program's way, and there are known cases where it does
   disk's room made up; not yet run on a full disk.)
 - On ext4, a go-back of a deleted big file writes a new file from the kept copy, so it needs
   room as well: on a full disk it puts nothing back for that file and names it ("the disk is
-  full"); the kept copy stays and the same go-back works once there is room. The preview does
-  not warn of this yet.
+  full"); the kept copy stays and the same go-back works once there is room. Since 28 November
+  the preview (`sk back ... --dry-run`) counts that room against the room free on the disk plus
+  the room the same go-back gives back first by taking away files made after the time, and
+  names each such file that would not fit, the same way, as far as the room is only what
+  the files put back take. Where only a file the go-back writes smaller first could make the
+  room, it says the file may not fit: that room is not counted. Two more kinds of room are
+  not counted, so there the preview can say a file fits that the go-back then names: a file
+  taken away that a program still holds open gives its room back only once it is closed, and
+  the go-back keeps a copy of how a changed file is now (for a file over 4 KB) before it writes
+  the older one back, and a change that brings back a bigger file needs the difference as well. (Checked on the Pi with
+  the disk's room made up; not yet run on a full disk.)
 - When ScriptKitty's own copy of a file fails for another reason than a full disk (a failing
   disk, for one), the change goes through with no copy kept. `sk status` lists the file under
   "Could not protect", and a go-back over that moment names the file and leaves it. (Read in

@@ -4355,6 +4355,29 @@ DRIFT_WHY = ("it came back different from the last copy the diary has%s: the kep
              "that, and no older copy of it is kept")
 KEPT_ITSELF_WHY = ("it is the kept file itself, put back by a go-back made before 28 Nov, and it was changed in place "
                    "since: the bytes of that time are not kept any more")
+# The preview's word for a deleted file that would not fit (found 28 Nov: on a full ext4 disk the go-back puts
+# nothing back for it and says "the disk is full", while the preview said it would come back): the same words the
+# go-back itself says, with how much it needs and how much is free, and that the same go-back works later.
+ROOM_WHY = ("the disk is full: putting it back needs %s and %s is free there. The kept copy stays: once there is room "
+            "(sudo sk free lets go of older copies), the same go-back puts it back")
+# ...and when it would not fit only because a change earlier in the same go-back makes a file smaller first.  That
+# room is not counted: the real go-back keeps how that file is now before it writes it smaller, when there is room
+# for that copy, so how much comes free is not known here.  Said as "may not fit", never as a sure loss.
+ROOM_MAYBE_WHY = ("it may not fit: putting it back needs %s and %s is free there, not counting the room that a file "
+                  "this go-back makes smaller first gives back. The kept copy stays: if there is no room when the "
+                  "go-back gets to it, it names it, and once there is room (sudo sk free lets go of older copies) the "
+                  "same go-back puts it back")
+
+
+def room_words(n):
+    """Bytes in the words cli.hsize uses (1000s; one decimal under 100)."""
+    n = float(max(0, n))
+    if n < 1000:
+        return "%d B" % n
+    for unit in ("KB", "MB", "GB", "TB", "PB"):
+        n /= 1000.0
+        if n < 1000 or unit == "PB":
+            return ("%.1f %s" if n < 100 else "%.0f %s") % (n, unit)
 
 
 def kept_relink(e):
@@ -5035,6 +5058,9 @@ class DryUndoer(Undoer):
         self.shas = {}       # (disk, root identity) -> (SHA-256, size) of what a put-back of that file writes
         self.took = {}       # place in the picture -> where the thing a step took away from it is on the disk now
         self.meta = {}       # place on the disk now -> [mode, uid, gid] an owner/permissions line puts back on it
+        self.need = {}       # disk -> the room the put-back files written so far in this go-back take there
+        self.freed = {}      # disk -> the room the files this go-back took away so far give back there
+        self.shrunk = set()  # disks where a change so far in this go-back writes a file smaller (that room: not counted)
 
     # -- the picture
     def state(self, p):
@@ -5157,6 +5183,46 @@ class DryUndoer(Undoer):
         finally:
             os.close(fd)
 
+    def _room(self, fs, obj, n):
+        """Would the go-back have room to write this deleted file back?  On a disk that cannot clone (ext4 for one) a
+        put-back of a deleted file is a new file written from the kept copy, so it needs room; on a full disk the
+        go-back puts nothing back for it and names it, "the disk is full".  The room each such file takes is counted
+        in the order the go-back writes them, against the room free on that disk now PLUS the room the same go-back
+        gave back before it, by taking away a file made after the time (_gave_back).  The go-back runs newest first,
+        so on a full disk that is the usual order: what a build made goes before what it deleted comes back (gate
+        28 Nov: the preview named a 60 KB file "the disk is full" that the go-back then put back whole, ok).
+        A file that would not fit is named with ROOM_WHY, as the go-back would name it; one that would not fit only
+        where a change before it writes a file smaller, whose room is not counted, with ROOM_MAYBE_WHY.  A disk that
+        clones (btrfs, XFS) takes no room for it; neither does a name given back to a file still there (a link), so
+        those never come here."""
+        if fs.cow:
+            return
+        need = n
+        if not obj.startswith("P"):
+            try:
+                need = X.need_bytes(os.stat(obj_path(obj), dir_fd=fs.sfd))     # a kept copy with holes is copied with them
+            except OSError:
+                pass
+        free = fs.free() + self.freed.get(fs.mnt, 0)
+        had = self.need.get(fs.mnt, 0)
+        if had + need > free:
+            why = ROOM_MAYBE_WHY if fs.mnt in self.shrunk else ROOM_WHY
+            raise Refuse(why % (room_words(need), room_words(free - had)))
+        self.need[fs.mnt] = had + need
+
+    def _gave_back(self, st):
+        """A file this go-back takes away gives its room back to its disk when that name is its only one: a file with
+        a second name (a hard link, or the store's own name for it) keeps its room, and so does a thing that is only
+        in this picture.  Counted, never more than the file holds on the disk, for the room check of the put-backs
+        after it (_room).  Not known here: a program that still holds the file open keeps its room until it closes
+        it; then the go-back names a file the preview said would fit, "the disk is full", and loses nothing."""
+        if isinstance(st, _VSt) or not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            return
+        fs = S.by_dev.get(st.st_dev)
+        if fs is None or fs.cow:
+            return
+        self.freed[fs.mnt] = self.freed.get(fs.mnt, 0) + X.need_bytes(st)
+
     def _put(self, e, k, meta, sha=None, size=0, h=None):
         self.v[e["path"]] = {"k": k, "mode": meta[0], "uid": meta[1], "gid": meta[2], "sha": sha, "size": size,
                              "h": h or e.get("h"), "target": e.get("target") if k == "link" else None}
@@ -5174,6 +5240,8 @@ class DryUndoer(Undoer):
         if stat.S_ISDIR(st.st_mode) or not self.same(e, hx):
             raise Refuse("a different thing is there now")
         s = self.state(e["path"])
+        if s[0] == "real":
+            self._gave_back(st)                # the go-back unlinks it: its room is free for the put-backs after it
         self.took[e["path"]] = s[1] if s[0] == "real" else None
         self.v[e["path"]] = None
         self.rep["removed"] += 1
@@ -5267,6 +5335,7 @@ class DryUndoer(Undoer):
                 raise Notice(STALE_WHY)
             return
         sha, n = self._sha_obj(fs, obj, e)
+        self._room(fs, obj, n)                 # a new file is written: is there room for it on this disk?
         self._put(e, "file", meta, sha, n)
         self.alive[root] = True
         self.shas[root] = (sha, n)
@@ -5291,6 +5360,8 @@ class DryUndoer(Undoer):
         if not stat.S_ISREG(st.st_mode):
             raise Refuse("a different thing is there now")
         sha, n = self._sha_obj(fs, obj, e)
+        if (st.st_size or 0) > n and not fs.cow:
+            self.shrunk.add(fs.mnt)            # it is written smaller: the room that frees is not counted (_room)
         self._put(e, "file", [st.st_mode, st.st_uid, st.st_gid], sha, n, h=hx)
         self.rep["restored"] += 1
         self.rep["bytes"] += n
