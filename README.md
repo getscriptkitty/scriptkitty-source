@@ -160,6 +160,12 @@ is built to stay out of a program's way, and there are known cases where it does
   not come back as it was; and a go-back run right after the change, with no wait, left 8 files missing (an 800 MB
   file changed and deleted with 5,000 other files deleted at the same time) and 67 files missing (the clock had been
   set back two hours between the bookmark and the change). With a wait before the go-back, the last two came back whole.
+- Found on 28 Nov on a Debian 13 test VM under heavy load, and fixed the same day: an 800 MB file changed in place and
+  then deleted came back from a go-back with the bytes written after the delete, not the bytes of the moment asked for.
+  The diary line for the change was written after the line for the delete (1.9 s and 3.8 s after it in the two runs that
+  failed), so the go-back met the change first and found no file. The go-back now takes such a change back right after
+  it puts the file back. On the fixed build, 3 of 3 loaded test runs that had such a late line came back whole, and so did 3 of 3
+  loaded runs that had none. Six runs is a small number.
 
 `DESIGN.md` section 6 has the list as far as it is known.
 

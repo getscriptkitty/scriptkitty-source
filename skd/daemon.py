@@ -5585,6 +5585,57 @@ def net_out(ents):
     return [e for e in ents if not left_be(e)]
 
 
+def late_moves(ents):
+    """L1 (the VM 115 gate, 28 Nov, big.bin): a change line can be written after its file's delete line, with its own
+    time after the delete's too (1.9 s and 3.8 s on VM 115 under load: the save of a big file keeps its copy before it
+    writes its line, and a delete handled meanwhile is written first).  The go-back undoes newest first, so that change
+    met no file ("it is not there any more") and the delete then put back the file as it was after the change: the
+    very bytes the go-back was asked to take away.  The times cannot tell such a line from a real later change, so the
+    test is what cannot happen: once a file's last name is gone (a delete line not marked linked) nothing can change
+    that file, and its handle stands for another file only after a line makes it again (create or mkdir: the number
+    used anew).  So a change line whose newest earlier line among that handle's creates, mkdirs and last-name deletes
+    is a delete was made before that delete, whatever its time.  A delete of one name of a file that lives on
+    (linked) ends nothing: a change after it stays where it is.  A handle made again after the delete (a new file
+    with the old number) is a new life: its changes stay where they are.
+    -> {n of the delete: [the change lines that go right after it, newest first]}"""
+    life = {}
+    for e in ents:
+        if e.get("h") and (e["op"] in ("create", "mkdir") or (e["op"] == "delete" and not e.get("linked"))):
+            life.setdefault((e.get("fs"), e["h"]), []).append(e)
+    if not life:
+        return {}
+    for v in life.values():
+        v.sort(key=lambda x: x["n"])
+    after = {}
+    for e in ents:
+        if e["op"] != "change" or not e.get("h"):
+            continue
+        prev = None
+        for x in life.get((e.get("fs"), e["h"]), ()):
+            if x["n"] >= e["n"]:
+                break
+            prev = x
+        if prev is not None and prev["op"] == "delete":
+            after.setdefault(prev["n"], []).append(e)
+    return after
+
+
+def late_changes(ents):
+    """ents newest first -> the same lines, each change that late_moves finds made before its file's delete put right
+    after that delete, so the go-back undoes it right after the delete is undone (the file is there again)."""
+    after = late_moves(ents)
+    if not after:
+        return ents
+    moved = {e["n"] for v in after.values() for e in v}
+    out = []
+    for e in ents:
+        if e["n"] in moved:
+            continue
+        out.append(e)
+        out.extend(after.get(e["n"], ()))
+    return out
+
+
 def can_list(cred, folder, cache=None):
     """Could this caller read the names in this folder by hand? (They can pass through every folder on the
     way and read the last one.) Root always can. Access lists are not counted: when unsure the answer is no.
@@ -5881,6 +5932,7 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                     and not docker_inner(e.get("path"))
                     and not (db_t is not None and e["op"] == "adapter" and e.get("kind") in (DB_LINE, DB_OWN))])
     ents.sort(key=lambda e: -e["n"])
+    ents = late_changes(ents)                  # L1: a change written down after its file's delete goes before it
     if not ents and db_t is None and not edge:
         r0 = {"ok": True, "nothing": True, "mark": S.seq, "not_restored": [], "steps": []}
         if dry:
