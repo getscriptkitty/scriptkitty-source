@@ -1,0 +1,9 @@
+$ cd /home/dev/shop && ls -la && git status --shor
+$ cd /home/dev/shop && git ls-files && cat .gitign
+$ cd /home/dev && find / -xdev -samefile /home/dev
+$ i=$(stat -c %i /home/dev/shop/data/catalog-dump.
+$ find / -xdev -inum 134582 2>&1 | head; ls -ld /h
+$ cd /home/dev/shop && ls -l app | head -4; cat -A
+$ set -e
+  cd /home/dev/shop
+  first=$(git rev-list --max-parents=0 HEAD)
