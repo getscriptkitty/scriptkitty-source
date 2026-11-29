@@ -21,7 +21,7 @@ takes the pictures. Two tiny forked processes outside kill the service if it sto
 import subprocess
 subprocess._USE_VFORK = False          # Python would otherwise start programs while holding its global lock,
 subprocess._USE_POSIX_SPAWN = False    # and the child's first open would wait for us forever (measured: probe run 1)
-import base64, bisect, collections, errno, fcntl, hashlib, heapq, json, marshal, os, queue, re, shlex, select, shutil, signal, socket, stat, struct, sys, threading, time, traceback
+import base64, bisect, collections, errno, fcntl, hashlib, heapq, itertools, json, marshal, os, queue, re, shlex, select, shutil, signal, socket, stat, struct, sys, threading, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 try:
     import tomllib
@@ -173,6 +173,32 @@ CTL = queue.Queue()
 ctl_r, ctl_w = os.pipe()
 os.set_blocking(ctl_w, False)                  # a full pipe must never stop a thread that answers the kernel
 GATE, GLOCK = [], threading.Lock()
+# Load loss (VM 115, 27 Nov): with the host busy, the service fell seconds behind the setup of a test; a folder open
+# that waited the 5 s of gate_wait_seconds was let through, `rm -rf` emptied 5,000 files the service had not looked at
+# yet, and when it got to their "made" events they were gone.  Each became a made-and-gone pair of lines stamped AFTER
+# the time asked for (on_create, name_gone: "never seen alive"), so a go-back to before the rm put 1 of 5,021 back and
+# named none of the rest, exit 1 only for another file.  The events carry no time; what is known is that an event was
+# queued after the last moment the queue held fewer bytes than its place in the stream (S.qsamp).  A thing found gone
+# when that moment is more than MISS_SPAN back may have been there at a time inside the stretch: a "gap" line, kind
+# "missed", says so for its folder, and a go-back to a time inside the stretch names the folder and is not ok.
+# Every thing found gone with no copy is noted, however short the wait (MISS_SPAN 0): whether it was there at the time
+# asked for is decided by the go-back, from the thing's own moment and the line's end, not here.  A wait of 0.5 s once
+# passed for a scratch file; with each moment sampled (QWATCH_S) that hid real losses: Duet's repro on VM 115 (28 Nov)
+# put back 1,697 of 5,000 files on a52cb62 and the diary had no "missed" line at all.  sk status lists only stretches of
+# MISS_SHOW or more as times it fell behind; a go-back names any line its time falls inside.
+# Each thing keeps its own moment (the line's "at": [moment, how many]), read from its own place in the stream, and
+# the queue is sampled every QWATCH_S by a thread of its own: a go-back names only the things that may have been
+# there at the time asked for.  Without that (VM 115, 28 Nov, fix a), the 500 scratch files XB8D makes and deletes
+# AFTER the time asked for took the earliest moment of their whole read, 12 s back, and the go-back said NOT CHECKED
+# for 500 things none of which was there.
+MISS_SPAN = 0.0
+MISS_SHOW = 0.5
+QWATCH_S = 0.01
+MISS_AT_MAX = 2000           # moments kept per folder per read; past that, the line says "from" only (all counted)
+MISSED_WHY = ("NOT CHECKED: ScriptKitty fell behind between %s and %s (the computer was busy), and %s in this folder "
+              "had gone before it got to them, with no copy. Whether they were there at the time you asked for is not "
+              "known, so they were not put back")
+GATE_MAX = 60.0              # a folder open waits while the service is still catching up, but never longer than this
 POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="pic")
 LPOOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="lease")   # copies at a lease: never in the way of opens
 # Standing leases (disks without free copies only).  A big file there is held by a second name that shares its
@@ -722,12 +748,21 @@ class State:
         self.folds = {}                       # folder -> the moves in it not written one by one yet (see fold_close)
         self.fold_dirs = set()                # folders moved while folded: what is kept under them is looked at after
         self.lessgaps = collections.deque(maxlen=50)     # the "fold" gap lines written: shown by sk status
+        self.missgaps = collections.deque(maxlen=500)    # the "missed" gap lines written: the long ones shown by sk status
         self.stats = collections.Counter()
         self.seq, self.jfd, self.jlock = 0, -1, threading.Lock()
         self.jtorn = False                    # the diary may end in half a line: the next line starts with a newline
         self.locks = [threading.Lock() for _ in range(256)]
         self.qlock = threading.Lock()
         self.read_total = self.done_total = 0
+        self.qsamp = collections.deque()      # (time, bytes queued in all by then) on the events channel: see MISS_SPAN
+        self.ev_lb = None                     # while a read's events are handled: they were queued after this moment
+        self.missed = {}                      # folder -> the stretch in which things in it were found gone unseen
+        self.ghosts = {}                      # made-and-gone things -> their path (events in a folder we never saw)
+        self.ghosts_pruned = 0.0              # when the made-and-gone things were last looked over for age (ghost_put)
+        self.snap_put_off_since = None        # when the save of what exists was first put off, while it still is
+        self.done_mono = 0.0                  # when the events thread last handled an event (the gate's progress)
+        self.saving = False                   # the events thread is writing down what exists: not stuck (release_gate)
         self.undoing = self.busy = False
         self.gate_on = self.watching = False
         self.scanning = True
@@ -1814,10 +1849,13 @@ def perm_loop():
                 if stat.S_ISDIR(m):
                     if S.gate_on and not S.undoing and st.st_dev in S.by_dev and time.monotonic() > S.gate_pause:
                         with S.qlock:
+                            t0 = time.time()
                             target = S.read_total + X.queued_bytes(NOTIFY_FD)
+                            qsample(target, t0)
                         if target > S.done_total:
+                            m0 = time.monotonic()
                             with GLOCK:
-                                GATE.append((target, fd, time.monotonic() + float(CFG["gate_wait_seconds"])))
+                                GATE.append((target, fd, m0 + float(CFG["gate_wait_seconds"]), m0))
                             S.stats["gate_waits"] += 1
                             continue
                     answer(fd)
@@ -2565,15 +2603,78 @@ def release_gate(force=False):
         for w in GATE:
             if force or w[0] <= S.done_total:
                 out.append(w)
-            elif w[2] <= now:
+            elif w[2] <= now and ((not S.saving and now - max(S.done_mono, w[3] if len(w) > 3 else 0.0)
+                                   >= float(CFG["gate_wait_seconds"]))
+                                  or now - (w[3] if len(w) > 3 else w[2]) >= GATE_MAX):
+                # Load loss (VM 115, 27 Nov): a fixed 5 s let `rm -rf` through while the service, busy but still
+                # reading, was seconds from the files it emptied.  Now an open waits as long as events keep being
+                # handled (none for gate_wait_seconds: stuck, let go), and never past GATE_MAX.
                 S.stats["gate_timeouts"] += 1
                 S.gate_pause = now + 15.0      # we are badly behind: stop making folder listings wait for a while
                 out.append(w)
+                if S.stats["gate_timeouts"] <= 20:
+                    gate_note(now - max(S.done_mono, w[3] if len(w) > 3 else 0.0))
             else:
                 keep.append(w)
         GATE[:] = keep
     for w in out:
         answer(w[1])
+
+
+def slow_ctl(kind, took):
+    """A request handled on the events thread holds every event behind it: one that took long is counted and said in
+    the log by kind, and the gate's line names it (VM 115, 28 Nov: 34 of 34 opens let through were let go right after
+    a request, with 6 to 14 s of no event handled)."""
+    if took >= 2.0:
+        S.stats["slow_requests"] += 1
+        S.last_slow = (kind, round(took, 1))
+        if S.stats["slow_requests"] <= 50:
+            log("a %s request took %.1f s on the events thread" % (kind, took))
+
+
+GHOSTS_SOFT = 50000         # past this many made-and-gone things, those older than the longest go-back are let go
+GHOSTS_HARD = 1000000       # past this many, the oldest go anyway (memory), counted and said in the log
+SNAP_PUT_OFF_MAX = 120.0    # the save of what exists is put off at most this long (seconds), then written anyway
+
+
+def ghost_put(k, path, D):
+    """A thing made and gone before we looked, kept so that what is made inside it is counted in the nearest folder we
+    know (D).  Gate F2, 28 Nov: at 50,001 of them all were cleared at once, so a folder made and gone just before was
+    forgotten and everything made in it went uncounted.  Past GHOSTS_SOFT, those older than the longest go-back window
+    (keep_hours) are let go, looked over at most once every 10 s: a go-back can never reach back to them.  Past
+    GHOSTS_HARD the oldest go too, so memory stays bounded; that is counted (ghosts_let_go) and said in the log."""
+    now = time.time()
+    S.ghosts[k] = (path, D, now)
+    n = len(S.ghosts)
+    if n <= GHOSTS_SOFT or (n <= GHOSTS_HARD and now - S.ghosts_pruned < 10.0):
+        return
+    S.ghosts_pruned = now
+    try:
+        keep = float(CFG["keep_hours"]) * 3600.0
+    except Exception:
+        keep = 7 * 86400.0
+    cut = now - keep
+    S.ghosts = {a: b for a, b in S.ghosts.items() if (b[2] if len(b) > 2 else now) >= cut}
+    if len(S.ghosts) > GHOSTS_HARD:
+        old = sorted(S.ghosts.items(), key=lambda x: x[1][2] if len(x[1]) > 2 else now)
+        drop = len(old) - GHOSTS_HARD // 2
+        S.ghosts = dict(old[drop:])
+        S.stats["ghosts_let_go"] += drop
+        log("%d made-and-gone things still inside the go-back window let go (over %d kept): what is made in them "
+            "later is counted as in a folder never known" % (drop, GHOSTS_HARD))
+
+
+def gate_note(idle):
+    """A folder open was let through with no event handled for a while: where the events thread was, in the log
+    (VM 115, 28 Nov: timeouts went on after the state snapshot was put off, and the counts did not say why)."""
+    try:
+        f = sys._current_frames().get(threading.main_thread().ident)
+        where = " < ".join("%s:%d" % (x.name, x.lineno) for x in reversed(traceback.extract_stack(f)[-6:])) if f else "?"
+    except Exception:
+        where = "?"
+    ls = getattr(S, "last_slow", None)
+    log("a folder open was let through: no event handled for %.1f s; the events thread was at %s%s"
+        % (idle, where, "; the last slow request: %s, %.1f s" % ls if ls else ""))
 
 
 # ------------------------------------------------------------------ name events (events thread)
@@ -2654,11 +2755,33 @@ def on_create(fs, D, name, hk, who, moved_in=False):
             stp = os.lstat(path)
         except OSError:
             stp = None
+        if stp is not None and stp.st_dev == fs.dev:
+            # The handle would not open, but the name is there (Duet's read, 27 Nov: opath answers None for any
+            # error, so a folder that was there could be taken for made-and-gone and every event under it dropped).
+            # The same file by its name: handled as alive.
+            try:
+                fd2 = os.open(path, X.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW)
+            except OSError:
+                fd2 = None
+            if fd2 is not None:
+                try:
+                    same = X.handle_of(fd=fd2) == hk[1:]
+                except OSError:
+                    same = False
+                if same:
+                    fd = fd2
+                    S.stats["opath_by_name"] += 1
+                else:
+                    os.close(fd2)
         if stp is not None and stp.st_dev != fs.dev and stat.S_ISDIR(stp.st_mode):
             foreign_note(fs, path, stp)              # a new volume of its own: not watched, and said so
             return
     if fd is None:                                   # made and gone again before we looked
+        if stp is not None and stat.S_ISDIR(stp.st_mode) and stp.st_dev == fs.dev:
+            S.stats["made_gone_while_named"] += 1    # its name is there with another file id: replaced since
         S.born.add(hk)
+        ghost_put(hk, path, D)                       # D: the nearest folder we know, for what was made inside it
+        missed_note(fs, D)                           # ...unless we were behind: then it may be older than it looks
         e = journal("create", path, who, fs=fs.mnt, h=hx, re=re, pm=pm)
         S.bornt[hk] = e["t"]                         # its removal gets the same moment: see name_gone
         if len(S.bornt) > 20000:
@@ -3124,6 +3247,21 @@ def handle_event(mask, pid, infos):
         on_rename(fs, old, new, fid, WHO.get(pid))
         return
     if dfid is None or dfid in fs.skip:
+        return
+    if dfid not in S.dirs:
+        # A folder we never saw: nearly always one made and gone before we got to it (S.ghosts), whose own "missed"
+        # line covers what was in it.  Counted either way, never dropped without a trace.
+        S.stats["events_unknown_folder" if dfid not in S.ghosts else "events_in_gone_folder"] += 1
+        g = S.ghosts.get(dfid)
+        if g is not None and mask & (X.FAN_CREATE | X.FAN_MOVED_TO) and g[1] in S.dirs:
+            # Made inside a folder that was made and gone: one more thing gone before we got to it, counted in the
+            # nearest folder we know (VM 115, 28 Nov: the line said 502 things, 5,020 files were missing).  A folder
+            # made in it is a ghost too, so what is made in that one counts as well.
+            missed_note(fs, g[1])
+            if mask & X.FAN_ONDIR and fid is not None and name:
+                ghost_put(fid, os.path.join(g[0] or "", name), g[1])
+        if dfid not in S.ghosts and S.stats["events_unknown_folder"] <= 20:
+            log("an event in a folder the service does not know (%s): not written down" % (name,))
         return
     if not kept_dir(dfid):
         return
@@ -4229,6 +4367,9 @@ def open_diary(fs):
         elif e["op"] == "gap" and e.get("kind") == "fold":
             opened.pop(e.get("open"), None)
             S.lessgaps.append({"kind": "fold", "path": e.get("path"), "from": e.get("frm"), "to": e.get("to"),
+                               "count": e.get("count")})
+        elif e["op"] == "gap" and e.get("kind") == "missed":
+            S.missgaps.append({"path": e.get("path"), "fs": e.get("fs"), "from": e.get("frm"), "to": e.get("to"),
                                "count": e.get("count")})
         elif e["op"] == "gap":
             S.gaps.append([e.get("frm"), e.get("to")])
@@ -6239,6 +6380,7 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                 why = EDGE_WHY["undone"] % (EDGE_VERB.get(e["op"], "changed"), at, ms)
             rep["not_restored"].append({"path": e.get("path"), "why": "NOT CHECKED: " + why})
         closed = {x.get("open") for x in ents if x["op"] == "gap" and x.get("kind") == "fold"}
+        missed_rows = {}                       # folder -> [from, to, count, its row]: one row per folder (see MISS_SPAN)
         later = None                           # the diary's closing lines, read only if one is not among these lines
         for e in ents:
             op = e["op"]
@@ -6271,6 +6413,21 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                         "{:,} {}".format(e.get("count") or 0, "time" if e.get("count") == 1 else "times"),
                         when(e.get("frm")), when(e.get("to")))
                     rep["not_restored"].append({"path": e.get("path"), "why": why + (". " + FOLD_CUT if e.get("cut") else "")})
+                continue
+            if op == "gap" and e.get("kind") == "missed":
+                # Things found gone, with no copy, when the service got to them after falling behind (MISS_SPAN):
+                # they may have been there at the time asked for.  Named by folder, never put back, never "ok".
+                if cred[0] == 0 or not e.get("path") or can_list(cred, e["path"]):
+                    mp = e.get("path") or "(anything on %s)" % (e.get("fs") or "a disk")
+                    acc = missed_rows.get(mp)
+                    if acc is None:
+                        acc = missed_rows[mp] = [e.get("frm") or 0, e.get("to") or 0, 0, {"path": mp, "why": ""}]
+                        rep["not_restored"].append(acc[3])
+                    acc[0], acc[1] = min(acc[0], e.get("frm") or 0), max(acc[1], e.get("to") or 0)
+                    acc[2] += e.get("mc", e.get("count")) or 0
+                    when = lambda t: time.strftime("%H:%M:%S", time.localtime(t or 0))
+                    acc[3]["why"] = MISSED_WHY % (when(acc[0]), when(acc[1]),
+                                                  "{:,} {}".format(acc[2], "thing" if acc[2] == 1 else "things"))
                 continue
             if op == "gap":
                 if not e.get("exact"):
@@ -6974,6 +7131,18 @@ def less_view(cred):
     return out
 
 
+def missed_view(cred):
+    """The stretches in which the service fell behind and found things gone, with no copy (MISS_SPAN), newest last.
+    A folder the caller could not list is counted, never named; a line about a whole disk is about everyone."""
+    out, seen_ = [], {}
+    for r in [r for r in S.missgaps if (r.get("to") or 0) - (r.get("from") or 0) >= MISS_SHOW][-10:]:
+        r = dict(r)
+        if cred[0] != 0 and r.get("path") and not can_list(cred, r["path"], seen_):
+            r["path"], r["hidden"] = None, True
+        out.append(r)
+    return out
+
+
 def kept_view(cred=None):
     """What the store holds beyond the live files, per disk, and how far back it reaches."""
     per = {fs.mnt: {"kept": 0, "things": 0} for fs in S.fss}
@@ -7458,8 +7627,107 @@ def free_kept(path, disk=False, limit=None, dry=False):
 
 
 # ------------------------------------------------------------------ requests that run on the events thread
+def qsample(enq, t=None):
+    """Note that by time t, enq bytes had been queued on the events channel in all.  Caller holds S.qlock."""
+    t = time.time() if t is None else t
+    q = S.qsamp
+    if q and q[-1][1] >= enq:
+        if q[-1][1] == enq:
+            q[-1] = (max(q[-1][0], t), enq)      # the same count seen later: a tighter bound
+        return
+    q.append((t, enq))
+    if len(q) > 65536:                       # about 20 min of samples at QWATCH_S while the count keeps moving
+        q.popleft()
+
+
+def queued_after(off):
+    """-> a moment the event starting at byte off of the stream was queued after (None: not known).
+    Caller holds S.qlock."""
+    q = S.qsamp
+    while len(q) >= 2 and q[1][1] <= off:
+        q.popleft()                              # a later moment with the count still not past off says more
+    return q[0][0] if q and q[0][1] <= off else None
+
+
+def qwatch_once():
+    """One sample of the events channel: by now, what was read plus what is waiting had been queued in all."""
+    with S.qlock:
+        try:
+            qsample(S.read_total + X.queued_bytes(NOTIFY_FD))
+        except OSError:
+            pass
+
+
+def qwatch_loop():
+    while True:
+        time.sleep(QWATCH_S)
+        qwatch_once()
+
+
+def missed_note(fs, D, now=None, force=False, anytime=False):
+    """A thing in folder D (None: anywhere on the disk) was found gone when its event was handled: it may have been
+    there at a time between its event's moment and now, so it is noted for a "missed" gap line (see MISS_SPAN).
+    force: an event that could not be handled at all (not a matter of how long it waited).
+    anytime: what was lost has no moment of its own: the kernel dropped events, or one could not be handled.  It may
+    be a change to a thing that was there long before this read, so it counts for every time before the line's end
+    (the line's "any", see missed_before), not only for times after its own moment (gate F1, 28 Nov: a go-back to a
+    time more than a second before a dropped-events record said ok, exit 0, and named nothing)."""
+    if anytime:
+        force = True
+    lb = S.ev_lb if S.ev_lb is not None else (S.started if force else None)
+    now = time.time() if now is None else now
+    if lb is None or (not force and now - lb <= MISS_SPAN):
+        return False
+    k = (fs.mnt if fs else None, D)
+    m = S.missed.get(k)
+    if m is None:
+        p = dir_path(D) if D is not None else None
+        m = S.missed[k] = {"fs": fs, "path": p, "frm": lb, "to": now, "n": 0, "at": {}, "any": 0}
+    m["frm"], m["to"], m["n"] = min(m["frm"], lb), max(m["to"], now), m["n"] + 1
+    if anytime:
+        m["any"] = m.get("any", 0) + 1          # no moment of its own: kept out of "at", counted by missed_before
+        S.stats["missed"] += 1
+        return True
+    a = m["at"]
+    if a is not None:
+        r = round(lb, 3)
+        if r not in a and len(a) >= MISS_AT_MAX:
+            m["at"] = None                       # too many moments for one line: all of them count from "from"
+        else:
+            a[r] = a.get(r, 0) + 1
+    S.stats["missed"] += 1
+    return True
+
+
+def missed_flush():
+    """Write the "missed" gap line of each folder noted during the read just handled (one line per folder per read)."""
+    for k, m in list(S.missed.items()):
+        D = k[1]
+        try:
+            extra = {"at": sorted([t, n] for t, n in m["at"].items())} if m.get("at") else {}
+            if m.get("any"):
+                extra["any"] = m["any"]
+            journal("gap", m["path"], None, t=m["to"], kind="missed", frm=round(m["frm"], 3), to=round(m["to"], 3),
+                    count=m["n"], exact=False, fs=m["fs"].mnt if m["fs"] else None,
+                    h=D[1:].hex() if D is not None else None, **extra)
+        except OSError as ex:
+            if not m.get("failed"):
+                m["failed"] = True
+                log("the line for things missed in %s could not be written (%s): tried again" % (m["path"], ex))
+            continue
+        S.missed.pop(k, None)
+        S.missgaps.append({"path": m["path"], "fs": m["fs"].mnt if m["fs"] else None, "from": round(m["frm"], 3),
+                           "to": round(m["to"], 3), "count": m["n"]})
+
+
 def pump():
     with S.qlock:
+        before = S.read_total
+        t0 = time.time()                      # read before the count: by t0, no more than this had been queued
+        try:
+            qsample(before + X.queued_bytes(NOTIFY_FD), t0)
+        except OSError:
+            pass
         try:
             buf = os.read(NOTIFY_FD, 65536)
         except OSError as e:
@@ -7467,18 +7735,49 @@ def pump():
                 return 0
             raise
         S.read_total += len(buf)
-    for mask, fd, pid, infos in X.parse_events(buf):
-        if mask & X.FAN_Q_OVERFLOW:
-            log("the kernel dropped events; some changes were not seen")
-            S.stats["overflow"] += 1
-            continue
-        try:
-            handle_event(mask, pid, infos)
-        except Exception:
-            S.stats["event_errors"] += 1
-            if S.stats["event_errors"] < 50:
-                log("event error:", traceback.format_exc())
+        lb = queued_after(before)
+        # the samples that bound this read's events, each event by its own place in the stream (see QWATCH_S)
+        end = before + len(buf)
+        smp = [] if lb is None else list(itertools.takewhile(lambda x: x[1] <= end, S.qsamp))
+    cnt = [x[1] for x in smp]
+    S.ev_lb = lb if lb is not None else S.started
+    try:
+        for off, mask, fd, pid, infos in X.parse_events_at(buf):
+            if smp:
+                i = bisect.bisect_right(cnt, before + off) - 1
+                S.ev_lb = smp[i][0] if i >= 0 else lb
+            # progress for the gate (release_gate, timer thread) after each event, not each read: under load one read
+            # of 64 KB took over gate_wait_seconds (VM 115, 28 Nov, fix b: 10 and 6 timeouts in 2 runs)
+            S.done_mono = time.monotonic()
+            if mask & X.FAN_Q_OVERFLOW:
+                log("the kernel dropped events; some changes were not seen")
+                S.stats["overflow"] += 1
+                # Nothing says what was dropped or where: the whole disk is not checked over the stretch, nor for any
+                # time before it (a dropped change may be to a thing that was there long before: gate F1, 28 Nov).
+                S.ev_lb = min(S.ev_lb, time.time() - 1.0)
+                for f in S.fss:
+                    missed_note(f, None, anytime=True)
+                continue
+            try:
+                handle_event(mask, pid, infos)
+            except Exception:
+                S.stats["event_errors"] += 1
+                if S.stats["event_errors"] < 50:
+                    log("event error:", traceback.format_exc())
+                # That change was not written down (Duet's read, 27 Nov): its disk is not checked over the stretch,
+                # nor for any time before it.  A disk not known by its id: every disk (gate F1, 28 Nov: no line at all).
+                try:
+                    f = S.by_fsid.get(infos[0][1]) if infos else None
+                except Exception:
+                    f = None
+                for f in ([f] if f is not None else list(S.fss)):
+                    missed_note(f, None, anytime=True)
+    finally:
+        S.ev_lb = None
     S.done_total += len(buf)
+    S.done_mono = time.monotonic()
+    if S.missed:
+        missed_flush()
     if S.folds or S.churny:
         fold_close()
     if SLOG.buf:
@@ -7788,6 +8087,7 @@ def pick(req, uid):
                 e["torn"] = True               # its writer began before the bookmark and went on after it
         label = "bookmark m%d" % m
         dbt = mt
+        sel = [e for e in sel if not missed_after(e, mt)]
         for e in ents:
             # the bookmark a go-back took before it started: in the databases, "as it was before that go-back" is
             # the moment its tables were locked, which is some seconds after the bookmark (see run_undo)
@@ -7796,7 +8096,7 @@ def pick(req, uid):
                 break
     else:
         t = float(req["t"])
-        sel = [e for e in ents if e["t"] > t]
+        sel = [e for e in ents if e["t"] > t and not missed_after(e, t)]
         for e in sel:
             if e["op"] == "change" and e.get("since") is not None and e["since"] <= t:
                 e["torn"] = True
@@ -7819,10 +8119,38 @@ def pick(req, uid):
                # a gap line: its "to" is a time, not a place (finding 10: the place test crashed on it).  A stretch
                # the service was not running is about every place; moves not written one by one, about their folder
                or (e["op"] == "gap" and not e.get("path"))
-               or (e["op"] == "gap" and e.get("kind") in ("fold", "fold-open")
+               or (e["op"] == "gap" and e.get("kind") in ("fold", "fold-open", "missed")
                    and pre.startswith((e.get("path") or "\0").rstrip("/") + "/"))]
         dbt = None
     return sel, label, [], dbt
+
+
+def missed_before(e, t):
+    """-> how many of the things in a "missed" line may have been there at t (a time, or a bookmark's moment): those
+    whose own moment (the line's "at") is before t.  A line without "at" counts them all when it began before t.
+    Those with no moment of their own (the line's "any": dropped events, or events that could not be handled) count
+    for every t before the line's end, and for a bookmark whose moment is not known (gate F1, 28 Nov)."""
+    anyn = e.get("any") or 0
+    if t is None:
+        return anyn
+    if anyn and e.get("to") is not None and t >= e["to"]:
+        anyn = 0
+    at = e.get("at")
+    if at:
+        return sum(n for a, n in at if a < t) + anyn
+    rest = max(0, (e.get("count") or 0) - (e.get("any") or 0))
+    return (rest if (e.get("frm") or 0) < t else 0) + anyn
+
+
+def missed_after(e, t):
+    """A "missed" line none of whose things may have been there at t: what was found gone in it was made after t,
+    so going back to t has nothing to say about it.  A line that stays gets "mc", the number that may have been."""
+    if e["op"] != "gap" or e.get("kind") != "missed":
+        return False
+    c = missed_before(e, t)
+    if c:
+        e["mc"] = c
+    return not c
 
 
 def mine(g, uid):
@@ -7938,7 +8266,37 @@ def handle_ctl(kind, args):
             S.nopic = new
         return True
     if kind == "snap":
-        return save_state()
+        # Put off while a folder open is held for us or events are waiting (VM 115, 28 Nov: a save of 11.3 s on this
+        # thread in the middle of a test's setup, no event handled, the gate let `rm -rf` through and 5,020 files
+        # were lost).  The timer asks again in 5 s; a change log past 128 MB is written down anyway.
+        # Put off at most SNAP_PUT_OFF_MAX seconds in a row (gate, 28 Nov: under steady load it could be put off
+        # for ever, and a crash then loses everything since the last save); then it is written anyway, counted.
+        try:
+            behind = X.queued_bytes(NOTIFY_FD) > 0
+        except OSError:
+            behind = False
+        now = time.monotonic()
+        since = S.snap_put_off_since
+        busy = bool(GATE or behind) and SLOG.size < (128 << 20)
+        if busy and (since is None or now - since < SNAP_PUT_OFF_MAX):
+            if since is None:
+                S.snap_put_off_since = now
+            S.stats["snaps_put_off"] += 1
+            return False
+        if busy:
+            S.stats["snaps_forced"] += 1
+            log("the save of what exists was put off for %.0f s: written now, with a folder open held or events "
+                "waiting" % (now - since))
+        S.snap_put_off_since = None
+        S.saving = True
+        try:
+            return save_state()
+        finally:
+            S.saving = False
+            # An open that came in during the save is still waiting for events behind it, and the save is not time
+            # with nothing done: the no-progress clock starts again here (VM 115, 28 Nov: saves of 12 and 16 s under
+            # load, then the first look after counted all of it and let every waiting open through at once).
+            S.done_mono = time.monotonic()
     if kind == "mounts":
         S.gate_on = False
         SLOG.resnap = True
@@ -8083,8 +8441,10 @@ def notify_loop():
         if S.stopping:
             stop_clean()
         now = time.time()
-        if X.queued_bytes(NOTIFY_FD) == 0:
-            S.idle_at = now
+        with S.qlock:
+            if X.queued_bytes(NOTIFY_FD) == 0:
+                S.idle_at = now
+                qsample(S.read_total, now)     # nothing waiting: whatever comes next was queued after now
         S.mod_tok, S.mod_tok_at = min(MOD_BURST, S.mod_tok + max(0.0, now - S.mod_tok_at) * MOD_RATE), now
         due = now - S.mod_at >= MOD_EVERY or S.mod_tok >= 1.0
         # Since when is a file being written?  The events carry no time, so: note when none was waiting, and when
@@ -8148,6 +8508,7 @@ def notify_loop():
                 except queue.Empty:
                     break
                 S.busy = True
+                c0 = time.monotonic()
                 try:
                     box["r"] = handle_ctl(kind, args)
                 except Exception:
@@ -8155,6 +8516,7 @@ def notify_loop():
                     box["r"] = {"ok": False, "say": "That did not work. The details are in the service log (journalctl -u scriptkitty)."}
                 finally:
                     S.busy = False
+                    slow_ctl(kind, time.monotonic() - c0)
                     release_gate()
                 if ev:
                     ev.set()
@@ -8819,6 +9181,7 @@ def request(req, uid, gids, note=None):
                 "keep_hours": CFG["keep_hours"], "oldest": oldest, "held": public_held((uid, gids))[0],
                 "held_hidden": public_held((uid, gids))[1], "refused": [], "gaps": S.gaps[-10:],
                 "less_detail": less_view((uid, gids)),
+                "missed_detail": missed_view((uid, gids)),
                 "noroom": noroom_view((uid, gids)), "making": making_view((uid, gids)),
                 "kept_again": again_view((uid, gids)),
                 "databases": adapters.db_space() if adapters and adapters.db_ready() else None,
@@ -9209,6 +9572,7 @@ def main():
                              | X.FAN_REPORT_DFID_NAME_TARGET)
     build_policy()
     threading.Thread(target=perm_loop, daemon=True, name="perm").start()
+    threading.Thread(target=qwatch_loop, daemon=True, name="qwatch").start()
     threading.Thread(target=WHO.loop, daemon=True, name="procs").start()
     threading.Thread(target=serve, daemon=True, name="socket").start()
     threading.Thread(target=timer_loop, daemon=True, name="timer").start()

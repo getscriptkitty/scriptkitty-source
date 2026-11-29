@@ -675,6 +675,12 @@ def btime(fd):
 def parse_events(buf):
     """Yield (mask, fd, pid, infos) for each fanotify event in buf.
     infos: list of (info_type, fsid(8 bytes), handle bytes [type+f_handle], name or None)."""
+    for _off, mask, fd, pid, infos in parse_events_at(buf):
+        yield mask, fd, pid, infos
+
+
+def parse_events_at(buf):
+    """parse_events, each event with the place in buf it starts at first: (offset, mask, fd, pid, infos)."""
     off, n = 0, len(buf)
     while off + META.size <= n:
         ev_len, vers, _r, meta_len, mask, fd, pid = META.unpack_from(buf, off)
@@ -695,7 +701,7 @@ def parse_events(buf):
                     name = os.fsdecode(raw.split(b"\0", 1)[0])
                 infos.append((itype, fsid, h, name))
             p += ilen
-        yield mask, fd, pid, infos
+        yield off, mask, fd, pid, infos
         off += ev_len
 
 

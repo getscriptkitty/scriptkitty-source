@@ -844,6 +844,20 @@ def cmd_status(ctx, args, with_list=False):
             say(st("  ...and %s earlier" % num(len(less) - 3), "dim"))
         say()
 
+    # things gone before it got to them, while it was behind (a busy computer): a go-back into that time says so
+    behind = [g for g in (r.get("missed_detail") or []) if isinstance(g, dict)]
+    if behind:
+        say(st("Times it fell behind", "lilac", "bold"))
+        for g in behind[-3:]:
+            a, b = clock(g.get("from")), clock(g.get("to"))
+            stretch = ("at %s" % a) if a == b else ("from %s to %s" % (a, b))
+            where = g.get("path") or ("A folder you cannot open" if g.get("hidden") else "Anywhere on %s" % (g.get("fs") or "a disk"))
+            say("  %s: %s, %s had gone before it got to them, with no copy. A go-back to a time in there says NOT "
+                "CHECKED for it." % (where, stretch, plural(g.get("count"), "thing")))
+        if len(behind) > 3:
+            say(st("  ...and %s earlier" % num(len(behind) - 3), "dim"))
+        say()
+
     miss = r.get("unprotected") or []
     if miss:
         say(st("Could not protect", "lilac", "bold"))
