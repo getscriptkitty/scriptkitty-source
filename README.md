@@ -10,6 +10,8 @@ and left as it is. Some places and some
 kinds of change are not kept: `sk status` lists the places, and `DESIGN.md` section 6 lists the
 rest.
 
+Nothing ever leaves your machine except the calls you and your agent make: no account, no telemetry, and every old copy, cloud ones too, stays on your own disk. For a cloud API, it talks only to the service the agent was calling, with the agent's own keys.
+
 **This is software in testing.** The Known issues below say what has been run, where, and what has not been run
 yet.
 

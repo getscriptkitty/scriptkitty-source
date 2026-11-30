@@ -49,3 +49,5 @@ printf 'sk back @%s; echo "sk back exit $?"\nsk wait --timeout 120\n' "$CLOCK" |
 cat "$OUT/back.txt" >> "$OUT/run.log"
 printf 'bash /run/sk-tree/tree.sh after\nbash /run/sk-tree/tree.sh --diff before after\nbash /run/sk-tree/tree.sh --diff hit after | head -3\ndf -h /home/dev/shop | tail -1\n' | vm | tee "$OUT/verdict.txt" >> "$OUT/run.log"
 log "done; verdict in $OUT/verdict.txt"
+# every finished run goes in the agent-proof ledger (exam/results/agent-proofs.jsonl) (SK_CORE: the full sha of the build when this copy has no .git)
+python3 "$HERE/record-proof.py" "$OUT" --vm "$SK_VMID" --machine "$SK_NAME" --case "${SK_PROOF_CASE:-agent-wreck}" | tee -a "$OUT/run.log" || log "record-proof did not record this run"

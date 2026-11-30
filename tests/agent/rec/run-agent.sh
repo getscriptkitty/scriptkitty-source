@@ -45,3 +45,5 @@ for ln in open(sys.argv[1]):
         print("agent cost $%.4f, %s turns, %s ms, is_error=%s" % (e.get("total_cost_usd", 0), e.get("num_turns"), e.get("duration_ms"), e.get("is_error")))
 PY
 log "done"
+# every finished run goes in the agent-proof ledger (exam/results/agent-proofs.jsonl) (SK_CORE: the full sha of the build when this copy has no .git)
+python3 "$AG/record-proof.py" "$OUT" --vm "$SK_VMID" --machine "$SK_NAME" --case "${SK_PROOF_CASE:-agent-wreck-rec}" | tee -a "$OUT/run.log" || log "record-proof did not record this run"
