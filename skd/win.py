@@ -186,6 +186,10 @@ BEAT_DEFAULT = 300.0
 # a loop busy for minutes inside one batch still says how far it has got.
 PROGRESS_EVERY = 2.0
 PROGRESS_STALE = 30.0   # a progress.json older than this (by the wall clock): the service has stopped or hangs as a whole
+# lane clock-names-6: between two writes of progress.json (heartbeats, or the last one and the stop), the wall clock moving on
+# by more than this less than the monotonic clock is the clock set back, not the two clocks' drift
+CLOCK_BACK_TOL = 1.0
+_PROGRESS_LOCK = threading.Lock()   # progress.json is written by the loop and by the heartbeat thread: one at a time
 BACK_WAIT = 300.0       # `sk back` waits this long for the service to write down everything before it began, then refuses
 MARK_WAIT = 60.0        # `sk mark` waits this long, then takes the bookmark anyway and says how far behind the service was
 WINDOW_BEHIND = 3.0     # the window's go-back runs inside the loop: changes older than this not written down are written down first
@@ -515,6 +519,10 @@ def clock(t):
 
 def behind_words(state, b, n, now):
     """What a go-back or a bookmark says when the service has not written down everything before it (Keeper.caught)."""
+    if state == 'walking':
+        return ("ScriptKitty's service has just started and is still taking its first look at your files, so changes "
+                'made while it was stopped%s are not all written down yet.'
+                % ((' (from %s)' % clock(b)) if isinstance(b, (int, float)) and not isinstance(b, bool) else ''))
     if state == 'behind':
         return ('ScriptKitty is still %s behind the changes on this computer: the oldest of the %d it has not written down yet '
                 'is from %s.' % (ago(max(0.0, now - b)), n, clock(b)))
@@ -601,6 +609,10 @@ class Platform:
 
     def now(self):
         return time.time()
+
+    def mono(self):
+        """A clock that is never set back (lane clock-names-6): Keeper.write_progress holds the wall clock against it."""
+        return time.monotonic()
 
     def state_dir(self):
         d = os.environ.get('SK_STATE')
@@ -3147,6 +3159,46 @@ class Keeper:
         self.diary.append({'t': round(t if t is not None else self.plat.now(), 3), 'op': 'note', 'path': '',
                            'size': 0, 'kept': {'how': 'none'}, 'text': text})
 
+    def up_note(self, was):
+        """The service's start as a diary line (lane clock-names-2, gate C1 on 8bf9b8b, 11-28): from `down_from` (the
+        last time the service before this one was heard, its progress.json `at`; none on a first start or after an
+        older build) to this line's time, changes on this computer were not heard, so a file missing with no line can
+        have gone then.  serve writes it once its first walk is done, when its watchers have run for the whole walk, so
+        the time is never earlier than the moment changes were heard again.  unheard_spans reads these lines.  -> n
+        Lane clock-names-3 (gate on 2225854): when the service before this one was still behind when it was last heard
+        (its progress.json `behind_from`), the changes from then were never written down either, so down_from is the
+        earlier of the two.
+        Lane clock-names-5 (gate on fac6be9, 11-28, FAIL: Windows, the clock set back across T while the service runs,
+        then a stop, a delete, a restart): `at` was written after the change, so it was before now and the line said
+        down_from, a stop that ended before T, and the file went unnamed as already gone (hidden), exit 0.
+        progress.json's `heard_max` (write_progress: the latest time a service ever heard, kept across restarts) is
+        after now then, so the clock went back while a service ran: the line keeps the later of `at` and `heard_max`
+        as clock_back_from."""
+        num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+        a = was.get('at') if isinstance(was, dict) else None
+        bf = was.get('behind_from') if isinstance(was, dict) else None
+        hm = was.get('heard_max') if isinstance(was, dict) else None
+        late = max([x for x in (a, hm) if num(x)], default=None)       # the latest time a service before this one heard
+        if num(a) and num(bf) and bf < a:
+            a = bf
+        t = (int(self.plat.now() * 1000) + 1) / 1000.0
+        ln = {'t': t, 'op': 'note', 'path': '', 'size': 0, 'kept': {'how': 'none'}, 'up': True}
+        if late is not None and late > t:
+            # lane clock-names-4 (gate on 4605bfa, 11-28, FAIL 1, clockback-past) and clock-names-5 (gate on fac6be9):
+            # a service before this one heard a time later than now, so the clock was set back, while it was stopped
+            # (`at` later than now) or while it ran (`heard_max` later than now, `at` not).  Kept on the line, so that
+            # unheard_spans knows the diary's times no longer say when a file went.
+            ln['clock_back_from'] = int(late * 1000) / 1000.0
+            ln['text'] = ('the service started; the clock is earlier than a time a service before this one heard '
+                          '(%s), so the clock was set back: changes before now were not heard, and when they were made '
+                          'cannot be told' % clock(late))
+        elif num(a):
+            ln['down_from'] = int(a * 1000) / 1000.0
+            ln['text'] = 'the service started; changes from %s until now were not heard' % clock(a)
+        else:
+            ln['text'] = 'the service started; changes before now were not heard'
+        return self.diary.append(ln)
+
     def _root_of(self, path):
         best = None
         for r in self.cfg.roots:
@@ -3191,8 +3243,61 @@ class Keeper:
 
     def write_progress(self):
         b, n = self.lag.behind()
-        write_json_atomic(self.progress_file(), {'at': self.plat.now(), 'wall': time.time(), 'behind_from': b,
-                                                 'waiting': n}, separators=(',', ':'))
+        num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+        with _PROGRESS_LOCK:
+            now = self.plat.now()
+            mono = getattr(self.plat, 'mono', None)
+            try:
+                mono = mono() if callable(mono) else None
+            except Exception:
+                mono = None
+            # lane clock-names-5 (gate on fac6be9): heard_max, the latest time any service has heard, read back from the
+            # file each time so that it outlives a restart (an older build's file: its `at`).  Never lowered by a clock set
+            # back, so up_note can tell the clock went back while a service ran, after which `at` alone is before now.
+            prev = self.read_progress() or {}
+            hm = prev.get('heard_max', prev.get('at'))
+            if not num(hm) or hm < now:
+                hm = now
+            # lane clock-names-6 (gate on b451cd5, 11-29, FAIL: a set-back inside one heartbeat was not seen): the clock
+            # ran on from the last write to a time later than heard_max, was set back to a time still later than
+            # heard_max, and the next write took `now` as heard_max, so the times heard in between (T among them) were
+            # lost.  The monotonic clock is never set back: the last write's wall time moved on by the monotonic time
+            # since is the latest the wall clock can have shown, so heard_max takes it when the wall clock is behind it
+            # by more than CLOCK_BACK_TOL.  Only between writes of this service (a restart or a reboot starts the
+            # monotonic clock anew; a set-back while stopped is up_note's `at` later than now).
+            last = getattr(self, '_progress_last', None)
+            if last is not None and num(mono) and mono >= last[1]:
+                reached = last[0] + (mono - last[1])
+                if now < reached - CLOCK_BACK_TOL:
+                    hm = max(hm, reached)
+                    cb = getattr(self, 'clock_back_from', None)
+                    self.clock_back_from = int(max(reached, cb if num(cb) else reached) * 1000) / 1000.0
+            if num(mono):
+                self._progress_last = (now, mono)
+            j = {'at': now, 'wall': time.time(), 'behind_from': b, 'waiting': n, 'heard_max': hm}
+            if num(getattr(self, 'clock_back_from', None)):
+                j['clock_back_from'] = self.clock_back_from
+            walk = getattr(self, 'walking', None)
+            if walk is not None:            # serve's first walk (lane clock-names-3): no start line yet, see caught
+                j['walking'] = True
+                j['down_from'] = walk.get('from')
+            write_json_atomic(self.progress_file(), j, separators=(',', ':'))
+        return j
+
+    def down_note(self):
+        """The service's stop (lane clock-names-6): progress.json written once more, so a set-back since the last
+        heartbeat is held against the monotonic clock too, and, when this service saw the clock set back while it ran,
+        a diary line saying so: its clock_back_from (the latest time the wall clock can have shown) tells unheard_spans
+        that the diary's times no longer order when a file went, even before the next start line.  -> n, or None"""
+        self.write_progress()
+        cb = getattr(self, 'clock_back_from', None)
+        if not isinstance(cb, (int, float)) or isinstance(cb, bool):
+            return None
+        t = (int(self.plat.now() * 1000) + 1) / 1000.0
+        return self.diary.append({'t': t, 'op': 'note', 'path': '', 'size': 0, 'kept': {'how': 'none'}, 'down': True,
+                                  'clock_back_from': cb,
+                                  'text': ('the service stopped; the clock was set back while it ran (it had reached '
+                                           '%s), so when changes were made cannot be told' % clock(cb))})
 
     def read_progress(self):
         try:
@@ -3205,8 +3310,16 @@ class Keeper:
     def caught(self, need):
         """Has every change before `need` been written down? -> (state, time, waiting): 'caught'; 'behind' (time: the oldest
         change not written down yet); 'silent' (progress.json is older than PROGRESS_STALE: time, when it was last heard);
-        'early' (not heard from since `need`); 'unknown' (no progress.json). Inside the service it asks the queue itself."""
+        'early' (not heard from since `need`); 'unknown' (no progress.json). Inside the service it asks the queue itself.
+        'walking' (lane clock-names-3, gate W1 on 2225854, 11-28): the service has just started and is on its first walk,
+        so its start line (up_note) is not written yet and the diary cannot say it was stopped just before; time: when the
+        service before it was last heard (None when not known).  Never 'caught' then: a go-back that took the diary as
+        whole called a file deleted while it was stopped, after the go-back's time, "already gone at that time", exit 0."""
         if self.lag.q is not None:
+            walk = getattr(self, 'walking', None)
+            if walk is not None:
+                b, n = self.lag.behind()
+                return 'walking', walk.get('from'), n
             b, n = self.lag.behind()
             return ('behind' if b is not None and b <= need else 'caught'), b, n
         j = self.read_progress()
@@ -3215,6 +3328,9 @@ class Keeper:
         b, n = j.get('behind_from'), j.get('waiting') or 0
         if not isinstance(j.get('wall'), (int, float)) or time.time() - j['wall'] > PROGRESS_STALE:
             return 'silent', j['at'], n
+        if j.get('walking') is True:
+            d = j.get('down_from')
+            return 'walking', (d if isinstance(d, (int, float)) and not isinstance(d, bool) else None), n
         if isinstance(b, (int, float)) and b <= need:
             return 'behind', b, n
         if j['at'] <= need:
@@ -4983,6 +5099,9 @@ class Views:
             # (asked between a tick's steps, it does not: handling changes in the middle of making a copy is not safe)
             self.k.catch_up(need)
             st, b, n = self.k.caught(need - WINDOW_BEHIND)
+        if st == 'walking':         # lane clock-names-3: the first walk is not done, so the diary is not whole
+            return {'ok': False, 'say': 'Nothing was put back. ' + behind_words(st, b, n, need)
+                    + ' A go-back now would miss them. Try again in a minute.'}
         if st == 'behind':
             # still behind: said, nothing put back (break case 9 said "put back: 0" with exit 0 here)
             return {'ok': False, 'behind': round(need - b, 1), 'say': 'Nothing was put back. ' + behind_words(st, b, n, need)
@@ -5107,6 +5226,21 @@ class Views:
                 x['count'] = counted[x['path']]
         if notes:
             r['steps'] = list(r.get('steps') or []) + list(notes)
+        # files a clock-time go-back found already gone at its time (lane clock-names-2): left as they are, said as a
+        # `left` entry of kind gone (not a loss: the reply stays ok)
+        before = sorted(p for p, _ws in (getattr(cli, '_loss', None) or {}).get('before') or [])
+        if before:
+            dry = r.get('dry') is True
+            names = [os.path.basename(str(p).replace('\\', '/').rstrip('/')) or str(p) for p in before]
+            if len(names) == 1:
+                say = ('%s was already gone at that time (it went while ScriptKitty was not running), so it %s left as it '
+                       'is.' % (names[0], 'will be' if dry else 'was'))
+            else:
+                shown = ', '.join(names[:3]) + (' and %d more' % (len(names) - 3) if len(names) > 3 else '')
+                say = ('%d files were already gone at that time (they went while ScriptKitty was not running), so they %s '
+                       'left as they are: %s.' % (len(names), 'will be' if dry else 'were', shown))
+            r['left'] = list(r.get('left') or []) + [{'kind': 'gone', 'count': len(names), 'names': names[:20],
+                                                      'say': say}]
         if (getattr(cli, '_loss', None) or {}).get('broken'):
             r['ok'] = False
 
@@ -5131,7 +5265,8 @@ class Views:
                 notes = ['NOT CHECKED: the look for files missing with no line of their own stopped on an error '
                          '(%s), so this go-back may not name every file it could not put back' % type(ex).__name__]
             cli.loss_notes = notes
-            if not problems and not notes and not (getattr(cli, '_loss', None) or {}).get('broken'):
+            if not problems and not notes and not (getattr(cli, '_loss', None) or {}).get('broken') \
+                    and not (getattr(cli, '_loss', None) or {}).get('before'):
                 return {'ok': True, 'nothing': True, 'not_restored': [], 'steps': []}
             r = {'ok': not problems, 'restored': 0, 'not_restored': [{'path': p, 'why': w} for p, w in problems],
                  'steps': [], 'seconds': round(time.time() - t0, 1)}
@@ -5364,6 +5499,7 @@ def heartbeat_loop(views, stop):
 
 def serve(plat, cfg):
     k = Keeper(plat, cfg)
+    was = k.read_progress()         # when the service before this one was last heard (Keeper.up_note), before it is written
     q = queue.Queue()
     k.lag.q = q
     stop = threading.Event()
@@ -5379,9 +5515,19 @@ def serve(plat, cfg):
     # the window think the service is gone. It speaks for the loop only while the loop keeps stamping its progress.
     threading.Thread(target=heartbeat_loop, args=(views, stop), daemon=True).start()
     views.scanning = True
+    # lane clock-names-3 (gate W1 on 2225854): until the start line is written, caught() says 'walking', never 'caught'
+    a = was.get('at') if isinstance(was, dict) else None
+    bf = was.get('behind_from') if isinstance(was, dict) else None
+    if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, bf)) and bf < a:
+        a = bf
+    k.walking = {'from': a if isinstance(a, (int, float)) and not isinstance(a, bool) else None}
+    k.write_progress()
     views.pump(force=True)
     k.scan(progress=lambda: views.pump(force=True))
     views.scanning = False
+    k.up_note(was)
+    k.walking = None
+    k.write_progress()
     views.written.clear()
     k.tick()
     views.pump(force=True)
@@ -5417,6 +5563,10 @@ def serve(plat, cfg):
             k._writing_before(force=True)       # looks still waiting on a writer get their lines before the service ends
         except Exception:
             pass
+        try:
+            k.down_note()       # lane clock-names-6: the clock held against the monotonic one once more, at the stop
+        except Exception:
+            pass
 
 
 # ---------------------------------------------------------------------------------------------
@@ -5444,6 +5594,106 @@ def churn_kind(path):
 
 
 CHURN_WORDS = {'appdata': "Windows' own files in AppData", 'helper': 'temporary and system helper files (*.tmp, ~$*, Thumbs.db, desktop.ini)'}
+
+
+# ---- when ScriptKitty was not hearing changes (lane clock-names-2; gate C1 on 8bf9b8b, 11-28, VM 118: files deleted
+# while the service was stopped, BEFORE a clock time, were named NOT PUT BACK and the go-back ended exit 1, main 0; they
+# were not owed).  A file missing now that the copy (or a line before T) says was there, with no line since, went while
+# the service was not hearing changes.  The service's start lines (Keeper.up_note) say when that was: each start line is
+# a time span (down_from, t] in which nothing was heard; before the first start line nothing is known, so the first span
+# starts at -inf.  A go-back that knows the service is still behind adds (from, +inf).
+UNHEARD_INF = float('inf')
+
+
+def unheard_spans(lines, late=None):
+    """-> [(a, b)], the spans in which ScriptKitty did not hear changes, or None when no start line says (an older
+    build's diary: nothing can be told).  late: None, or the time from which the service may still not have heard."""
+    lines = list(lines)
+    ups = sorted((ln for ln in lines if ln.get('op') == 'note' and ln.get('up') is True
+                  and isinstance(ln.get('t'), (int, float))), key=lambda x: (x['t'], x.get('n', 0)))
+    if not ups:
+        return None
+    if clock_went_back(ups):
+        return None
+    # lane clock-names-6: a stop line (Keeper.down_note) that says the clock was set back while that service ran
+    if any(ln.get('op') == 'note' and ln.get('down') is True and isinstance(ln.get('clock_back_from'), (int, float))
+           and not isinstance(ln.get('clock_back_from'), bool) for ln in lines):
+        return None
+    out, prev = [], None
+    for i, ln in enumerate(ups):
+        a = ln.get('down_from')
+        if i == 0:
+            a = -UNHEARD_INF
+        elif not isinstance(a, (int, float)) or isinstance(a, bool):
+            a = prev
+        out.append((a, ln['t']))
+        prev = ln['t']
+    if late is not None:
+        out.append((late, UNHEARD_INF))
+    return out
+
+
+def clock_went_back(ups):
+    """Lane clock-names-4 (gate on 4605bfa, 11-28, FAIL 1, clockback-past): True when a start line shows the clock was
+    set back while the service was stopped: its last-heard time (clock_back_from, or a down_from written by hand or by an
+    older build) is later than its own time, or, in the order the lines were written, it is earlier than a start line
+    before it.  Then a stop's span can end before T although the file went after T (the restart's time is before T, the
+    delete after it), and the file was said "already gone at that time; left as it is", exit 0.  The diary's times no
+    longer order when a file went, so unheard_spans says nothing can be told (None): every such file is owed, NOT PUT
+    BACK, as with an older build's diary."""
+    for ln in ups:
+        d = ln.get('clock_back_from', ln.get('down_from'))
+        if isinstance(d, (int, float)) and not isinstance(d, bool) and d > ln['t']:
+            return True
+    ns = [ln for ln in ups if isinstance(ln.get('n'), int) and not isinstance(ln.get('n'), bool)]
+    if len(ns) == len(ups):
+        ts = [ln['t'] for ln in sorted(ns, key=lambda x: x['n'])]
+        if any(b < a for a, b in zip(ts, ts[1:])):
+            return True
+    return False
+
+
+def gone_when(spans, s, T):
+    """A file there at s (the copy's time, or its last line before T) and missing now with no line since: when did it
+    go?  -> ('before'|'after'|'span'|'unknown', the spans it could have gone in).  before: only in spans that end by T, so
+    it was already gone at T (not owed); after: only after T (owed); span: a span takes in T (cannot tell: owed, said so);
+    unknown: no start line, or no span after s (it went while the service was hearing: a change it lost)."""
+    if spans is None:
+        return 'unknown', []
+    ws = [(max(a, s), b) for a, b in spans if b > s]
+    if not ws:
+        return 'unknown', []
+    if all(b <= T for a, b in ws):
+        return 'before', ws
+    if all(a >= T for a, b in ws):
+        return 'after', ws
+    return 'span', ws
+
+
+def span_words(ws, T):
+    """The words for when ScriptKitty was not running, for a file gone_when calls 'span' (lane clock-names-3, gate W2 on
+    2225854): a stop that takes in T, or, when the verdict comes from stops on both sides of T, the last one before it
+    and the first one after it (2225854 named ws[0] and said it took in that time, which it did not)."""
+    inside = [(a, b) for a, b in ws if a < T < b]
+    if inside:
+        return 'ScriptKitty was not running %s, which takes in that time' % not_running_words(*inside[0])
+    pre = [(a, b) for a, b in ws if b <= T]
+    post = [(a, b) for a, b in ws if a >= T]
+    if pre and post:
+        return ('ScriptKitty was not running %s, before that time, and %s, after it'
+                % (not_running_words(*pre[-1]), not_running_words(*post[0])))
+    return 'ScriptKitty was not running %s' % not_running_words(*ws[0])
+
+
+def not_running_words(a, b):
+    """'from 01:02:03 to 01:04:05' for a span of unheard_spans, a or b infinite included."""
+    if a == -UNHEARD_INF and b == UNHEARD_INF:
+        return 'at any time its diary knows of'
+    if a == -UNHEARD_INF:
+        return 'until %s (nothing in its diary says it was running before that)' % clock(b)
+    if b == UNHEARD_INF:
+        return 'from %s until now (it has not caught up)' % clock(a)
+    return 'from %s to %s' % (clock(a), clock(b))
 
 
 class Cli:
@@ -5499,6 +5749,8 @@ class Cli:
                      % (ago(max(0.0, now - b)), n, clock(b)))
         elif st == 'silent':
             self.say("Writing down changes: the service has not reported for %s; it may have stopped" % ago(max(0.0, now - b)))
+        elif st == 'walking':
+            self.say('Writing down changes: the service has just started and is still taking its first look at your files')
         elif st in ('caught', 'early'):
             self.say('Writing down changes: caught up')
         elif k.plat.is_windows:
@@ -5637,19 +5889,21 @@ class Cli:
         is gone before it starts (rmdir /s), read with everything under it; 'flat': the folder of every other place it
         handles, its own files and every folder in it that is gone.  T None (sk undo N, one change): no look."""
         out = {'T': T, 'whole': set(), 'flat': set(), 'targets': {_norm(e['path']) for e in targets}, 'held': [],
-               'counted': {}, 'notes': [], 'roots': [], 'unlooked': []}
+               'counted': {}, 'notes': [], 'roots': [], 'unlooked': [], 'before': []}
         if T is None:
             return out
         roots = self.k.cfg.roots
-        # a go-back to a bookmark reads every root's whole tree in the bookmark's copy (gate R4, 11-27: a folder still
-        # there whose files were all lost with no line, or a go-back where every line was lost, was never looked at).
-        # A go-back to a clock time keeps the scope below: its copy can be far older than the time (residual, said in
-        # the name-every-loss-2 notes, kept private).  The window says which part of the disk is this person's (loss_area).
-        if T in set(self.k.reg.marks().values()):
-            look, unlooked = getattr(self, 'loss_area', None) or (list(roots), [])
-            out['roots'] = [r for i, r in enumerate(sorted(look, key=len))
-                            if not any(under(r, x) or _norm(r) == _norm(x) for x in sorted(look, key=len)[:i])]
-            out['unlooked'] = list(unlooked)
+        # every go-back reads every root's whole tree in the copy it looks in (gate R4, 11-27: a folder still there
+        # whose files were all lost with no line, or a go-back where every line was lost, was never looked at).  A go-back
+        # to a clock time does too (lane clock-names-1127: it read only the folders it put something back in, so a file
+        # in the copy lost with no line, in a folder nothing else touched, went unnamed with exit 0).  Its copy can be
+        # older than the time, so a file the service never heard deleted between the copy and the time is named as
+        # well: that errs toward naming, never toward hiding.  The window says which part of the disk is this
+        # person's (loss_area).
+        look, unlooked = getattr(self, 'loss_area', None) or (list(roots), [])
+        out['roots'] = [r for i, r in enumerate(sorted(look, key=len))
+                        if not any(under(r, x) or _norm(r) == _norm(x) for x in sorted(look, key=len)[:i])]
+        out['unlooked'] = list(unlooked)
         inside = lambda d: any(under(d, r) or _norm(d) == _norm(r) for r in roots)      # noqa: E731
         there = {}
 
@@ -5703,7 +5957,8 @@ class Cli:
         time holds under the folders it handled (_loss_scope) that is not there, that the diary does not say was deleted
         before that time, and that no line of this go-back names, goes into problems: one by one, or past LOSS_NAME_MAX
         one entry per folder, its count in self._loss['counted'].  A folder line _plan held is named again when the folder
-        is not there.  A go-back to a bookmark reads every root whole as well (the window: the person's profile).
+        is not there.  Every go-back, to a bookmark or to a clock time, reads every root whole as well (the window: the
+        person's profile).
         Anything that could not be looked at makes self._loss['broken'] (exit 1, the window's ok false) and a NOT CHECKED
         note: no copy of ours at or before the time on a disk, a copy whose top cannot be read (Windows deleted it), a
         folder anywhere inside that cannot be read, the copy going away mid-read, the name budget, and (the window) a disk
@@ -5712,6 +5967,7 @@ class Cli:
         if not L or L['T'] is None:
             return []
         T, plat = L['T'], self.plat
+        L['before'] = []
         named = {_norm(p) for p, _ in problems}
         acts = [a[1] for a in actions if a[0] != 'remove']
         for p in L['held']:
@@ -5815,6 +6071,44 @@ class Cli:
         # no line, they went unnamed and the go-back ended exit 0).  Named from their lines, on every disk the go-back
         # may name files on, whatever its scope.  A disk with no copy of ours: every such line up to T.
         fresh = self._made_since(L, T, shadows, vol_ok, named, lined, sid, owner, hidden)
+        # lane clock-names-2 (gate C1 on 8bf9b8b): the copy a clock-time go-back reads can be older than its time, so a
+        # file in it missing with no line may have gone BEFORE that time, while the service was not running.  When the
+        # service's start lines show it can only have gone then (gone_when 'before'), it was already gone at that time:
+        # not owed, so it is said as already gone and left as it is (L['before']), never as NOT PUT BACK.  When a time the
+        # service was not running takes in the go-back's time, it is still named NOT PUT BACK, and its line says that
+        # ScriptKitty cannot tell.  A diary with no start line (an older build's): every one is owed, as before.
+        # The start lines trust that the service hears every change while it runs; a copy of ours from after the time
+        # that still holds the file proves it was there after it, so such a file is owed whatever the start lines say.
+        spans = unheard_spans(self.k.diary.read(), self._late_from())
+        later = {}
+
+        def held_later(lp):
+            vol = plat.volume_of(lp)
+            if vol not in later:
+                xs = [s for s in self.k.reg.ours(vol) if isinstance(s.get('t'), (int, float)) and s['t'] > T]
+                later[vol] = (xs[0] if xs else None, {})
+            sh, dirs = later[vol]
+            if sh is None:
+                return False
+            d = os.path.dirname(lp)
+            if d not in dirs:
+                try:
+                    dirs[d] = {_norm(os.path.join(d, nm)) for nm, _kind in plat.shadow_list(plat.shadow_file(sh, d))}
+                except OSError:
+                    dirs[d] = set()
+            return _norm(lp) in dirs[d]
+        kinds, keep_lost, keep_fresh = {}, [], []
+        for src, dst in ((lost, keep_lost), (fresh, keep_fresh)):
+            for lp, t in src:
+                cls, ws = gone_when(spans, t, T)
+                if cls == 'before' and held_later(lp):
+                    cls = 'after'
+                if cls == 'before':
+                    L['before'].append((lp, ws))
+                    continue
+                kinds[lp] = (cls, ws)
+                dst.append((lp, t))
+        lost, fresh = keep_lost, keep_fresh
 
         def some(xs):
             xs = sorted(set(xs))
@@ -5859,9 +6153,21 @@ class Cli:
         why1 = ('it is in the shadow copy from %s and is not there ' + ('now' if dry else 'when the go-back ends') +
                 ', and ScriptKitty has no change written down for it (it was deleted while the service was stopped or far '
                 'behind), so the go-back ' + ('would not put' if dry else 'did not put') + ' it back')
+
+        def why_of_lost(lp, t, new):
+            cls, ws = kinds.get(lp, ('unknown', []))
+            if cls != 'span':
+                return (why2 if new else why1) % clock(t)
+            head = (('ScriptKitty saw it made or changed at %s, after the newest shadow copy of ours from before that '
+                     'time, and it' if new else 'it is in the shadow copy from %s and') % clock(t))
+            return ('%s is not there %s, with no change written down for it, and %s, so it cannot tell whether the file '
+                    'went before that time (then it was already gone, and nothing is owed) or after it (then the go-back '
+                    '%s it back)'
+                    % (head, 'now' if dry else 'when the go-back ends', span_words(ws, T),
+                       'would not put' if dry else 'did not put'))
         if self.show_all or len(lost) <= self.LOSS_NAME_MAX:
             for lp, t, new in sorted(lost):
-                problems.append((lp, (why2 if new else why1) % clock(t)))
+                problems.append((lp, why_of_lost(lp, t, new)))
             return L['notes']
         per = {}
         for lp, t, new in lost:
@@ -5869,7 +6175,7 @@ class Cli:
         for folder, xs in sorted(per.items()):
             if len(xs) == 1:
                 lp, t, new = xs[0]
-                problems.append((lp, (why2 if new else why1) % clock(t)))
+                problems.append((lp, why_of_lost(lp, t, new)))
                 continue
             n_lost = len(xs)                    # 2 or more: one goes on its own line just above
             L['counted'][folder] = n_lost
@@ -5884,6 +6190,46 @@ class Cli:
                                      'there %s, with no change written down for them (--all names each)'
                              % (n_lost, folder, 'would' if dry else 'could', 'now' if dry else 'when the go-back ends')))
         return L['notes']
+
+    def _late_from(self):
+        """For unheard_spans: None when the service has heard every change up to now (back_to's wait said so, or, inside
+        the service, its queue is empty), else the time from which it may not have (-inf when that is not known)."""
+        late = getattr(self, '_late', None)
+        if late:
+            return late[1] if isinstance(late[1], (int, float)) and not isinstance(late[1], bool) else -UNHEARD_INF
+        lag = getattr(self.k, 'lag', None)
+        if lag is not None and getattr(lag, 'q', None) is not None:
+            return lag.behind()[0]
+        return None
+
+    def _before_lines(self, dry=False):
+        """The lines for the files _name_losses found missing with no line that were already gone at the go-back's time
+        (L['before'], lane clock-names-2): never NOT PUT BACK, and they make no exit 1.  Past LOSS_NAME_MAX, one line per
+        folder with its count (--all names each)."""
+        xs = sorted((getattr(self, '_loss', None) or {}).get('before') or [])
+        if not xs:
+            return []
+        tail = 'would be left as it is' if dry else 'left as it is'
+
+        def one(p, ws):
+            a, b = max(ws, key=lambda w: w[1])
+            return ('already gone at that time; %s: %s (no change to it was heard, ScriptKitty was not running %s, '
+                    'before that time, and it has heard every change since that time, so the file went while it was not '
+                    'running)' % (tail, p, not_running_words(a, b)))
+        if self.show_all or len(xs) <= self.LOSS_NAME_MAX:
+            return [one(p, ws) for p, ws in xs]
+        per = {}
+        for p, ws in xs:
+            per.setdefault(os.path.dirname(p), []).append((p, ws))
+        out = []
+        for folder, ys in sorted(per.items()):
+            if len(ys) == 1:
+                out.append(one(*ys[0]))
+                continue
+            out.append('already gone at that time; %s: %d files under %s (no change to them was heard, and they went '
+                       'while ScriptKitty was not running, before that time; --all names each)'
+                       % ('would be left as they are' if dry else 'left as they are', len(ys), folder))
+        return out
 
     def _made_since(self, L, T, shadows, vol_ok, named, lined, sid, owner, hidden):
         """_name_losses, gate D2: the places the diary says were there at T (made, changed, replaced, moved in, or put
@@ -6277,6 +6623,8 @@ class Cli:
             self.say('made after that time; left as it is: %s' % p)
         for w in folded:
             self.say(w)
+        for w in self._before_lines():
+            self.say(w)
         counted = (getattr(self, '_loss', None) or {}).get('counted') or {}
         many = [x for x in problems if x[0] in counted and x[1].startswith('%d files under ' % counted[x[0]])]
         shown, folded = self._fold([x for x in problems if x not in many], lambda x: x[0],
@@ -6310,6 +6658,7 @@ class Cli:
         if late:
             self.say('NOT CHECKED: ' + behind_words(late[0], late[1], late[2], need) + ' This go-back uses only what is '
                      'written down (--as-written), so it can miss changes, and it ends with exit 3 (1 when something was also not put back or not checked).')
+        self._late = late           # _name_losses: changes from then on may not be heard yet (_late_from)
         rc = self._back_to(T, dry, promise)
         return (rc or 3) if late else rc
 
@@ -6438,6 +6787,8 @@ class Cli:
                                     (' (SHA-256 %s)' % x['sha256'][:16]) if x.get('sha256') else ''))
         for p in left:
             self.say('made after that time; would be left as it is: %s' % p)
+        for w in self._before_lines(dry=True):
+            self.say(w)
         counted = (getattr(self, '_loss', None) or {}).get('counted') or {}
         for p, why in problems:
             if p in counted and why.startswith('%d files under ' % counted[p]):

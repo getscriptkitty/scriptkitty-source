@@ -2504,12 +2504,222 @@ def loss_snapshot(eng, T, mark=None):
     return {"date": best["date"], "t": best["t"], "t0": best.get("t0", best["t"])} if best else None
 
 
+# ---- when ScriptKitty was not hearing changes (lane clock-names-2; gate C1 on 8bf9b8b, 11-28: the Mac fakes, like VM
+# 118, named files deleted while the service was stopped, BEFORE a clock time, NOT PUT BACK and ended exit 1, main 0;
+# they were not owed).  The service writes a start line (up_note) once it is watching: from `down_from` (the last time
+# the service before it wrote status.json) to the line's time nothing was heard.  The Windows words, skd/win.py.
+UNHEARD_INF = float("inf")
+
+
+def up_note(eng, was):
+    """The service's start as a diary line, written once it is both walked and watching (ServiceState on_watching), so
+    its time is never before the moment changes were heard again.  was: status.json's t before this start. -> rec"""
+    t = (int(eng.p.now() * 1000) + 1) / 1000.0
+    f = {"op": "note", "up": True}
+    if isinstance(was, (int, float)) and not isinstance(was, bool) and was <= t:
+        f["down_from"] = int(was * 1000) / 1000.0
+        f["note"] = "the service started; changes from %s until now were not heard" % clock(was)
+    elif isinstance(was, (int, float)) and not isinstance(was, bool):
+        # lane clock-names-4 (the Windows gate on 4605bfa, FAIL 1, clockback-past): the clock was set back while the
+        # service was stopped; kept on the line so that unheard_spans knows the times no longer order when a file went
+        f["clock_back_from"] = int(was * 1000) / 1000.0
+        f["note"] = ("the service started; the clock is earlier than when the service before this one was last heard "
+                     "(%s), so changes before now were not heard, and when they were made cannot be told" % clock(was))
+    else:
+        f["note"] = "the service started; changes before now were not heard"
+    return eng.diary.append(t, **f)
+
+
+def unheard_spans(recs, late=None):
+    """-> [(a, b)], the spans in which ScriptKitty did not hear changes (the first from -inf), or None when no start
+    line says (an older build's diary).  late: None, or the time from which the service may still not have heard."""
+    ups = sorted((r for r in recs if r.get("op") == "note" and r.get("up") is True
+                  and isinstance(r.get("t"), (int, float))), key=lambda r: (r["t"], r.get("n", 0)))
+    if not ups:
+        return None
+    if clock_went_back(ups):
+        return None
+    out, prev = [], None
+    for i, r in enumerate(ups):
+        a = r.get("down_from")
+        if i == 0:
+            a = -UNHEARD_INF
+        elif not isinstance(a, (int, float)) or isinstance(a, bool):
+            a = prev
+        out.append((a, r["t"]))
+        prev = r["t"]
+    if late is not None:
+        out.append((late, UNHEARD_INF))
+    return out
+
+
+def clock_went_back(ups):
+    """Lane clock-names-4: True when a start line shows the clock was set back while the service was stopped (its
+    last-heard time later than its own, or, in the order written, earlier than a start line before it).  Then nothing can
+    be told, as with an older build's diary: every file missing with no line is owed.  The Windows words, skd/win.py."""
+    for r in ups:
+        d = r.get("clock_back_from", r.get("down_from"))
+        if isinstance(d, (int, float)) and not isinstance(d, bool) and d > r["t"]:
+            return True
+    ns = [r for r in ups if isinstance(r.get("n"), int) and not isinstance(r.get("n"), bool)]
+    if len(ns) == len(ups):
+        ts = [r["t"] for r in sorted(ns, key=lambda x: x["n"])]
+        if any(b < a for a, b in zip(ts, ts[1:])):
+            return True
+    return False
+
+
+def gone_when(spans, s, T):
+    """There at s, missing now with no line since: -> ('before'|'after'|'span'|'unknown', spans it could have gone in).
+    before: it was already gone at T (not owed); after: owed; span: a span takes in T (owed, and said it cannot tell)."""
+    if spans is None:
+        return "unknown", []
+    ws = [(max(a, s), b) for a, b in spans if b > s]
+    if not ws:
+        return "unknown", []
+    if all(b <= T for a, b in ws):
+        return "before", ws
+    if all(a >= T for a, b in ws):
+        return "after", ws
+    return "span", ws
+
+
+def span_words(ws, T):
+    """The words for when ScriptKitty was not running, for a "span" file (lane clock-names-3, gate W2 on 2225854): the
+    stop that takes in T, or the last stop before it and the first after it (the Windows words, skd/win.py)."""
+    inside = [(a, b) for a, b in ws if a < T < b]
+    if inside:
+        return "ScriptKitty was not running %s, which takes in that time" % not_running_words(*inside[0])
+    pre = [(a, b) for a, b in ws if b <= T]
+    post = [(a, b) for a, b in ws if a >= T]
+    if pre and post:
+        return ("ScriptKitty was not running %s, before that time, and %s, after it"
+                % (not_running_words(*pre[-1]), not_running_words(*post[0])))
+    return "ScriptKitty was not running %s" % not_running_words(*ws[0])
+
+
+def not_running_words(a, b):
+    if a == -UNHEARD_INF and b == UNHEARD_INF:
+        return "at any time its diary knows of"
+    if a == -UNHEARD_INF:
+        return "until %s (nothing in its diary says it was running before that)" % clock(b)
+    if b == UNHEARD_INF:
+        return "from %s until now (it has not caught up)" % clock(a)
+    return "from %s to %s" % (clock(a), clock(b))
+
+
+def _held_later(eng, T, paths):
+    """The paths a snapshot of ours begun after T holds: they were there after T, so they are owed. -> set"""
+    later = [r for r in eng.diary.read() if r.get("op") == "snapshot" and r.get("date")
+             and isinstance(r.get("t0", r.get("t")), (int, float)) and r.get("t0", r["t"]) > T]
+    if not later or not paths:
+        return set()
+    s = min(later, key=lambda r: r.get("t0", r["t"]))
+    snap = {"date": s["date"], "t": s["t"], "t0": s.get("t0", s["t"])}
+    raw = _raw_platform(eng.p)
+    by_vol, out = {}, set()
+    for lp in paths:
+        a = lp
+        while a != "/" and not os.path.lexists(a):
+            a = os.path.dirname(a)
+        try:
+            by_vol.setdefault(raw.volume_root(a), []).append(lp)
+        except OSError:
+            continue
+    for vol, lps in by_vol.items():
+        try:
+            with raw.open_snapshot(snap, vol) as rd:
+                for lp in lps:
+                    if os.path.lexists(rd.src_of(lp)):
+                        out.add(lp)
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return out
+
+
+def _split_gone(eng, T, lost, s_lost, fresh):
+    """name_losses: the files it found missing with no line, split by when they can have gone (gone_when). -> (lost,
+    fresh, before [(path, spans)], span {path: (spans, time, new)}); before: already gone at T, not owed."""
+    late = getattr(eng, "loss_late", None)
+    if late:            # still behind: from when it may not have heard (unknown: any time, so nothing is "before")
+        try:
+            late = late[1] if isinstance(late[1], (int, float)) and not isinstance(late[1], bool) else -UNHEARD_INF
+        except (TypeError, IndexError, KeyError):
+            late = -UNHEARD_INF
+    else:
+        late = None
+    spans = unheard_spans(eng.diary.read(), late)
+    cand = [(lp, s_lost, False) for lp in lost] + [(lp, t, True) for lp, t in fresh]
+    cls = {lp: gone_when(spans, t, T) for lp, t, _new in cand}
+    maybe = [lp for lp, (c, _ws) in cls.items() if c == "before"]
+    held = _held_later(eng, T, maybe) if maybe else set()
+    before, span, keep_l, keep_f = [], {}, [], []
+    for lp, t, new in cand:
+        c, ws = cls[lp]
+        if c == "before" and lp not in held:
+            before.append((lp, ws))
+            continue
+        if c == "span":
+            span[lp] = (ws, t, new)
+        if new:
+            keep_f.append((lp, t))
+        else:
+            keep_l.append(lp)
+    return keep_l, keep_f, before, span
+
+
+def _span_why(lp, info, T, snap, dry):
+    ws, t, new = info
+    head = (("ScriptKitty saw it made or changed at %s, after the newest snapshot of ours from before that time, and it"
+             % clock(t)) if new or not snap else ("it is in the snapshot of %s and" % snap["date"]))
+    return ("%s is not there %s, with no change written down for it, and %s, so it cannot tell whether the file went "
+            "before that time (then it was already gone, and nothing is owed) or after it (then the go-back %s it back)"
+            % (head, "now" if dry else "when the go-back ends", span_words(ws, T),
+               "would not put" if dry else "did not put"))
+
+
+def _before_notes(before, dry):
+    """The lines for files already gone at the go-back's time: never NOT PUT BACK, no exit 1 (they are notes, and they
+    do not make the look broken).  Past LOSS_NAME_MAX, one line per folder with its count."""
+    tail = "would be left as it is" if dry else "left as it is"
+
+    def one(p, ws):
+        a, b = max(ws, key=lambda w: w[1])
+        return ("already gone at that time; %s: %s (no change to it was heard, ScriptKitty was not running %s, before "
+                "that time, and it has heard every change since that time, so the file went while it was not running)"
+                % (tail, p, not_running_words(a, b)))
+    xs = sorted(before)
+    if len(xs) <= LOSS_NAME_MAX:
+        return [one(p, ws) for p, ws in xs]
+    per = {}
+    for p, ws in xs:
+        per.setdefault(os.path.dirname(p), []).append((p, ws))
+    out = []
+    for folder, ys in sorted(per.items()):
+        if len(ys) == 1:
+            out.append(one(*ys[0]))
+            continue
+        out.append("already gone at that time; %s: %d files under %s (no change to them was heard, and they went while "
+                   "ScriptKitty was not running, before that time)"
+                   % ("would be left as they are" if dry else "left as they are", len(ys), folder))
+    return out
+
+
+def _tops(xs):
+    """xs without the places another of them is under (a NOT CHECKED line named /Users and /Users/alice/proj/d0)."""
+    xs = sorted(set(xs), key=len)
+    return [d for i, d in enumerate(xs) if not any(d.startswith(x.rstrip("/") + "/") for x in xs[:i])]
+
+
 def loss_scope(eng, todo, mark=None):
     """Where a go-back looks for files lost with no line, read BEFORE it puts anything back (gate R2, 11-27: read after,
     a folder the put-back made again was only "flat", so its gone siblings were never read): -> (whole, flat, deep).
     whole: each top folder above a place it handles that is gone (read whole); flat: the folder of every other place it
-    handles (its own files, and every folder in it that is gone); deep: for a go-back to a bookmark, every root (a
-    person's: their home), read whole (gate R4)."""
+    handles (its own files, and every folder in it that is gone); deep: every root (a person's: their home), read whole
+    (gate R4), for a go-back to a bookmark and to a clock time alike (lane clock-names-1127: a clock time read only the
+    folders it handled, so a file in the snapshot lost with no line, in a folder nothing else touched, went unnamed,
+    exit 0). The snapshot a clock time reads can be older than the time, so a file the service never heard deleted
+    between the two is named as well: that errs toward naming, never toward hiding. mark is kept for the callers."""
     p = eng.p
     home = getattr(p, "_home", None) if isinstance(p, GuardedPlatform) else None
     roots = [os.path.normpath(r) for r in eng.roots]
@@ -2532,14 +2742,13 @@ def loss_scope(eng, todo, mark=None):
     ws = sorted(whole, key=len)
     whole = [d for i, d in enumerate(ws) if not any(d.startswith(w + "/") for w in ws[:i])]
     flat = sorted(d for d in flat if not any(d == w or d.startswith(w + "/") for w in whole))
-    deep = []
-    if mark is not None:
-        if home is not None:
-            hm = os.path.normpath(home)
-            deep = [hm] if inside(hm) else [r for r in roots if r.startswith(hm.rstrip("/") + "/")]
-        else:
-            rs = sorted(roots, key=len)
-            deep = [r for i, r in enumerate(rs) if not any(r.startswith(x.rstrip("/") + "/") for x in rs[:i])]
+    # every go-back, to a bookmark or a clock time, reads every root whole (lane clock-names-1127)
+    if home is not None:
+        hm = os.path.normpath(home)
+        deep = [hm] if inside(hm) else [r for r in roots if r.startswith(hm.rstrip("/") + "/")]
+    else:
+        rs = sorted(roots, key=len)
+        deep = [r for i, r in enumerate(rs) if not any(r.startswith(x.rstrip("/") + "/") for x in rs[:i])]
     return whole, flat, deep
 
 
@@ -2572,19 +2781,23 @@ def name_losses(eng, todo, by_path, T, mark=None, named=(), dry=False, library=F
     if snap is None or not scopes:
         # files the diary saw made after the snapshot (here: there is none of ours at or before T) are named from their
         # lines all the same (gate D2)
-        # A clock time with nothing after it has no scopes (gate F1's Mac shape, 11-27: the look was skipped, exit 0):
-        # then the snapshot's own bound still holds, so only files made after it are named here.
+        # No scopes at all (no watched root; before lane clock-names-1127, also a clock time with nothing after it,
+        # gate F1's Mac shape): then the snapshot's own bound still holds, so only files made after it are named here.
         fresh = made_since(eng, by_path, T, None if snap is None or todo else snap.get("t0", snap["t"]), seen0, home,
                            library, set())
+        _l, fresh, before, span = _split_gone(eng, T, [], None, fresh)      # lane clock-names-2
         if snap is None and scopes:
             # no snapshot of ours at or before T (the bookmark's tmutil failed, or every one is gone): the go-back cannot
-            # say it did all, for flat scopes too (gate R2: the Mac said nothing at all here, exit 0)
+            # say it did all, for flat scopes too (gate R2: the Mac said nothing at all here, exit 0).  The gate on
+            # 8bf9b8b (11-28): say what to do, and name each place once
             notes.append("NOT CHECKED: no snapshot of ours from before that time holds %s, so files there that "
-                         "ScriptKitty has no change written down for could not be looked for"
-                         % some(d for d, _ in scopes))
+                         "ScriptKitty has no change written down for could not be looked for. A go-back to a bookmark "
+                         "(sudo sk list shows them), or to a time after one, can look for them"
+                         % some(_tops(d for d, _ in scopes)))
             broken = True
         ents, counted = _loss_cap([], fresh, None, dry)
-        return ents, counted, notes, broken
+        ents = [(a, _span_why(a, span[a], T, None, dry) if a in span else b) for a, b in ents]
+        return ents, counted, notes + _before_notes(before, dry), broken
     gone = set()
     for path, lst in by_path.items():
         last = None
@@ -2681,6 +2894,9 @@ def name_losses(eng, todo, by_path, T, mark=None, named=(), dry=False, library=F
     # snapshot does not hold them, so the walk above cannot see them (gate D2, 11-27: lost with no line, they went
     # unnamed and the go-back ended exit 0). Named from their lines, wherever they are, whatever the scope.
     fresh = made_since(eng, by_path, T, snap.get("t0", snap["t"]), seen, home, library, bad_vols)   # gate F2: before the call
+    # lane clock-names-2 (gate C1 on 8bf9b8b): a file that can only have gone while the service was not running, before
+    # T, was already gone at T: said as such, never NOT PUT BACK (_split_gone; a snapshot after T that holds it: owed)
+    lost, fresh, before, span = _split_gone(eng, T, lost, snap.get("t0", snap["t"]), fresh)
     if unreadable:
         notes.append("NOT CHECKED: the snapshot could not be read at %s (%s), so files under %s that ScriptKitty has no "
                      "change written down for could not be looked for"
@@ -2696,7 +2912,8 @@ def name_losses(eng, todo, by_path, T, mark=None, named=(), dry=False, library=F
                      % (LOSS_WALK_MAX, some(unlooked)))
         broken = True
     ents, counted = _loss_cap(lost, fresh, snap, dry)
-    return ents, counted, notes, broken
+    ents = [(a, _span_why(a, span[a], T, snap, dry) if a in span else b) for a, b in ents]
+    return ents, counted, notes + _before_notes(before, dry), broken
 
 
 def _loss_cap(lost, fresh, snap, dry):
@@ -3232,16 +3449,24 @@ FX_COUNT = {"made": "create", "edited": "change", "replaced": "change", "gone": 
 class ServiceState:
     """What the socket reports about the service itself: watching once the first walk is done AND the
     FSEvents stream has started (events wait in a queue until the walk is done)."""
-    def __init__(self, clock=time.time):
+    def __init__(self, clock=time.time, on_watching=None):
         self.clock = clock
         self.started = False
         self.walked = False
         self.since = None
+        self.on_watching = on_watching      # serve: up_note, once both are done (lane clock-names-2)
+        self.noted = False                  # lane clock-names-4: watching only once the start line is written
         self._lock = threading.Lock()
 
     def _maybe(self):
         if self.started and self.walked and self.since is None:
             self.since = self.clock()
+            if self.on_watching is not None:
+                try:
+                    self.on_watching()
+                except Exception as e:
+                    log("the start line could not be written:", repr(e))
+            self.noted = True
 
     def note_started(self):
         with self._lock:
@@ -3255,7 +3480,9 @@ class ServiceState:
 
     @property
     def watching(self):
-        return self.started and self.walked
+        # gate on 4605bfa, 11-28 (not a FAIL): watching was true from note_walked on, before on_watching had written
+        # the start line, so a go-back asked in that gap read a diary with no span for this stop
+        return self.started and self.walked and self.noted
 
     @property
     def scanning(self):
@@ -3344,6 +3571,10 @@ class Lag:
 def behind_words(state, b, n, now):
     """What a go-back or a bookmark says when the service has not written down everything before it (the Windows words,
     skd/win.py behind_words)."""
+    if state == "walking":
+        return ("ScriptKitty's service has just started and is still taking its first look at your files, so changes "
+                "made while it was stopped%s are not all written down yet."
+                % ((" (from %s)" % clock(b)) if isinstance(b, (int, float)) and not isinstance(b, bool) else ""))
     if state in ("behind", "settling") and b is not None:
         return ("ScriptKitty is still %s behind the changes on this computer: the oldest of the %d it has not written down "
                 "yet is from %s." % (ago(max(0.0, now - b)), n, clock(b)))
@@ -4660,7 +4891,8 @@ class Control:
         need = req.get("need")
         if isinstance(need, bool) or not isinstance(need, (int, float)):
             return _refuse("Caught up since when? That needs a time.")
-        a = {"ok": True, "watching": self.state.watching, "lag": self.lag is not None, "now": time.time()}
+        a = {"ok": True, "watching": self.state.watching, "lag": self.lag is not None, "now": time.time(),
+             "down_from": getattr(self.state, "down_from", None)}      # lane clock-names-3: see wait_caught
         if self.lag is not None:
             st, b, n = self.lag.caught(float(need))
             a.update(state=st, behind_from=b, waiting=n if uid == 0 else None)
@@ -4970,7 +5202,13 @@ def serve(state_dir=STATE_DIR, sock=None):
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
     lag = Lag()
     ready = threading.Event()
-    state = ServiceState()
+    try:            # when the service before this one last wrote its status (up_note), before the ticker writes it
+        with open(os.path.join(state_dir, "status.json")) as f:
+            was = json.load(f).get("t")
+    except (OSError, ValueError, AttributeError):
+        was = None
+    state = ServiceState(on_watching=lambda: up_note(eng, was))
+    state.down_from = was if isinstance(was, (int, float)) and not isinstance(was, bool) else None
 
     def worker():
         ready.wait()
@@ -5125,11 +5363,19 @@ def wait_caught(need, limit, what, err, path=None):
             return ("gone",) + last[1:] if last else None
         if st.get("ok") is not True or "lag" not in st:
             return ("unknown", None, 0)
-        if st.get("lag") is False or st.get("state") == "caught":
+        if st.get("lag") is not False and st.get("watching") is False:
+            # lane clock-names-3 (gate W1 on 2225854, 11-28): a service still on its first walk has written no start line
+            # (up_note), so the diary cannot say it was stopped just before; never "caught" then (2225854 called a file
+            # deleted while it was stopped, after the go-back's time, "already gone at that time", exit 0)
+            d = st.get("down_from")
+            last = ("walking", d if isinstance(d, (int, float)) and not isinstance(d, bool) else None,
+                    st.get("waiting") if isinstance(st.get("waiting"), int) else 0)
+        elif st.get("lag") is False or st.get("state") == "caught":
             return None
-        b = st.get("behind_from")
-        last = (st.get("state"), b if isinstance(b, (int, float)) and not isinstance(b, bool) else None,
-                st.get("waiting") if isinstance(st.get("waiting"), int) else 0)
+        else:
+            b = st.get("behind_from")
+            last = (st.get("state"), b if isinstance(b, (int, float)) and not isinstance(b, bool) else None,
+                    st.get("waiting") if isinstance(st.get("waiting"), int) else 0)
         if time.monotonic() >= end:
             return last
         if not said and last[0] == "behind" and last[1] is not None:
@@ -5209,6 +5455,7 @@ def cmd_back(argv, eng, out, err):
     if not os.path.exists(eng.diary.path) or os.access(eng.diary.path, os.R_OK):    # not readable: says sudo, at once
         late = wait_caught(need, BACK_WAIT, "the go-back", err)
         eng.mark_wait = mark_wait_cli(err)      # its own "To take this back" bookmark waits too (gate nl6 risk 0)
+        eng.loss_late = late                    # name_losses: changes from then on may not be heard yet (_split_gone)
     if late and not as_written:
         # never "0 could not be put back" on a diary that is known not to hold everything (finding M1)
         print("Nothing was put back. " + late_words(late, time.time()) + " A go-back now would miss them. Try again when "

@@ -8217,7 +8217,9 @@ def young_sweep():
 
 
 def pick(req, uid):
-    """The diary lines a request is about -> (entries, label, group ids, db time)."""
+    """The diary lines a request is about -> (entries, label, group ids, db time).  A go-back to a clock time marks
+    "edge" each line closer to the time than the clock can tell apart (L3, EDGE_WHY): run_undo keeps a file made there
+    (and puts it back if deleted later: the XB8 break case of 26 Nov) and names it NOT CHECKED."""
     ents = read_journal()
     if req["cmd"] == "undo":
         gs = groups(ents)

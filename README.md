@@ -37,8 +37,7 @@ has the full list, in its own words. Nothing here is softened.
     them. Runs of this case have not agreed with each other, with or without a wait first.
 - On Windows and on a Mac: a file ScriptKitty never wrote down as made, because its service was stopped or had not
   heard of the file yet, is not named if it was made after the newest copy and then lost with no change written
-  down. A go-back to a clock time, not a bookmark, reads the copy only in the folders it puts something back in, so a
-  file lost with no change written down, in a folder nothing else in that go-back touched, can go unnamed.
+  down. A file deleted while the service was stopped, before the time a go-back goes back to, is said to be already gone at that time and left as it is; if that time falls while the service was stopped, the go-back says it cannot tell whether the file went before or after it, and ends with an error. This trusts that the service hears every change while it runs.
 - On a Mac: a very large folder delete is not fully recorded. A Mac go-back now waits for the service to write those
   deletes down (up to five minutes) and, if it is still behind, puts nothing back and says how far behind it is,
   instead of reporting success; this is checked on a stand-in for the Mac's file events, not yet rerun on a real Mac.

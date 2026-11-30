@@ -389,8 +389,11 @@ class NoSnaps(mac.Platform):
     def snapshots(self): return []
 eng2 = mac.Engine(NoSnaps(), STATE, [os.path.join(W, "home")], 24 * 3600)
 rc = mac.run_back(eng2, "%ds" % int(time.time() - t1 + 1), buf)
-chk("`sudo sk back <time>` puts the cloud calls after that time back too: the deleted thing is back byte for byte, what the agent made is removed",
-    rc == 0 and "30" in items and hashlib.sha256(items["30"]).hexdigest() == ORIG["30"] and made not in items
+# rc 1 since lane clock-names-1127: a go-back to a clock time reads every root of the snapshot, as one to a bookmark does;
+# with no snapshot here it cannot look for files lost with no line, so it says NOT CHECKED and ends with an error (main
+# 1f13c1d ended 0 here because a clock time with nothing to put back on disk read no folder at all)
+chk("`sudo sk back <time>` puts the cloud calls after that time back too: the deleted thing is back byte for byte, what the agent made is removed; no snapshot: NOT CHECKED, exit 1",
+    rc == 1 and "NOT CHECKED: no snapshot of ours from before that time" in buf.getvalue() and "30" in items and hashlib.sha256(items["30"]).hexdigest() == ORIG["30"] and made not in items
     and "put back: 1 cloud change(s), removed 1 thing(s) the agent made" in buf.getvalue(), "%s %s" % (rc, buf.getvalue()))
 
 # --- a copy that is gone: said, exit 1, never "put back"

@@ -57,6 +57,10 @@ ALLOWED = {
     ("skd/win.py", "%d files", "counted[p]"): "matches the count entry above (counted: 2 or more only)",
     ("skd/win.py", "%d names", "self.LOSS_WALK_MAX"): "a constant, 500,000",
     ("skd/mac.py", "%d names", "LOSS_WALK_MAX"): "a constant, 500,000",
+    ("skd/mac.py", "%d files", "len(ys)"): "the per-folder 'already gone at that time ... %d files under %s' line: a "
+                                           "folder with 1 file goes to its own line (one()) just above, so 2 or more",
+    ("skd/win.py", "%d files", "len(ys)"): "Cli's per-folder 'already gone at that time ... %d files under %s' line: "
+                                           "the same, 1 file goes to its own line just above, so 2 or more",
 }
 ok_n, fail_n = [0], [0]
 

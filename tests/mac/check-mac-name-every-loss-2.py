@@ -128,7 +128,15 @@ def a2_no_snapshot(mac):
     nl.restart(x)
     rc, out = nl.back(x)
     need(nl.missing(x), "the case: nothing missing")
-    not_checked(rc, out, "A2", "no snapshot of ours", x["top"])
+    # 11-28 (the gate on 8bf9b8b): the line names each place once, as its tops (mac.py _tops), so it may name a
+    # folder that holds the lost one rather than the lost one's own path: it must name that folder or one above it
+    top = x["top"].rstrip("/")
+    lines = [l for l in out.splitlines() if l.startswith("NOT CHECKED") and "no snapshot of ours" in l]
+    named = [q for l in lines for m in [re.search(r" holds (.*?), so files", l)] if m
+             for q in re.split(r", | and \d+ more", m.group(1)) if q]
+    need(any(top == q.rstrip("/") or top.startswith(q.rstrip("/") + "/") for q in named),
+         "A2: the NOT CHECKED line names no place that holds %s: %s" % (top, [l[:200] for l in lines][:2]))
+    not_checked(rc, out, "A2", "no snapshot of ours", "")
 
 
 def b_unreadable(mac):
