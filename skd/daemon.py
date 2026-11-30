@@ -4517,6 +4517,23 @@ ROOM_MAYBE_WHY = ("it may not fit: putting it back needs %s and %s is free there
 CHANGE_ROOM_WHY = ("the disk is full: putting it back needs %s more and %s is free there. It was left exactly as it "
                    "is now and the kept copy stays: once there is room (sudo sk free lets go of older copies), the "
                    "same go-back puts it back")
+# ...and when it would not fit only where the go-back, keeping a copy of a changed file before it, may let go of
+# in-between versions to find the room for that copy (relieve): how much that gives is not known here.
+ROOM_UNSURE_WHY = ("it may not fit: putting it back needs %s and %s is free there, not counting older copies the "
+                   "go-back may let go of to keep a copy of a changed file first. The kept copy stays: if there is "
+                   "no room when the go-back gets to it, it names it, and once there is room (sudo sk free lets go "
+                   "of older copies) the same go-back puts it back")
+# The same two for a changed file the go-back writes back: said as "may not fit", never as a sure "the disk is full",
+# where room the preview does not count may be there when the go-back gets to it.
+CHANGE_ROOM_UNSURE_WHY = ("it may not fit: putting it back needs %s more and %s is free there, not counting older "
+                          "copies the go-back may let go of to keep a copy of a changed file first. If there is no "
+                          "room when the go-back gets to it, it leaves it exactly as it is now and names it; the kept "
+                          "copy stays, and once there is room (sudo sk free lets go of older copies) the same go-back "
+                          "puts it back")
+CHANGE_ROOM_MAYBE_WHY = ("it may not fit: putting it back needs %s more and %s is free there, not counting the room "
+                         "that a file this go-back makes smaller first gives back. If there is no room when the "
+                         "go-back gets to it, it leaves it exactly as it is now and names it; the kept copy stays, and "
+                         "once there is room (sudo sk free lets go of older copies) the same go-back puts it back")
 
 
 def room_words(n):
@@ -4528,6 +4545,15 @@ def room_words(n):
         n /= 1000.0
         if n < 1000 or unit == "PB":
             return ("%.1f %s" if n < 100 else "%.0f %s") % (n, unit)
+
+
+def room_pair(need, free):
+    """room_words for the room a file needs and the room free, side by side.  Where the two would read the same
+    (4112 and 4111 are both "4.1 KB"), each is said in exact bytes, so a refusal never reads as needing what is free."""
+    a, b = room_words(need), room_words(free)
+    if a == b:
+        return "%d B" % max(0, int(need)), "%d B" % max(0, int(free))
+    return a, b
 
 
 def kept_relink(e):
@@ -4984,8 +5010,8 @@ class Undoer:
             if e["path"] in lst:
                 lst.remove(e["path"])          # nothing of it was written, so nothing of it needs taking back
             if getattr(ex, "need", None) is not None:          # the very numbers the count used
-                raise Refuse(CHANGE_ROOM_WHY % (room_words(ex.need), room_words(ex.free)))
-            raise Refuse(CHANGE_ROOM_WHY % (room_words(max(0, n - X.need_bytes(st))), room_words(fs.free())))
+                raise Refuse(CHANGE_ROOM_WHY % room_pair(ex.need, ex.free))
+            raise Refuse(CHANGE_ROOM_WHY % room_pair(max(0, n - X.need_bytes(st)), fs.free()))
 
     def change(self, e):
         pfd, name = self.parent(e["path"])
@@ -5236,6 +5262,7 @@ class DryUndoer(Undoer):
         self.need = {}       # disk -> the room the put-back files written so far in this go-back take there
         self.freed = {}      # disk -> the room the files this go-back took away so far give back there
         self.shrunk = set()  # disks where a change so far in this go-back writes a file smaller (that room: not counted)
+        self.unsure = set()  # disks where the copy a change keeps first may need room let go of (_change_room)
 
     # -- the picture
     def state(self, p):
@@ -5381,9 +5408,106 @@ class DryUndoer(Undoer):
         free = fs.free() + self.freed.get(fs.mnt, 0)
         had = self.need.get(fs.mnt, 0)
         if had + need > free:
-            why = ROOM_MAYBE_WHY if fs.mnt in self.shrunk else ROOM_WHY
-            raise Refuse(why % (room_words(need), room_words(free - had)))
+            why = (ROOM_MAYBE_WHY if fs.mnt in self.shrunk else ROOM_UNSURE_WHY if fs.mnt in self.unsure else ROOM_WHY)
+            raise Refuse(why % room_pair(need, free - had))
         self.need[fs.mnt] = had + need
+
+    def _change_room(self, fs, st, hx, obj, n, path):
+        """The room a change takes on a disk that cannot clone, counted for the put-backs after it (the preview left
+        it out, so it could say a deleted file fits that the go-back then named "the disk is full").  The real one
+        (Undoer.change) first keeps a copy of how a file over SMALL is now, unless that copy is kept already: when the
+        room free less the copy is at least fs.floor, or fs.floor // 4 after relieve() lets go of in-between versions;
+        with less it keeps none and names the file as one it cannot take back.  Then Undoer.fits counts the room
+        writing the older version over the file takes (sysx.reserve: room_needed over the stretches of the kept copy
+        that hold data, against the file as it is now, the disk's own records of new blocks included) against the
+        room free then.  Both are counted here, in the go-back's order, the second with that very count
+        (_write_room), against the room _room counts against (gate 29 Nov: counting only how much bigger the file
+        comes back, the preview said a file fits that the go-back then left as it was, with growth or growth and one
+        block free, on ext4, ext2 and vfat).  When it does not fit the go-back leaves the file as it is and names
+        it; the preview names it the same way, with the same numbers (CHANGE_ROOM_WHY).  Where relieve() would
+        run, how much it lets go of is not known here, so this file and a later one on that disk that would not fit
+        are said as "may not fit" (CHANGE_ROOM_UNSURE_WHY, ROOM_UNSURE_WHY); so are they where a change before it
+        writes a file smaller, whose room is not counted either (CHANGE_ROOM_MAYBE_WHY, ROOM_MAYBE_WHY)."""
+        free = fs.free() + self.freed.get(fs.mnt, 0) - self.need.get(fs.mnt, 0)
+        real = not isinstance(st, _VSt)
+        cur = X.need_bytes(st) if real else (st.st_size or 0)
+        spend = 0
+        if (st.st_size or 0) > SMALL:
+            kept = False
+            if real:
+                try:
+                    kept = S.shadow.get(fs.tag + bytes.fromhex(hx)) == sig_of(st)
+                except (TypeError, ValueError):
+                    kept = False
+            if not kept:
+                if free - cur < fs.floor:
+                    self.unsure.add(fs.mnt)    # relieve() runs first: the room it lets go of is not counted
+                if free - cur >= fs.floor // 4:
+                    spend += (self._copy_room(path, fs.type) if real else None) or cur   # the copy is kept: its room on the disk
+        need = self._write_room(fs, st, obj, n, path) if real else None
+        if need is None:                       # only in this picture (or not to be opened): what a bigger version adds
+            new = n
+            if not obj.startswith("P"):
+                try:
+                    new = X.need_bytes(os.stat(obj_path(obj), dir_fd=fs.sfd))     # written with its holes
+                except OSError:
+                    pass
+            need = max(0, new - cur)
+        if need > free - spend:                # Undoer.fits refuses: the file is left as it is, named
+            if spend:
+                self.need[fs.mnt] = self.need.get(fs.mnt, 0) + spend   # the copy is still kept first
+            why = (CHANGE_ROOM_MAYBE_WHY if fs.mnt in self.shrunk else
+                   CHANGE_ROOM_UNSURE_WHY if fs.mnt in self.unsure else CHANGE_ROOM_WHY)
+            raise Refuse(why % room_pair(need, max(0, free - spend)))
+        spend += need
+        if spend:
+            self.need[fs.mnt] = self.need.get(fs.mnt, 0) + spend
+
+    def _copy_room(self, path, kind):
+        """The room the copy the go-back keeps of the file at path takes on its disk (sysx.copy_room: its data in
+        whole blocks and the blocks of block numbers that copy keeps).  Only read.  None when it cannot be opened."""
+        s = self.state(path)
+        if s[0] != "real":
+            return None
+        rd, rn = os.path.split(s[1])
+        try:
+            fd = os.open(rn, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=self.dirfd(rd or "/"))
+        except OSError:
+            return None
+        try:
+            return X.copy_room(fd, kind)
+        except OSError:
+            return None
+        finally:
+            os.close(fd)
+
+    def _write_room(self, fs, st, obj, n, path):
+        """The room the go-back's own count (Undoer.fits, sysx.reserve) gives for writing the kept version over the
+        file at path as it is now: sysx.room_needed over sysx.write_spans, the very numbers it refuses with.  Only
+        read, never written.  None when the file there cannot be opened to count it, or is not the file looked at."""
+        s = self.state(path)
+        if s[0] != "real":
+            return None
+        rd, rn = os.path.split(s[1])
+        try:
+            fd = os.open(rn, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=self.dirfd(rd or "/"))
+        except OSError:
+            return None
+        try:
+            now = os.fstat(fd)
+            if (now.st_dev, now.st_ino) != (st.st_dev, st.st_ino) or not stat.S_ISREG(now.st_mode):
+                return None
+            if obj.startswith("P"):
+                return X.room_needed(fd, X.write_spans(n))
+            src = os.open(obj_path(obj), os.O_RDONLY | os.O_CLOEXEC, dir_fd=fs.sfd)
+            try:
+                return X.room_needed(fd, X.write_spans(os.fstat(src).st_size, src))
+            finally:
+                os.close(src)
+        except OSError:
+            return None
+        finally:
+            os.close(fd)
 
     def _gave_back(self, st):
         """A file this go-back takes away gives its room back to its disk when that name is its only one: a file with
@@ -5535,6 +5659,8 @@ class DryUndoer(Undoer):
         if not stat.S_ISREG(st.st_mode):
             raise Refuse("a different thing is there now")
         sha, n = self._sha_obj(fs, obj, e)
+        if not fs.cow:
+            self._change_room(fs, st, hx, obj, n, e["path"])   # the copy it keeps first, and the room the write takes
         if (st.st_size or 0) > n and not fs.cow:
             self.shrunk.add(fs.mnt)            # it is written smaller: the room that frees is not counted (_room)
         self._put(e, "file", [st.st_mode, st.st_uid, st.st_gid], sha, n, h=hx)

@@ -82,12 +82,15 @@ is built to stay out of a program's way, and there are known cases where it does
   the room the same go-back gives back first by taking away files made after the time, and
   names each such file that would not fit, the same way, as far as the room is only what
   the files put back take. Where only a file the go-back writes smaller first could make the
-  room, it says the file may not fit: that room is not counted. Two more kinds of room are
-  not counted, so there the preview can say a file fits that the go-back then names: a file
-  taken away that a program still holds open gives its room back only once it is closed, and
-  the go-back keeps a copy of how a changed file is now (for a file over 4 KB) before it writes
-  the older one back, and a change that brings back a bigger file needs the difference as well. (Checked on the Pi with
-  the disk's room made up; not yet run on a full disk.)
+  room, it says the file may not fit: that room is not counted. It also counts the copy the
+  go-back keeps of how a changed file over 4 KB is now before it writes the older one back
+  (on ext2 and ext3 with the disk's own records of that copy, its blocks of block numbers),
+  and the room writing that older one takes, counted the very way the go-back counts it;
+  where that copy finds room only once the go-back lets go of older in-between copies, it says
+  that file, and a later one, may not fit. One kind of room is not counted, so there the
+  preview can say a file fits that the go-back then names: a file taken away that a program
+  still holds open gives its room back only once it is closed. (Checked on the Pi with the
+  disk's room made up; not yet run on a full disk.)
 - A go-back that writes a changed file back bigger than the room left (since 29 November): before
   it changes a byte it counts the room the copy takes against the room free, the disk's own
   records of the new blocks included (on ext2 and ext3 its blocks of block numbers, counted to

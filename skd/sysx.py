@@ -685,6 +685,30 @@ def room_needed(fd, spans):
     return need + max(meta, need // 256)
 
 
+def copy_room(fd, kind=None):
+    """The room a separate copy of fd's file takes where it is written as copy_file writes it (only the stretches
+    that hold data): those stretches in whole blocks, and the disk's own records of them, counted as room_needed
+    a copy of it takes on ext2 and ext3 (kind: the disk's type; map_blocks), and none elsewhere, where the copy
+    keeps its records in the inode (ext4 extents) or the disk's own table (vfat).  Exact, not a floor: the copy
+    has no reserve of its own (gate 29 Nov: need_bytes, capped at the file's length, left out the blocks of block
+    numbers an ext2 copy over 12 blocks keeps, so the preview said a file fits that the go-back then named)."""
+    try:
+        bs = os.fstatvfs(fd).f_bsize or 4096
+    except OSError:
+        bs = 4096
+    runs = _merge_runs(_block_runs(_data_spans(fd, os.fstat(fd).st_size), bs))
+    need = sum(b - a + 1 for a, b in runs) * bs
+    return need + (map_blocks(runs, bs) * bs if kind in ("ext2", "ext3") else 0)
+
+
+def write_spans(size, src_fd=None):
+    """The stretches of a file that writing `size` bytes into it writes, as reserve counts them: all of it, or with
+    src_fd only the stretches that hold data in that copy.  The preview (daemon.DryUndoer._change_room) counts with
+    these very stretches and room_needed, so it names the same files the go-back names (gate 29 Nov: it counted only
+    how much bigger the file comes back, and said a file fits that the go-back then left as it was)."""
+    return [(0, size)] if src_fd is None else _data_spans(src_fd, size)
+
+
 def reserve(fd, size, src_fd=None):
     """Make sure of the room that writing `size` bytes into fd takes, before a byte of fd changes, so that a full disk
     fails here and not part way through the write (gate case E, 28 Nov: a go-back that wrote a changed file back
@@ -698,7 +722,7 @@ def reserve(fd, size, src_fd=None):
     OSError after giving back all it took: fd is cut back to its own length, which frees what was held past its end
     on ext4, vfat and tmpfs (gate 29 Nov: a hole punched past the end did not give it back on ext4 or vfat).
     NOT a promise on btrfs or xfs: a write over a shared (cloned) block there needs new room even after this."""
-    spans = [(0, size)] if src_fd is None else _data_spans(src_fd, size)
+    spans = write_spans(size, src_fd)
     need, free = room_needed(fd, spans), free_room(fd)
     if need > free:
         raise _no_room(errno.ENOSPC, need, free)

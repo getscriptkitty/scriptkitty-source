@@ -352,7 +352,8 @@ def on_disk(kind, MNT):
             if as_was:
                 check(k + "r4_words_%d: the refusal names the room the count used (%s more)"
                       % (nb, daemon.room_words(counted)),
-                      "needs %s more" % daemon.room_words(counted) in w[0], w[0])
+                      ("needs %s more" % daemon.room_words(counted) in w[0]
+                       or "needs %d B more" % counted in w[0]), w[0])
             os.unlink(fp)
             os.unlink(p)
             os.unlink(op)
