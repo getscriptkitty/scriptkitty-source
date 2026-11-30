@@ -14,9 +14,10 @@ x3  writing those stretches into an empty ext4 file: room_needed is never less t
 x4  control: a dense ext4 file (one run) takes no tree blocks in copy_room, as before
 x5  the go-back's hold over a sparse ext4 file (400 blocks written in order, data in every second one: 200 extents)
     before a dense write back: room_needed is never less than what the hold really takes (st_blocks after fsync)
-    and never a block more.  The hold fills each hole with an extent of its own that cannot join the data beside
-    it, so the tree splits and keeps its new blocks after the extents join (gate 29 Nov: on 1 KB blocks the hold
-    took 213 blocks where 200 were counted)
+    and at most 3 blocks more (30 Nov: one split more than followed, up the tree, for a full disk's pieces).  The
+    hold fills each hole with an extent of its own that cannot join the data beside it, so the tree splits and
+    keeps its new blocks after the extents join (gate 29 Nov: on 1 KB blocks the hold took 213 blocks where 200
+    were counted)
 x6  the same over the file of x2 (written dense, then every second block punched)
 
 Needs an ext4 disk with extents: pass a folder on one as the first argument (or SK_EXT4_DIR); elsewhere x2-x6 are
@@ -126,8 +127,8 @@ try:
                 raise OSError("fallocate failed")
             os.fsync(fd)
             took = os.fstat(fd).st_blocks * 512 - st0
-            check(name, took <= need < took + bs, "%d data stretches in %d blocks, bs %d: room_needed %d, the hold "
-                  "took %d" % (runs, N, bs, need, took))
+            check(name, took <= need <= took + 3 * bs, "%d data stretches in %d blocks, bs %d: room_needed %d, "
+                  "the hold took %d" % (runs, N, bs, need, took))
 
         sparse = os.open(W + "/sparse", os.O_RDWR | os.O_CREAT, 0o600)
         for i in range(0, N, 2):               # written in order with a hole after each block: 200 extents

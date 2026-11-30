@@ -480,6 +480,9 @@ def drop_cover(mnt):
         log("could not take our cover off", mnt, e)
 
 
+NOTES_DIR = "/var/lib/scriptkitty"
+
+
 class FS:
     def __init__(self, idx, mnt, fstype):
         self.idx, self.tag, self.mnt, self.type = idx, bytes([idx]), mnt, fstype
@@ -502,6 +505,11 @@ class FS:
         self.sp = sp
         self.root = "/proc/self/fd/%d" % self.sfd  # still reaches the store after the cover goes on
         self.skip = {self.tag + X.handle_of(fd=self.sfd)}
+        try:                                   # its own notes (LeaseCap's lease-break-time.json, the copy rate): never
+            if os.stat(NOTES_DIR).st_dev == self.dev:        # written down, and not "an event in a folder the
+                self.skip.add(self.tag + X.handle_of(path=NOTES_DIR))     # service does not know" (gate 30 Nov: 3
+        except OSError:                                          # log lines for every raise of the lease time)
+            pass
         for d in ("obj", "cur", "shd", "tmp", "packs"):
             self._mk(d)
         for d in ("obj", "cur", "shd"):

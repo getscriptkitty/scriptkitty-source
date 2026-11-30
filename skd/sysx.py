@@ -875,22 +875,8 @@ def _ext_starts(runs):
     return [a + k * EXT_MAX_LEN for a, b in runs for k in range(-(-(b - a + 1) // EXT_MAX_LEN))]
 
 
-def extent_growth(old, new, bs):
-    """How many blocks an ext4 file's extent tree gains while the go-back holds room over these runs: old, the runs
-    that hold data now; new, those and the runs written (both merged, (first, last) inclusive).  reserve's fallocate
-    fills each gap of old that new covers, left to right, with an unwritten extent of its own: it cannot join the
-    written ones beside it, so a file of 200 extents briefly has 400.  Followed one extent at a time by ext4's own
-    rules (fs/ext4/extents.c): the inode holds 4 entries, a block (bs-12)/12; a full leaf splits after the extent
-    the new one follows (the entries past it go to a new leaf, so the leaves left behind are far from full), or the
-    new one goes first in the next leaf when it follows the leaf's last extent and that leaf has room; a full index
-    splits the same way, and with no room up to the inode the tree grows a level.  The tree is never made smaller
-    when the write then turns the holes into data and the extents join (gate 29 Nov: a 1 KB file of 200 extents
-    went from 3 tree blocks to 16, the go-back's hold took 213 blocks where 200 were counted, and the preview said
-    it fits at 9 values of free room where the go-back named it).  The tree before is taken as ext4 builds it when
-    the file is written in order (full leaves).  Measured on ext4 1 KB and 4 KB: exact for files written or punched
-    with a hole after every 2nd or 3rd block; for stretches and holes of mixed lengths it can count a few blocks more
-    (up to 22 on 1 KB blocks in 120 random files), never fewer.  Past EXT_SIM_MAX extents: nodes a quarter full."""
-    per = max(1, (bs - 12) // 12)
+def _hold_gaps(old, new):
+    """The stretches of new (merged runs, (first, last) inclusive) that old does not cover: what the hold fills."""
     gaps = []
     for a, b in new:
         x = a
@@ -906,22 +892,62 @@ def extent_growth(old, new, bs):
                 break
         if x <= b:
             gaps.append((x, b))
-    before, add = _ext_starts(old), _ext_starts(gaps)
-    if not add:
-        return 0
-    if len(before) + len(add) > EXT_SIM_MAX:
-        e, q, n = len(before) + len(add), max(1, per // 4), 0
-        while e > 4:
-            e = -(-e // q)
-            n += e
-        return max(0, n - extent_blocks(old, bs))
-    t = _ExtTree(per)
+    return gaps
+
+
+def _tree_follow(old, gaps, bs, pieces):
+    """Follow an ext4 extent tree (see extent_growth) from the extents of old, built in order, as extents start at
+    each of gaps: one extent per gap (pieces False), or one per block of each gap (pieces True).  -> (blocks the
+    tree gained, its levels below the inode after, the entries in the inode after), or None past EXT_SIM_MAX extents."""
+    before = _ext_starts(old)
+    n = sum(b - a + 1 for a, b in gaps) if pieces else len(_ext_starts(gaps))
+    if len(before) + n > EXT_SIM_MAX:
+        return None
+    t = _ExtTree(max(1, (bs - 12) // 12))
     for s in before:
         t.add(s)
     was = t.blocks
-    for s in add:
+    for s in ((x for a, b in gaps for x in range(a, b + 1)) if pieces else _ext_starts(gaps)):
         t.add(s)
-    return t.blocks - was
+    return t.blocks - was, t.levels(), len(t.root.k)
+
+
+def extent_growth(old, new, bs):
+    """How many blocks an ext4 file's extent tree gains while the go-back holds room over these runs: old, the runs
+    that hold data now; new, those and the runs written (both merged, (first, last) inclusive).  reserve's fallocate
+    fills each gap of old that new covers, left to right, with an unwritten extent of its own: it cannot join the
+    written ones beside it, so a file of 200 extents briefly has 400.  Followed one extent at a time by ext4's own
+    rules (fs/ext4/extents.c): the inode holds 4 entries, a block (bs-12)/12; a full leaf splits after the extent
+    the new one follows (the entries past it go to a new leaf, so the leaves left behind are far from full), or the
+    new one goes first in the next leaf when it follows the leaf's last extent and that leaf has room; a full index
+    splits the same way, and with no room up to the inode the tree grows a level.  The tree is never made smaller
+    when the write then turns the holes into data and the extents join (gate 29 Nov: a 1 KB file of 200 extents
+    went from 3 tree blocks to 16, the go-back's hold took 213 blocks where 200 were counted).
+    Near a full disk the free room is in pieces (the hold's own one-block fills cut it up), so a gap longer than one
+    block, the room past the file's end above all, can be held as many extents: each block of such a gap is followed
+    as an extent of its own (measured, 30 Nov: 4 KB, a file of 1500 blocks with data in every 3rd grown to 1800, one
+    block free past the count: the 300 blocks past its end were held as 2-block pieces, 1030 extents where 1000 were
+    followed, one leaf more than counted, the hold ran out and the go-back named the file).  And one split more than
+    followed, all the way up the tree (one block for each level below the inode; with all of it in the inode, one
+    block only where 2 more extents would not fit there), for what the write's own
+    conversions can add (gate 29 Nov, on the Pi: a punched 4 KB file came out one block over the count).  So it can
+    count more than the hold takes: never fewer.  Past EXT_SIM_MAX extents: nodes a quarter full, the pieces in
+    leaves half full."""
+    gaps = _hold_gaps(old, new)
+    if not gaps:
+        return 0
+    got = _tree_follow(old, gaps, bs, True)
+    if got is None:                            # too many to follow: nodes a quarter full, a level's margin each,
+        per = max(1, (bs - 12) // 12)          # and the pieces past one per gap in leaves half full
+        e, q, n = len(_ext_starts(old)) + len(_ext_starts(gaps)), max(1, per // 4), 0
+        while e > 4:
+            e = -(-e // q)
+            n += 1 + e
+        n += -(-max(0, sum(b - a + 1 for a, b in gaps) - len(_ext_starts(gaps))) // max(1, per // 2))
+        return max(0, n - extent_blocks(old, bs))
+    grew, levels, inode = got
+    return grew + (levels or (1 if inode + 2 > 4 else 0))   # all in the inode: a block only if the write's two
+                                                            # extra pieces of a conversion could push it out
 
 
 class _ExtNode:
@@ -940,6 +966,13 @@ class _ExtTree:
 
     def _cap(self, n):
         return 4 if n is self.root else self.per
+
+    def levels(self):
+        """How many levels of blocks the tree has below the inode (0: all its extents sit in the inode)."""
+        n, k = self.root, 0
+        while not n.leaf:
+            n, k = n.c[0], k + 1
+        return k
 
     def _path(self, b):
         p, n = [], self.root
@@ -1027,13 +1060,15 @@ def room_needed(fd, spans):
     except OSError:
         bs = 4096
     have = _data_spans(fd, os.fstat(fd).st_size)
+    ends = [y for x, y in have]
 
-    def held(b):                               # does block b of fd hold data now?
-        return any(x < (b + 1) * bs and y > b * bs for x, y in have)
+    def held(b):                               # does block b of fd hold data now?  (by bisect: a file of 30,000
+        i = bisect.bisect_right(ends, b * bs)  # stretches took 122 s here when every one was looked at, gate 29 Nov)
+        return i < len(have) and have[i][0] < (b + 1) * bs
     need = 0
     for d, h in spans:
         a = d
-        for x, y in have + [(h, h)]:
+        for x, y in have[bisect.bisect_right(ends, d):] + [(h, h)]:
             if y <= a:
                 continue
             g = min(x, h)
@@ -1097,25 +1132,85 @@ def reserve(fd, size, src_fd=None):
     disk cannot hold room ahead (ext2, ext3: no fallocate), so the count is all there is: a program that fills the
     disk between the count and the write can still cut that write short.  A hold that fails (ENOSPC, EDQUOT) raises
     OSError after giving back all it took: fd is cut back to its own length, which frees what was held past its end
-    on ext4, vfat and tmpfs (gate 29 Nov: a hole punched past the end did not give it back on ext4 or vfat).
+    on ext4, vfat and tmpfs (gate 29 Nov: a hole punched past the end did not give it back on ext4 or vfat), and
+    the holes inside it that the hold filled are punched again (_give_back).
     NOT a promise on btrfs or xfs: a write over a shared (cloned) block there needs new room even after this."""
     spans = write_spans(size, src_fd)
     need, free = room_needed(fd, spans), free_room(fd)
     if need > free:
         raise _no_room(errno.ENOSPC, need, free)
     end = os.fstat(fd).st_size
+    holes = _holes_in(fd, spans, end)          # what the hold fills inside the file: given back if it fails
     held = False
     for d, h in spans:
         if libc.fallocate(fd, FALLOC_FL_KEEP_SIZE, d, h - d) != 0:
             err = ctypes.get_errno()
             if err in (errno.EOPNOTSUPP, errno.ENOSYS, errno.EINVAL):
                 if held:
-                    os.ftruncate(fd, end)      # give back what an earlier stretch held past the end
+                    _give_back(fd, holes, end) # what an earlier stretch held, past the end and in the holes
                 return False
-            os.ftruncate(fd, end)              # give back what was held past the end, a failed part included
+            _give_back(fd, holes, end)         # what was held, a failed part included
             raise _no_room(err, need, free)
         held = True
     return True
+
+
+def _holes_in(fd, spans, end):
+    """The stretches of spans before end where fd holds nothing now (its holes the hold will fill)."""
+    have, out = _data_spans(fd, end), []
+    ends = [y for x, y in have]
+    for d, h in spans:
+        a, h = d, min(h, end)
+        if a >= h:
+            continue
+        for x, y in have[bisect.bisect_right(ends, d):] + [(h, h)]:
+            if y <= a:
+                continue
+            if min(x, h) > a:
+                out.append((a, min(x, h)))
+            a = max(a, y)
+            if a >= h:
+                break
+    return out
+
+
+def _give_back(fd, holes, end):
+    """Give back the room a hold took: cut fd back to its length (past its end), and punch out of each hole it filled
+    what still reads as empty (an unwritten extent; data written there since is left alone).  Measured 30 Nov, 4 KB
+    ext4: a hold over a file with data in every 3rd block ran out of room part way and was cut back to the length
+    alone; the 1009 holes it had already filled stayed held, so the go-back said it left the file as it was while
+    the file's st_blocks went from 4016 to 12088 and the disk had 1009 blocks less free.  What the hold's splits
+    added to the extent tree stays (ext4 never gives tree blocks back): a few blocks, counted by room_needed."""
+    os.ftruncate(fd, end)
+    left = holes
+    while left:                                # a punch can need a block of its own on a disk with none free: the
+        again = []                             # ones that could not run go again once others have given room back
+        for d, h in left:
+            for x, y in _holes_of(fd, d, h):
+                if libc.fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, x, y - x) != 0:
+                    again.append((x, y))
+        if len(again) >= len(left):
+            break
+        left = again
+
+
+def _holes_of(fd, d, h):
+    """The stretches of [d, h) of fd that hold nothing now: read as empty (an unwritten extent), or hold only zeros
+    (ext4 that runs out of room part way through a hold writes zeros into some of the holes it filled and keeps them
+    as data, measured 30 Nov: 29 of 500).  Called only on stretches that were holes before the hold, so zeros there
+    are the hold's own."""
+    out, a = [], d
+    for x, y in _data_spans(fd, h, d) + [(h, h)]:
+        if x > a:
+            out.append((a, x))
+        while x < y:                           # data there now: the hold's zeros?  in pieces of 1 MB at most
+            n = min(y - x, 1 << 20)
+            if os.pread(fd, n, x).count(0) != n:
+                break
+            out.append((x, x + n))
+            x += n
+        a = max(a, y)
+    return out
 
 
 def _no_room(err, need, free):
