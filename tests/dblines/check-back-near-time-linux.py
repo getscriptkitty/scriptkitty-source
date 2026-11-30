@@ -196,9 +196,26 @@ def rd(p):
         return None
 
 
+def edge_T(p):
+    """T for a file made "just before T": half a SLACK after the file's own stamp, read the way on_create reads it
+    (its birth time, else its ctime).  Its create line (stamp + SLACK, the service behind) then lands SLACK/2 after T
+    whatever the scheduler does between the write and this read.  T read from the wall clock after the write left
+    the line before T whenever the run was held up longer than SLACK less the clock's lag between the write and that
+    read (30 Nov final suite on 91728de: CONTROL saw main 1f13c1d pass near-kept; it passed twice alone).  The file
+    is still made before T: its stamp is SLACK/2 before it."""
+    fd = os.open(p, os.O_RDONLY | os.O_CLOEXEC)
+    try:
+        bt = getattr(X, "btime", lambda fd: None)(fd)
+        st = os.fstat(fd)
+    finally:
+        os.close(fd)
+    return (bt or st.st_ctime) + daemon.SLACK / 2
+
+
 # near-gone: XB8's shape.  Made, T read at once (in the same breath), the service SLACK behind; deleted 1 s later.
+# T is set from the file's own stamp (edge_T), not read from the clock, so the case cannot flake under load.
 p, data, hk, w0 = made("neargone", 0)
-T = time.time()
+T = edge_T(p)
 handle("neargone", p, data, hk, daemon.SLACK * 1.5, w0)
 time.sleep(1.0)
 gone("neargone", p, hk)
@@ -213,7 +230,7 @@ check("near-gone: made just before T (its line %+.1f ms after T), deleted 1 s la
 # `sk back` asks: the reply itself names the file NOT CHECKED.
 try:
     p7, data7, hk7, w7 = made("nearreply", 0)
-    Tr = time.time()
+    Tr = edge_T(p7)
     handle("nearreply", p7, data7, hk7, daemon.SLACK * 1.5, w7)
     time.sleep(1.0)
     gone("nearreply", p7, hk7)
@@ -228,7 +245,7 @@ except Exception as ex:
 
 # near-kept: made just before T and still there when the go-back runs: never cleared away
 p2, data2, hk2, w2 = made("nearkept", 0)
-T2 = time.time()
+T2 = edge_T(p2)
 handle("nearkept", p2, data2, hk2, daemon.SLACK * 1.5, w2)
 time.sleep(0.2)
 rep2, row2 = back(T2)
