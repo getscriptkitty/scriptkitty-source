@@ -113,7 +113,7 @@ What is let go of can no longer be brought back. Nothing under this folder can b
 """
 CFG = {"keep_hours": 24.0, "small_file_bytes": 65536, "min_free_percent": 5.0, "hide_store": True,
        "gate_wait_seconds": 5.0, "pkg_wait_seconds": 60.0, "fs_types": ["ext4", "xfs", "btrfs"], "exclude": [], "protect": [],
-       "lease_max": 200000, "disks": {}}
+       "lease_max": 200000, "lease_wait_max_seconds": 300, "lease_wait_seconds": 0, "disks": {}}
 EXCLUDES = [
     ("/var/log", "logs change all the time"),
     ("/var/cache", "caches can be made again"),
@@ -210,6 +210,10 @@ LEASE_Q = collections.deque()
 LEASE_SIG = signal.SIGRTMIN + 5
 LEASE_SFD, LEASE_WAKE = -1, [-1, -1]
 NOLEASE = ("/var/lib/docker/overlay2/",)    # opens made inside a container do not pass our hook before the lease
+# limits.html line 63: how long the system lets an emptying by path wait for our copy (fs.lease-break-time, 45 s by
+# default) is raised while we run, for the biggest file under a lease at the measured copy rate, up to
+# lease_wait_max_seconds (lease_wait_seconds: a fixed value instead), and put back at a stop or the next start.
+LCAP = None                  # sysx.LeaseCap, made in main()
 SUB, FIN, FIN_LOCK = [0], [0], threading.Lock()   # pictures asked for (answering thread only) / finished
 KEEP_STATE = True            # remember what existed across a stop or a crash (state.snap + state.log, first store)
 STATE_V = 1
@@ -309,7 +313,7 @@ def load_conf():
             with open(CONF_PATH, "rb") as f:
                 d = tomllib.load(f)
             for k in ("keep_hours", "small_file_bytes", "min_free_percent", "hide_store", "gate_wait_seconds", "exclude",
-                      "lease_max", "pkg_wait_seconds"):
+                      "lease_max", "pkg_wait_seconds", "lease_wait_max_seconds", "lease_wait_seconds"):
                 if k in d:
                     CFG[k] = d[k]
             for a in d.get("protect", []):
@@ -745,6 +749,8 @@ class State:
         #                                        (None: not read from the diary yet, see noroom_map)
         self.owed = []                        # diary lines about let-through changes that the diary had no room for
         self.again = []                        # the last files whose keeping began again when room came back
+        self.thin = None                       # the last in-between versions let go to make room (relieve), newest
+        #                                        last (None: not read from the diary yet, see thin_rows)
         self.hold_since = {}                   # (program, file) -> when its wait for room began
         self.gaps, self.unprot, self.undone = [], collections.deque(maxlen=50), set()
         self.churn, self.churn_at = {}, 0.0   # thing -> how often it moved in the CHURN_S window that began at churn_at
@@ -1112,7 +1118,10 @@ def make_shadow(fs, hk, src_fd, st, progress=None, path=None, any_kind=False):
         if not done:
             if fs.free() < X.need_bytes(st):
                 raise OSError(errno.ENOSPC, "no room for a copy")
+            t_copy = time.monotonic()
             X.copy_file(src_fd, dst, st.st_size, progress)
+            if LCAP is not None:
+                LCAP.saw_copy(st.st_size, time.monotonic() - t_copy)   # the rate the lease wait is worked out from
         os.rename(tmp, shd_name(hx), src_dir_fd=fs.sfd, dst_dir_fd=fs.sfd)
         S.shadow[hk] = sig_of(st)
         S.pseq[hk] = S.seq                     # finished: no diary line written after this one has its bytes in it
@@ -1241,6 +1250,11 @@ def lease_take(fs, hk):
         os.close(fd)
     else:
         S.stats["leases_taken"] += 1
+        if LCAP is not None:
+            try:
+                LCAP.need(os.fstat(fd).st_size)  # the system's wait must give this file's copy time (line 63)
+            except Exception as e:
+                log("lease wait:", repr(e))
 
 
 def lease_drop(hk):
@@ -1278,6 +1292,15 @@ def lease_wait_s():
             return max(1, int(f.read().split()[0]))
     except (OSError, ValueError, IndexError):
         return 45
+
+
+def lcap_stop():
+    """Put the system's own lease wait back (a stop, Ctrl-C).  A crash leaves it to the next start."""
+    try:
+        if LCAP is not None:
+            LCAP.stop()
+    except Exception:
+        pass
 
 
 def lease_broken(lfd, seen=None, slack=1.5):
@@ -2524,6 +2547,52 @@ def again_view(cred):
             continue
         out.append(dict(r))
     return out
+
+
+def thin_rows():
+    """The last in-between versions let go to make room (relieve), newest last: the file, the stretch of time its
+    copy held (from: the file's change before it, to: its own change) and when it went.  Read from the diary once
+    after a start, so a restart does not make sk status forget them."""
+    if S.thin is None:
+        rows = []
+        try:
+            for e in JournalPass():
+                if e.get("op") == "released" and e.get("thin"):
+                    rows.append({"t": e.get("t"), "path": e.get("path"), "fs": e.get("fs"), "from": e.get("frm"),
+                                 "to": e.get("upto"), "bytes": e.get("bytes")})
+                    del rows[:-50]
+        except Exception as ex:
+            log("thin_rows: the diary could not be read", repr(ex))
+        if S.thin is None:
+            S.thin = rows
+    return S.thin
+
+
+def thin_note(fs, e, frm, size):
+    """relieve has just let go of the copy that diary line e kept: sk status and sk held say so from now on, with
+    the file and the time it held (exam case E6: which file, from which moment, when it happens, not
+    first at a go-back).  Its own diary line is already written, so a first read of the diary finds it there."""
+    if S.thin is None:
+        thin_rows()
+        return
+    S.thin.append({"t": round(time.time(), 2), "path": e.get("path"), "fs": fs.mnt, "from": frm, "to": e.get("t"),
+                   "bytes": size})
+    del S.thin[:-50]
+
+
+def thin_view(cred):
+    """The in-between versions let go to make room that the keep time still reaches, as this caller may see them.
+    Those in folders the caller cannot list are counted, never named."""
+    out, seen, hidden = [], {}, 0
+    lo = time.time() - float(CFG["keep_hours"]) * 3600
+    for r in list(thin_rows()):
+        if (r.get("t") or 0) < lo:
+            continue
+        if cred[0] != 0 and not can_list(cred, os.path.dirname(r.get("path") or "/") or "/", seen):
+            hidden += 1
+            continue
+        out.append(dict(r))
+    return {"files": out[-10:], "more": max(0, len(out) - 10), "hidden": hidden}
 
 
 def room_back():
@@ -4500,6 +4569,26 @@ DRIFT_WHY = ("it came back different from the last copy the diary has%s: the kep
              "that, and no older copy of it is kept")
 KEPT_ITSELF_WHY = ("it is the kept file itself, put back by a go-back made before 28 Nov, and it was changed in place "
                    "since: the bytes of that time are not kept any more")
+LATER_WHY = ("it came back with what a program wrote to it after it was %s (last written %s): that program still had "
+             "the old file open and went on writing to it, and no copy of how it was before that is kept")
+
+
+def kept_later(st, e):
+    """The kept file of a delete or rename-over line ("c:", the old file itself under the store's own name), looked
+    at now (st), is not the size or modified time the line wrote down.  That is a program that still held the old
+    file open after it was deleted or renamed over and went on writing to it (break test 26 Nov, 6 of 6; limits.html,
+    "Found by the break test"): a put-back from it holds those later writes, and checking the put-back against the
+    kept file cannot see it, since both are the later bytes.  Returns the words for the file's row, or None.  A line
+    that already says the kept file drifted (DRIFT_WHY) is said there, not here."""
+    obj = e.get("obj") or ""
+    if not obj.startswith("c:") or e.get("drift") or e.get("size") is None or not e.get("mt"):
+        return None
+    if st.st_size == e["size"] and mt_equal(st.st_mtime_ns, e["mt"]):
+        return None
+    return LATER_WHY % ("renamed over" if e.get("how") == "replaced" else "deleted",
+                        time.strftime("%H:%M:%S", time.localtime(st.st_mtime_ns / 1e9)))
+
+
 # The preview's word for a deleted file that would not fit (found 28 Nov: on a full ext4 disk the go-back puts
 # nothing back for it and says "the disk is full", while the preview said it would come back): the same words the
 # go-back itself says, with how much it needs and how much is free, and that the same go-back works later.
@@ -4741,6 +4830,12 @@ class Undoer:
             if kt is not None and (kt.st_dev, kt.st_ino) == (st.st_dev, st.st_ino):
                 self.touched.add(e["path"])
                 raise Differs(KEPT_ITSELF_WHY)
+            # the kept file itself was written after the line (a program held the old file open): what a change line
+            # would put back here is those later writes, not the line's bytes
+            later = kept_later(kt, e) if kt is not None else None
+            if later:
+                self.touched.add(e["path"])
+                raise Differs(later)
         meta = e.get("meta")
         return {"n": e.get("n"), "op": "change", "path": e["path"], "fs": e["fs"], "h": hx, "before": obj,
                 "bm": e.get("mt"), "uid": meta[1] if meta else st.st_uid, "t": e.get("t")}
@@ -4856,10 +4951,12 @@ class Undoer:
             # new file is made from it below (a clone where the disk can, else a copy), so the kept copy stays the
             # bookmark's bytes whatever is written to the put-back file afterwards.
             done = False
+            later = None
             if e.get("linked"):
                 fd = opath(fs, fs.tag + bytes.fromhex(e["h"]))
                 if fd is not None:
                     try:
+                        later = kept_later(os.fstat(fd), e)
                         X.linkat_fd(fd, pfd, name)
                         done = True
                     except OSError:
@@ -4878,6 +4975,11 @@ class Undoer:
                     # no older copy is kept): what came back is not the version this line chose.  Said, not counted.
                     self.touched.add(e["path"])
                     raise Differs(DRIFT_WHY % (" (from " + time.strftime("%H:%M", time.localtime(e["drift"][1] / 1e9)) + ")"))
+                if later:
+                    # written after the line by a program that held it open: back with those writes.  Said, not
+                    # counted.
+                    self.touched.add(e["path"])
+                    raise Differs(later)
                 if obj.startswith("c:"):
                     try:
                         st2 = os.stat(name, dir_fd=pfd, follow_symlinks=False)
@@ -4913,6 +5015,7 @@ class Undoer:
         try:
             src = -1
             data = None
+            later = None
             if obj.startswith("P"):
                 data = fs.pack_get(obj)
                 os.write(fd, data)
@@ -4922,6 +5025,7 @@ class Undoer:
                 except FileNotFoundError:
                     raise Refuse(self.gone_msg(e))
                 sst = os.fstat(src)
+                later = kept_later(sst, e)
                 ok = False
                 if fs.cow:
                     try:
@@ -4969,9 +5073,13 @@ class Undoer:
                     os.unlink(tmp, dir_fd=fs.sfd)
                 except OSError:
                     pass
+        self.touched.add(e["path"])
+        if later:
+            # The kept file was written after the line (a program held the old file open and went on writing): the
+            # file is put back, with those writes, and named; it is not counted as back.
+            raise Differs(later)
         self.rep["restored"] += 1
         self.rep["bytes"] += e.get("size") or 0
-        self.touched.add(e["path"])
         if e.get("stale"):
             raise Notice(STALE_WHY)
 
@@ -5615,12 +5723,14 @@ class DryUndoer(Undoer):
             raise Refuse(e.get("why") or "it was gone before a copy could be kept")
         root = (e["fs"], root_of(e["fs"], e["h"]))
         if e.get("linked") or (obj.startswith("c:") and kept_relink(e)):
-            sha = None
+            sha, later = None, None
             if e.get("linked"):
                 fd = oread(fs, fs.tag + bytes.fromhex(e["h"]))
                 if fd is not None:
                     try:
-                        n = os.fstat(fd).st_size
+                        st_ = os.fstat(fd)
+                        n = st_.st_size
+                        later = kept_later(st_, e)
                         sha = digest_fd(fd, n)
                     finally:
                         os.close(fd)
@@ -5632,6 +5742,9 @@ class DryUndoer(Undoer):
                 if e.get("drift"):
                     self.touched.add(e["path"])
                     raise Differs(DRIFT_WHY % (" (from " + time.strftime("%H:%M", time.localtime(e["drift"][1] / 1e9)) + ")"))
+                if later:
+                    self.touched.add(e["path"])
+                    raise Differs(later)
                 self.rep["restored"] += 1
                 self.rep["bytes"] += e.get("size") or 0
                 self.touched.add(e["path"])
@@ -5643,14 +5756,22 @@ class DryUndoer(Undoer):
             if e.get("stale"):
                 raise Notice(STALE_WHY)
             return
+        later = None
+        if obj.startswith("c:"):
+            try:
+                later = kept_later(os.stat(obj_path(obj), dir_fd=fs.sfd, follow_symlinks=False), e)
+            except OSError:
+                pass
         sha, n = self._sha_obj(fs, obj, e)
         self._room(fs, obj, n)                 # a new file is written: is there room for it on this disk?
         self._put(e, "file", meta, sha, n)
         self.alive[root] = True
         self.shas[root] = (sha, n)
+        self.touched.add(e["path"])
+        if later:
+            raise Differs(later)
         self.rep["restored"] += 1
         self.rep["bytes"] += e.get("size") or 0
-        self.touched.add(e["path"])
         if e.get("stale"):
             raise Notice(STALE_WHY)
 
@@ -7680,7 +7801,7 @@ def relieve(fs, need=0, coming=None):
             if isinstance(e.get("before"), str) and e["before"] and e["n"] not in gone:
                 per.setdefault(e["h"], []).append(e)
 
-    def let_go(e):
+    def let_go(e, frm=None):
         name = obj_path(e["before"])
         try:
             st = os.stat(name, dir_fd=fs.sfd, follow_symlinks=False)
@@ -7688,8 +7809,12 @@ def relieve(fs, need=0, coming=None):
         except OSError:
             return False
         journal("released", e.get("path"), None, ref=e["n"], bytes=st.st_size, fs=fs.mnt, thin=True,
-                why="the disk was nearly full")
+                why="the disk was nearly full", frm=frm, upto=e.get("t"))
         S.stats["released_early"] += 1
+        try:
+            thin_note(fs, e, frm, st.st_size)  # said by sk status and sk held from now on, not first at a go-back
+        except Exception as ex:
+            log("relieve: could not note for status that a copy was let go of", e.get("path"), repr(ex))
         return True
 
     heap = []
@@ -7708,7 +7833,7 @@ def relieve(fs, need=0, coming=None):
         if now_gap > gap + 1e-6:
             heapq.heappush(heap, (now_gap, num, h))        # a neighbour went since this was queued
             continue
-        if let_go(lst[k]):
+        if let_go(lst[k], lst[k - 1]["t"]):
             n += 1
         lst.pop(k)
     if n:
@@ -7734,7 +7859,7 @@ def relieve(fs, need=0, coming=None):
             continue
         if fs.free() + st.st_blocks * 512 < fs.floor + want:
             continue                           # even without it there would be no room: it stays
-        if let_go(e):
+        if let_go(e, lst[-2]["t"]):
             n += 1
             X.syncfs(fs.sfd)
         lst.pop()
@@ -8612,6 +8737,7 @@ def stop_clean():
         os.fsync(S.alive_fd)
     except Exception:
         pass
+    lcap_stop()                      # the system's own lease wait back (its leases are given up as we go)
     os._exit(0)
 
 
@@ -9375,6 +9501,7 @@ def request(req, uid, gids, note=None):
                 "missed_detail": missed_view((uid, gids)),
                 "noroom": noroom_view((uid, gids)), "making": making_view((uid, gids)),
                 "kept_again": again_view((uid, gids)),
+                "thinned_files": thin_view((uid, gids)),
                 "databases": adapters.db_space() if adapters and adapters.db_ready() else None,
                 "db_keep_hours": adapters.db_keep_hours() if adapters else None,
                 "low": low_view((uid, gids)) if S.fss else [],
@@ -9382,6 +9509,7 @@ def request(req, uid, gids, note=None):
                             "opens_waiting": len(GATE) + len(S.held)},
                 "unprotected": [u for u in list(S.unprot)[-200:]
                                 if uid == 0 or can_list((uid, gids), os.path.dirname(u.get("path") or "/"))][-20:],
+                "lease_wait": LCAP.view() if LCAP is not None else None,
                 "stats": dict(S.stats, leases=len(LEASE))}
     if not S.watching and cmd != "wait":
         return {"ok": False, "say": "ScriptKitty is still taking its first look at your disks. Try again in a moment (sk wait)."}
@@ -9472,7 +9600,7 @@ def request(req, uid, gids, note=None):
         hl_, more_ = public_held((uid, gids))
         return {"ok": True, "held": hl_, "held_hidden": more_, "refused": [],     # (nothing is refused for room any more)
                 "noroom": noroom_view((uid, gids)), "making": making_view((uid, gids)),
-                "kept_again": again_view((uid, gids))}
+                "kept_again": again_view((uid, gids)), "thinned_files": thin_view((uid, gids))}
     if cmd == "release":
         try:
             h = S.held.get(int(req.get("id")))
@@ -9686,6 +9814,10 @@ def wipe():
     (sk-reset does that).  Only a store that carries this computer's mark is removed (and the system disk's own,
     which nobody else can have made).  Any other .scriptkitty folder is somebody else's undo history, come in on a
     disk from another computer: left alone, and named."""
+    try:
+        X.LeaseCap(log=log).start()  # a lease wait a run that did not stop left raised: the system's own back
+    except Exception:
+        pass
     left, seen = [], set()
     for mnt, typ, root, rw in list_mounts():
         sp = os.path.join(mnt, ".scriptkitty")
@@ -9749,10 +9881,18 @@ def main():
     except Exception as e:
         LEASE_SFD = -1
         sys.stderr.write("scriptkitty: standing leases are off (%r)\n" % (e,))
-    signal.signal(signal.SIGTERM, lambda *a: (setattr(S, "stopping", True) if S is not None and S.watching else os._exit(0)))
-    signal.signal(signal.SIGINT, lambda *a: os._exit(0))
+    signal.signal(signal.SIGTERM, lambda *a: (setattr(S, "stopping", True) if S is not None and S.watching
+                                              else (lcap_stop(), os._exit(0))))
+    signal.signal(signal.SIGINT, lambda *a: (lcap_stop(), os._exit(0)))
     sys.setswitchinterval(0.0005)
     load_conf()
+    global LCAP
+    try:
+        LCAP = X.LeaseCap(ceiling=CFG["lease_wait_max_seconds"], fixed=CFG["lease_wait_seconds"], log=log)
+        LCAP.start()                 # logs the system's own value; puts back a raise a crash left behind
+    except Exception as e:
+        LCAP = None
+        log("lease wait: left as the system has it (%r)" % (e,))
     S = State()
     WHO = ProcTable()
     start_watchdog()                                  # before any thread and before the kernel hook exists
@@ -9776,6 +9916,7 @@ def main():
     sync_mounts()
     if not S.fss:
         log("no disk of a kind ScriptKitty can watch was found")
+        lcap_stop()
         sys.exit(1)
     drain()
     S.scanning = False

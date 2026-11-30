@@ -247,6 +247,17 @@ def clock(t, now=None):
     return f"{d.strftime('%b')} {d.day} {d.year} {hm}"
 
 
+def secs_span(a, b):
+    """Two moments as clock times, with seconds where the minutes alone would read the same."""
+    ca, cb = clock(a), clock(b)
+    if ca == cb:
+        try:
+            ca, cb = (dt.datetime.fromtimestamp(float(x)).strftime("%H:%M:%S") for x in (a, b))
+        except (TypeError, ValueError, OverflowError, OSError):
+            pass
+    return ca, cb
+
+
 def when(t, now=None):
     """'2 min ago' for recent things, a clock time for older ones."""
     now = now or time.time()
@@ -871,6 +882,12 @@ def cmd_status(ctx, args, with_list=False):
     if b.get("events_bytes") or b.get("settling") or b.get("opens_waiting"):
         say(st("Still catching up on recent changes. To wait for it: sk wait", "yellow"))
         say()
+
+    lw = r.get("lease_wait") if isinstance(r.get("lease_wait"), dict) else {}
+    if lw.get("raised") and lw.get("now") and lw.get("was"):
+        say(st("A program emptying a big file waits up to %s s for its copy first (the system's own %s s comes back "
+               "when ScriptKitty stops)" % (lw["now"], lw["was"]), "dim"))
+        say()
     return code
 
 
@@ -1373,6 +1390,28 @@ def print_noroom(r, st):
     for x in (r.get("kept_again") or [])[-3:]:
         say("%s is being kept again since %s. What changed in it from %s until then was not kept (there was no room on the disk)." % (
             x.get("path"), clock(x.get("t")), clock(x.get("from"))))
+        say()
+    # In-between versions let go to make room (relieve), said when it happens, not first at a go-back (E6)
+    th = r.get("thinned_files") or {}
+    trows = th.get("files") or []
+    for x in trows[-3:]:
+        if x.get("from") is not None and x.get("to") is not None:
+            a, b = secs_span(x["from"], x["to"])
+            say(st("To make room on the nearly full disk, ScriptKitty let go of the version of %s from %s to %s (%s, let go at %s)." % (
+                x.get("path"), a, b, hsize(x.get("bytes")), clock(x.get("t"))), "yellow"))
+            say("  A go-back to a moment in that time cannot put this file back as it was then. It names the file and says so.")
+        else:
+            say(st("To make room on the nearly full disk, ScriptKitty let go of an in-between version of %s (%s, at %s)." % (
+                x.get("path"), hsize(x.get("bytes")), clock(x.get("t"))), "yellow"))
+            say("  A go-back to the time that version held cannot put this file back as it was then. It names the file and says so.")
+        say()
+    more = (th.get("more") or 0) + max(0, len(trows) - 3)
+    if more:
+        say(st("  ...and %s more let go to make room (sk status --json lists them)" % plural(more, "in-between version"), "dim"))
+        say()
+    if th.get("hidden"):
+        say(st("%s let go to make room in folders you cannot look into (sudo sk status names them)." % plural(
+            th["hidden"], "in-between version was", "in-between versions were"), "dim"))
         say()
 
 

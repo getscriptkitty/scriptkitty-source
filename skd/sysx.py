@@ -3,7 +3,7 @@
 Everything OS-specific lives here so the same daemon logic can sit on another OS's facility later
 (see DESIGN.md, port map). Nothing in this file reads command text or talks to a model.
 """
-import bisect, ctypes, errno, fcntl, os, re, select, struct
+import bisect, ctypes, errno, fcntl, json, math, os, re, select, struct, threading
 
 libc = ctypes.CDLL(None, use_errno=True)
 
@@ -254,6 +254,193 @@ def readable(fds, timeout):
 def clone_file(src_fd, dst_fd):
     """Copy-on-write clone (shares blocks; costs nothing at any size). Raises OSError where unsupported."""
     fcntl.ioctl(dst_fd, FICLONE, src_fd)
+
+
+# ---- how long the system makes a program wait for a lease (limits.html line 63) -------------------------------
+LEASE_BREAK = "/proc/sys/fs/lease-break-time"
+LEASE_STATE = "/var/lib/scriptkitty/lease-break-time.json"
+COPY_RATE = "/var/lib/scriptkitty/copy-rate"
+
+
+def _num(path):
+    try:
+        with open(path) as f:
+            return int(float(f.read().split()[0]))
+    except (OSError, ValueError, IndexError, TypeError):
+        return None
+
+
+def _put(path, text, sync=False):
+    """Write a small note whole (a crash leaves the old one or the new one, never half)."""
+    tmp = path + ".new"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_CLOEXEC, 0o600)
+    try:
+        os.write(fd, text.encode())
+        if sync:
+            os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.rename(tmp, path)
+
+
+def _set_limit(path, v):
+    fd = os.open(path, os.O_WRONLY | os.O_TRUNC | os.O_CLOEXEC)
+    try:
+        os.write(fd, b"%d\n" % int(v))
+    finally:
+        os.close(fd)
+
+
+class LeaseCap:
+    """limits.html line 63.  A program that empties or cuts a big file by path (truncate, `: > f`) waits in the
+    kernel while the service copies the file first, but only up to fs.lease-break-time (45 s by default): a file
+    too big to copy in that time was lost.  While the service runs this raises that limit to what the biggest file
+    under a lease needs at the copy rate measured on this computer (x MARGIN, + EXTRA s), never past the ceiling
+    from the settings and never lower than the system's own.  The lease is given up the moment its copy is done
+    (daemon.lease_broken), so a program waits as long as the copy, not as long as the limit.
+    The system's own value is written down (fsync'd) before the first raise.  A clean stop puts it back; a start
+    that finds it written down (the run before did not stop: a crash, kill -9, a power cut) puts it back first.
+    Only a value this service set is put back: one somebody else set while it ran is left as theirs."""
+    DEFAULT_RATE = 20 << 20        # bytes a second until a copy here has been timed (a slow SD card)
+    MARGIN, EXTRA = 1.5, 5
+    RATE_MIN = 16 << 20            # copies smaller than this are too short to time
+
+    def __init__(self, ceiling=300, fixed=0, proc=LEASE_BREAK, state=LEASE_STATE, rate_path=COPY_RATE, log=None):
+        self.ceiling = max(1, int(ceiling))
+        self.fixed = max(0, int(fixed or 0))
+        self.proc, self.state, self.rate_path = proc, state, rate_path
+        self.log = log or (lambda *a: None)
+        self.was, self.sets, self.stale, self.refused, self.biggest = None, [], None, None, 0
+        r = _num(rate_path) if rate_path else None
+        self.rate = self._saved = (r if r and r > 0 else None)
+        self.lock = threading.Lock()
+
+    def now(self):
+        return _num(self.proc)
+
+    def want(self, size):
+        rate = self.rate if self.rate else self.DEFAULT_RATE
+        return min(self.ceiling, int(math.ceil(size / float(rate) * self.MARGIN)) + self.EXTRA)
+
+    def _forget(self):
+        try:
+            os.unlink(self.state)
+        except OSError:
+            pass
+
+    def start(self):
+        """The system's own value, after putting back a raise a run that did not stop left behind."""
+        with self.lock:
+            cur = self.now()
+            try:
+                with open(self.state) as f:
+                    old = json.load(f)
+            except (OSError, ValueError):
+                old = None
+            if isinstance(old, dict) and isinstance(old.get("was"), int):
+                sets = [x for x in old.get("sets") or [] if isinstance(x, int)]
+                if cur == old["was"]:
+                    self.stale = "was already back"
+                    self._forget()
+                elif cur in sets:
+                    try:
+                        _set_limit(self.proc, old["was"])
+                        self.log("lease wait: a run that did not stop left it raised to %s s; put back the system's "
+                                 "own %d s" % (cur, old["was"]))
+                        self.stale, cur = "put back", old["was"]
+                        self._forget()
+                    except OSError as e:
+                        self.stale = "could not put back"
+                        self.log("lease wait: a run that did not stop left it raised to %s s, and the system's own "
+                                 "%d s could not be put back (%r); trying again at stop" % (cur, old["was"], e))
+                        self.was, self.sets = old["was"], sets
+                        return self.was
+                else:
+                    self.stale = "left"
+                    self.log("lease wait: a run that did not stop had raised it; it is %s s now, set by somebody "
+                             "else, and is left as it is" % (cur,))
+                    self._forget()
+            self.was = cur
+            self.log("lease wait: the system's own is %s s (ScriptKitty raises it for big files up to %d s)"
+                     % (cur, self.ceiling))
+            if self.fixed:
+                self._raise(min(self.fixed, self.ceiling))
+            return cur
+
+    def need(self, size):
+        """A lease is held on a file of this size: make sure the limit gives its copy time."""
+        with self.lock:
+            if size <= self.biggest:
+                return None
+            self.biggest = size
+            if self.fixed:
+                return None
+            return self._raise(self.want(size))
+
+    def saw_copy(self, size, secs):
+        """A full copy of `size` bytes took `secs`: the rate, for the next want()."""
+        if size < self.RATE_MIN or secs <= 0:
+            return
+        with self.lock:
+            r = size / float(secs)
+            self.rate = r if not self.rate else min(r, 0.7 * self.rate + 0.3 * r)   # a slow copy counts at once
+            if self.rate_path and (not self._saved or abs(self.rate - self._saved) > 0.2 * self._saved):
+                try:
+                    _put(self.rate_path, "%d\n" % int(self.rate))
+                    self._saved = self.rate
+                except OSError:
+                    pass
+            if self.biggest and not self.fixed:
+                self._raise(self.want(self.biggest))
+
+    def _raise(self, s):
+        if self.was is None or self.refused:
+            return None
+        cur = self.now()
+        if self.sets and cur not in self.sets:
+            self.log("lease wait: somebody else set it to %s s while ScriptKitty ran; that is theirs from here on" % (cur,))
+            self.was, self.sets = cur, []
+            self._forget()
+        if cur is None or s <= max([cur, self.was] + self.sets[-1:]):
+            return None
+        try:
+            _put(self.state, json.dumps({"was": self.was, "sets": self.sets + [s]}), sync=True)
+            _set_limit(self.proc, s)
+        except OSError as e:
+            self.refused = repr(e)
+            self.log("lease wait: could not raise it to %d s (%r); it stays %s s" % (s, e, cur))
+            if not self.sets:
+                self._forget()
+            return None
+        self.sets.append(s)
+        self.log("lease wait: raised from %s s to %d s (a file of %d MB at %.0f MB/s)"
+                 % (cur, s, self.biggest >> 20, (self.rate or self.DEFAULT_RATE) / 1e6))
+        return s
+
+    def stop(self):
+        """Put the system's own value back (only if it is still one we set)."""
+        with self.lock:
+            if not self.sets:
+                return None
+            cur = self.now()
+            if cur in self.sets:
+                try:
+                    _set_limit(self.proc, self.was)
+                except OSError as e:
+                    self.log("lease wait: the system's own %s s could not be put back (%r); the next start does it"
+                             % (self.was, e))
+                    return None
+                self.log("lease wait: put back the system's own %s s" % (self.was,))
+            else:
+                self.log("lease wait: it is %s s now, set by somebody else, and is left as it is" % (cur,))
+            self.sets = []
+            self._forget()
+            return self.was
+
+    def view(self):
+        return {"was": self.was, "now": self.now(), "ceiling": self.ceiling, "fixed": self.fixed or None,
+                "raised": bool(self.sets), "rate_mb_s": round(self.rate / 1e6, 1) if self.rate else None,
+                "found_left_raised": self.stale, "refused": self.refused}
 
 
 FS_IOC_FIEMAP, FIEMAP_EXTENT_LAST, FIEMAP_EXTENT_SHARED = 0xC020660B, 0x1, 0x2000

@@ -6371,6 +6371,18 @@ class Cli:
                 problems.append((p, 'no old version was kept: ' + kept.get('why', 'unknown reason')))
         return actions, problems, left
 
+    def _drop_tmp(self, tmp, problems):
+        """Remove a go-back's own temporary `.sk-back-` file when it is there. False, with the file named in problems,
+        when it is there and could not be removed."""
+        plat = self.plat
+        if not plat.exists(tmp):
+            return True
+        ok, why = plat.remove(tmp)
+        if not ok and plat.exists(tmp):
+            problems.append((tmp, "ScriptKitty's own temporary file could not be removed: " + why))
+            return False
+        return True
+
     def _restore(self, kind, path, src, e, bm, problems, cannot_take_back):
         plat, k = self.plat, self.k
         store = plat.store_dir(path)
@@ -6385,11 +6397,20 @@ class Cli:
             return
         chosen = self._chosen(kind, src, e)
         tmp = os.path.join(os.path.dirname(path), '.sk-back-%s-%d' % (os.path.basename(path), bm))
+        # a file of this name is never this version: one left by an earlier go-back to the same bookmark that stopped
+        # part way (a full disk) would be taken as written, since plat.link counts a name already there as done
+        if not self._drop_tmp(tmp, problems):
+            problems.append((path, 'a temporary file of an earlier go-back is in its place and could not be removed'))
+            return
         ok, why = plat.link(src, tmp) if kind == 'file' else plat.copy(src, tmp)
         if not ok and kind == 'file':
+            self._drop_tmp(tmp, problems)
             ok, why = plat.copy(src, tmp)
         if not ok:
+            # a copy that ran out of room leaves what it wrote so far beside the file (limits.html, Windows: on a full
+            # disk the go-back left its own .sk-back- files behind)
             problems.append((path, 'could not write the old version next to it: ' + why))
+            self._drop_tmp(tmp, problems)
             return
         st = plat.stat_file(tmp)
         used_link = False
@@ -6414,7 +6435,11 @@ class Cli:
                 cannot_take_back.append(path)
         else:
             kept = {'how': 'absent', 'key': st[0] if st else None}
-        k._log('back', path, plat.now(), st[1] if st else 0, kept, undid=n, mark=bm)
+        try:
+            k._log('back', path, plat.now(), st[1] if st else 0, kept, undid=n, mark=bm)
+        except BaseException:           # the diary could not be written (a full disk): leave no temporary file behind
+            self._drop_tmp(tmp, problems)
+            raise
         ok, why = plat.replace(tmp, path)
         if not ok:
             if is_refusal(why):     # from the window: never write in place then
