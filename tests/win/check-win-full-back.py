@@ -169,11 +169,47 @@ def c_control():
     need(left(root), 'control: with the removal off nothing was left, so this check proves nothing')
 
 
+def raising_replace(cli):
+    """The rename of a go-back's temporary file over the file raises (an error that is not an OSError), not False."""
+    r0 = cli.plat.replace
+
+    def replace(src, dst):
+        if os.path.basename(src).startswith('.sk-back-'):
+            raise RuntimeError('the rename failed with an error that is not an OSError')
+        return r0(src, dst)
+    cli.plat.replace = replace
+
+
+def c_replace_raises():
+    """plat.replace raises at the rename: no .sk-back- file left, the file as it was, an error end."""
+    for mkw, name, before in ((inplace, 'b.txt', b'B-CHANGED!'), (deleted, 'a.txt', None)):
+        plat, k, cli, root, out, p, n = mkw('replace-raises-' + name)
+        raising_replace(cli)
+        rc, ex = run(cli, n)
+        need(ex is not None or rc != 0, '%s: the go-back ended with success though the rename raised: %s' % (name, out))
+        need(not left(root), '%s: temporary files left beside it: %s' % (name, left(root)))
+        if before is None:
+            need(not os.path.exists(p), '%s: it is there though the rename raised' % name)
+        else:
+            need(rd(p) == before, '%s: changed though the rename raised: %r' % (name, rd(p)))
+
+
+def c_replace_raises_control():
+    """CONTROL: with the removal off, a rename that raises does leave the temporary file (the row above can fail)."""
+    plat, k, cli, root, out, b, n = inplace('replace-raises-control')
+    raising_replace(cli)
+    cli._drop_tmp = lambda tmp, problems: True
+    run(cli, n)
+    need(left(root), 'control: with the removal off nothing was left, so the row above proves nothing')
+
+
 CHECKS = [('full disk, file edited in place: no .sk-back- file left, named, error end', c_full_inplace),
           ('full disk, deleted file: no .sk-back- file left, named, error end', c_full_deleted),
           ('diary write fails before the rename: no .sk-back- file left, file as it was', c_diary_full),
           ('a .sk-back- file already there is never what is put back', c_stale_never_put_back),
-          ('CONTROL: with the removal off the half-written file is left', c_control)]
+          ('CONTROL: with the removal off the half-written file is left', c_control),
+          ('the rename over the file raises: no .sk-back- file left, file as it was, error end', c_replace_raises),
+          ('CONTROL: with the removal off a rename that raises leaves the temporary file', c_replace_raises_control)]
 
 if __name__ == '__main__':
     ok = bad = 0

@@ -1646,10 +1646,17 @@ class _PosixAt:
 
     def open_file(self, fd, name, how):
         nb = getattr(os, 'O_NONBLOCK', 0)        # a pipe put in the way must not hang the service
-        flags = {'read': os.O_RDONLY | nb, 'write': os.O_WRONLY | nb,
+        flags = {'read': os.O_RDONLY | nb, 'read-quiet': os.O_RDONLY | nb, 'write': os.O_WRONLY | nb,
                  'create': os.O_WRONLY | os.O_CREAT | os.O_EXCL}[how] | self.NOFOLLOW
+        h = None
+        if how == 'read-quiet' and getattr(os, 'O_NOATIME', 0):
+            try:                                 # a read that leaves the last-access time as it is (owner or root only)
+                h = os.open(name, flags | os.O_NOATIME, 0o644, dir_fd=fd)
+            except OSError:
+                h = None
         try:
-            h = os.open(name, flags, 0o644, dir_fd=fd)
+            if h is None:
+                h = os.open(name, flags, 0o644, dir_fd=fd)
         except OSError as e:
             raise self._err(e, fd, name)
         if not statmod.S_ISREG(os.fstat(h).st_mode):
@@ -1668,8 +1675,8 @@ class _PosixAt:
     def truncate(self, h):
         os.ftruncate(h, 0)
 
-    def set_times(self, h, atime_ns, mtime_ns):
-        try:
+    def set_times(self, h, atime_ns, mtime_ns, created_ns=None):
+        try:                                     # no creation time can be set here; Windows sets it (_NtAt)
             os.utime(h, ns=(atime_ns, mtime_ns))
         except (OSError, NotImplementedError):
             pass
@@ -2176,6 +2183,22 @@ class _NtAt:
         return self._check(h, True)
 
     def open_file(self, parent, name, how):
+        if how == 'read-quiet':
+            # a read that leaves the file's last-access time as it is: the check of what a put-back wrote reads it,
+            # and NTFS would set it to now (limits.html, Windows: a file that comes back does not get its old last-access
+            # time back). LastAccessTime -1 in FILE_BASIC_INFORMATION: not updated for the rest of this handle.
+            try:
+                h = self._open(parent, name, self.FILE_READ_DATA | self.FILE_READ_ATTRIBUTES | self.FILE_WRITE_ATTRIBUTES |
+                               self.SYNCHRONIZE, 7, self.FILE_OPEN, self.FILE_NON_DIRECTORY_FILE)
+            except _WouldBreakOplock:
+                raise
+            except OSError:
+                return self.open_file(parent, name, 'read')     # no right to write attributes: a plain read
+            h = self._check(h, False)
+            b = self.BASIC()                      # 0 = leave as it is
+            b.LastAccessTime = -1
+            self._set(h, self.FileBasicInformation, b)      # best effort
+            return h
         if how == 'read':
             h = self._open(parent, name, self.FILE_READ_DATA | self.FILE_READ_ATTRIBUTES | self.SYNCHRONIZE, 7,
                            self.FILE_OPEN, self.FILE_NON_DIRECTORY_FILE)
@@ -2216,18 +2239,21 @@ class _NtAt:
         if st != 0:
             raise self._status(st)
 
-    def set_times(self, h, atime_ns, mtime_ns):
+    def set_times(self, h, atime_ns, mtime_ns, created_ns=None):
         b = self.BASIC()                      # 0 = leave as it is
         b.LastAccessTime = atime_ns // 100 + 116444736000000000
         b.LastWriteTime = mtime_ns // 100 + 116444736000000000
+        if created_ns:                        # a put-back keeps the old version's creation time too (limits.html, Windows)
+            b.CreationTime = created_ns // 100 + 116444736000000000
         self._set(h, self.FileBasicInformation, b)      # best effort, as copy2's times are
 
     def times(self, h):
-        """(access ns, last-write ns) of an open file (FILE_BASIC_INFO, class 0), or None."""
+        """(access ns, last-write ns, creation ns) of an open file (FILE_BASIC_INFO, class 0), or None."""
         b = self.BASIC()
         if not self.k.GetFileInformationByHandleEx(h, 0, self.c.byref(b), self.c.sizeof(b)):
             return None
-        return (b.LastAccessTime - 116444736000000000) * 100, (b.LastWriteTime - 116444736000000000) * 100
+        return ((b.LastAccessTime - 116444736000000000) * 100, (b.LastWriteTime - 116444736000000000) * 100,
+                (b.CreationTime - 116444736000000000) * 100 if b.CreationTime else None)
 
     def sync(self, h):
         self.k.FlushFileBuffers(h)
@@ -2635,10 +2661,12 @@ class InProfile:
             if path in self._shadow:
                 base, inprof = self._shadow[path]
                 ph, pn = self._parent(inprof, base=base)
+                how = 'read'                    # a shadow copy is read-only: its times never move
             else:
                 ph, pn = self._parent(path)
+                how = 'read-quiet'              # the check of a put-back leaves its last-access time as put back
             try:
-                rh = at.open_file(ph, pn, 'read')
+                rh = at.open_file(ph, pn, how)
             finally:
                 at.close(ph)
         except OSError:
@@ -2676,7 +2704,7 @@ class InProfile:
             else:
                 rf = open(src, 'rb')
                 st = os.fstat(rf.fileno())
-                times = (st.st_atime_ns, st.st_mtime_ns)
+                times = (st.st_atime_ns, st.st_mtime_ns, getattr(st, 'st_birthtime_ns', None))
                 read = rf.read
             if self._mine(dst):
                 ph, pn = self._parent(dst, make=create)
@@ -6440,7 +6468,11 @@ class Cli:
         except BaseException:           # the diary could not be written (a full disk): leave no temporary file behind
             self._drop_tmp(tmp, problems)
             raise
-        ok, why = plat.replace(tmp, path)
+        try:
+            ok, why = plat.replace(tmp, path)
+        except BaseException:           # a rename that raised (not one that said False) leaves no temporary file either
+            self._drop_tmp(tmp, problems)
+            raise
         if not ok:
             if is_refusal(why):     # from the window: never write in place then
                 plat.remove(tmp)
@@ -6450,8 +6482,10 @@ class Cli:
                 plat.remove(tmp)
                 problems.append((path, 'it is open in another program that does not allow replacing it: ' + why))
                 return
-            ok, why = plat.overwrite(tmp, path)
-            plat.remove(tmp)
+            try:
+                ok, why = plat.overwrite(tmp, path)
+            finally:                    # raised or not, the temporary file goes
+                self._drop_tmp(tmp, problems)
             if not ok:
                 problems.append((path, 'it is open in another program and could not be written: ' + why))
                 return
