@@ -57,8 +57,9 @@ KNOWN LIMITS (read in the code, not measured)
     The open asks for the oplock in the same step (FILE_OPEN_REQUIRING_OPLOCK), so a rename that comes first waits for it.
     And the watcher lets go of the file as soon as its link is made (Platform.held reads what the line needs at the look;
     Watcher._seen_file calls let_go): while we hold it, a rename over it waits for the guard thread, which needs the GIL.
-    Not guarded: a file another program still holds open for writing (no oplock is granted then; we let go and look again,
-    20 times 5 ms apart, then keep the handle as before), and the by-name reads (os.stat, os.path.exists) other paths make.
+    Not guarded: the by-name reads (os.stat, os.path.exists) other paths make. A file another program still holds open
+    for writing gets no oplock; the watcher lets go of it and looks again a moment later (Keeper.writing), and keeps an
+    unguarded handle only after WRITING_SECS, or when something else about the file comes first (item 2, 28 Nov).
 
 NOT TESTED  (nothing here has ever run on Windows; "compiles and the fake-platform checks pass" is
 all that is claimed. Everything below was written from memory and may be wrong.)
@@ -372,6 +373,14 @@ def write_json_atomic(dst, obj, **kw):
 
 
 Held = collections.namedtuple('Held', 'dir key size link')
+# Platform.held(busy_ok=True): a program still has the file open for writing, and our look let go of it (Keeper.writing)
+STILL_WRITTEN = 'still written'
+STILL_WRITTEN_WORDS = 'a program still has the file open for writing, so ScriptKitty let go and looks again in a moment'
+
+
+class StillWritten(OSError):
+    """_NtAt.meta(plain_last=False): no oplock was granted on any try (a program still has the file open for writing),
+    and no handle is kept."""
 
 
 def when_words(t):
@@ -804,24 +813,30 @@ class Platform:
             at.close(h)
 
     @contextlib.contextmanager
-    def held(self, root, path):
+    def held(self, root, path, busy_ok=False, name_as=None):
         """What is at path now, reached from root without links: None (gone, a link or junction, or not reachable
-        that way), else Held(dir, key, size, link) valid inside the with."""
+        that way), else Held(dir, key, size, link) valid inside the with. busy_ok: STILL_WRITTEN instead, with no handle
+        kept, when a program still has the file open for writing (the watcher's look, which can wait: Keeper._seen).
+        name_as: the readings the line needs are kept under this name (the event's, when a rename has moved the file
+        since: Keeper._writing_before)."""
         at = self._at()
         h = m = None
         got = None
+        name = path if name_as is None else name_as
         try:
             try:
                 h = self._reach(at, root, os.path.dirname(os.path.normpath(path)))
-                kind, m = at.meta(h, os.path.basename(os.path.normpath(path)))
+                kind, m = at.meta(h, os.path.basename(os.path.normpath(path)), plain_last=not busy_ok)
                 if kind == 'dir':
                     got = Held(True, None, 0, None)
                 else:
                     key, size = at.key(m)
                     got = Held(False, key, size, self._linker(at, m))
+            except StillWritten:
+                got = STILL_WRITTEN if busy_ok else None
             except (OSError, ValueError):
                 got = None
-            if got is not None and not got.dir and self.is_windows:
+            if got is not None and got is not STILL_WRITTEN and not got.dir and self.is_windows:
                 # What the line needs about the file is read now, through the held (guarded) handle, once: last-write
                 # time, change time, USN, owner. Platform.mtime, ctime_usn and owner_of answer from this while held, so
                 # nothing opens the file a second time by its name, and the watcher can let go of the file (let_go) as
@@ -834,13 +849,13 @@ class Platform:
                     if cell[0] is not None:
                         at.close(cell[0])
                         cell[0] = None
-                self._held_now[os.path.normcase(os.path.normpath(path))] = {
+                self._held_now[os.path.normcase(os.path.normpath(name))] = {
                     'mt': None if b is None else b[0], 'ct': None if b is None else b[1], 'usn': at.usn(m),
                     'owner': at.owner(m), 'release': release}
                 m = cell
             yield got
         finally:
-            self._held_now.pop(os.path.normcase(os.path.normpath(path)), None)
+            self._held_now.pop(os.path.normcase(os.path.normpath(name)), None)
             if isinstance(m, list):
                 if m[0] is not None:
                     at.close(m[0])
@@ -1684,8 +1699,9 @@ class _PosixAt:
         with os.scandir(fd) as it:
             return [(e.name, e.is_dir(follow_symlinks=False)) for e in it]
 
-    def meta(self, fd, name):
-        """('dir', None) or ('file', a handle to link from) for what is at name; a link is Refused."""
+    def meta(self, fd, name, plain_last=True):
+        """('dir', None) or ('file', a handle to link from) for what is at name; a link is Refused. (plain_last: as
+        _NtAt.meta's; nothing here waits on a writer.)"""
         try:
             st = os.stat(name, dir_fd=fd, follow_symlinks=False)
         except OSError as e:
@@ -1732,10 +1748,11 @@ class _Guarded:
     it (someone renames over the file, deletes it, or writes to it) the guard thread closes it (_OplockGuard). Every use
     goes through _NtAt._use under the guard's lock, so a handle the guard closed is never used again (its number could
     already name another file)."""
-    __slots__ = ('h', 'closed', 'ev', 'bufs')
+    __slots__ = ('h', 'closed', 'ev', 'bufs', 'full')
 
     def __init__(self, h):
         self.h, self.closed, self.ev, self.bufs = h, False, None, None
+        self.full = False              # not guarded because every waiter was full (not because of a writer)
 
 
 class _OplockGuard:
@@ -1746,10 +1763,13 @@ class _OplockGuard:
     rename-overs 0 to 30 ms after a write were denied. A handle that carries a Read-Handle oplock is different: the rename
     breaks the oplock, waits until the handle is closed, then goes through (10 of 10, under 1 ms). This is how Windows'
     own indexer keeps a file open without getting in anyone's way.
-    One thread waits on the oplock requests of every guarded handle (at most 63 at once; past that a handle is not guarded
-    and behaves as before) and closes a handle whose oplock broke. The overlapped buffers live until Windows completes the
-    request, a break or the cancel a close causes."""
-    MAX = 63
+    Waiter threads wait on the oplock requests of the guarded handles and close a handle whose oplock broke. One thread
+    waits on at most 63 (WaitForMultipleObjects takes 64 handles, one of them its wake event); when every one is full a
+    new one starts, up to WAITERS of them (2,016 handles). Past that a handle is not guarded and behaves as before (once
+    63 were: item 2, 28 Nov; a folder of new files copied in at once held more). The overlapped buffers live until
+    Windows completes the request, a break or the cancel a close causes."""
+    MAX = 63                               # requests one waiter thread waits on
+    WAITERS = 32                           # waiter threads at most
     FSCTL_REQUEST_OPLOCK = 0x00090240
     LEVEL_RH = 0x1 | 0x2                   # OPLOCK_LEVEL_CACHE_READ | OPLOCK_LEVEL_CACHE_HANDLE
     FLAG_REQUEST = 0x1                     # REQUEST_OPLOCK_INPUT_FLAG_REQUEST
@@ -1774,45 +1794,70 @@ class _OplockGuard:
         k.DeviceIoControl.restype = wintypes.BOOL
         self.HANDLE = wintypes.HANDLE
         self.lock = threading.Lock()
-        self.live = {}                     # event handle -> _Guarded, while its oplock request is pending
-        self.wake = k.CreateEventW(None, False, False, None)
-        self.thread = None
+        # each waiter: 'live' event handle -> _Guarded while its oplock request is pending, 'n' its slots taken (placed or
+        # being placed), 'wake' its wake event, 'thread' its thread (started with its first request)
+        self.waiters = []
         self.stats = {'granted': 0, 'not_granted': 0, 'broken': 0, 'full': 0}
+
+    def _slot(self):
+        """Under self.lock: a waiter with room, one of its slots taken, or None (WAITERS are full, or no event)."""
+        for w in self.waiters:
+            if w['n'] < self.MAX:
+                w['n'] += 1
+                return w
+        if len(self.waiters) >= self.WAITERS:
+            return None
+        wake = self.k.CreateEventW(None, False, False, None)
+        if not wake:
+            return None
+        w = {'live': {}, 'n': 1, 'wake': wake, 'thread': None}
+        self.waiters.append(w)
+        return w
 
     def guard(self, h):
         """-> a _Guarded for handle h (an asynchronous handle: opened without FILE_SYNCHRONOUS_IO_*). Without a granted
-        oplock (another program holds the file open for writing, or 63 are already guarded) the handle is still returned
-        wrapped, unguarded, exactly as before this change."""
+        oplock (another program holds the file open for writing, or WAITERS * MAX are already guarded: .full) the handle
+        is still returned wrapped, unguarded, exactly as before this change."""
         c, k = self.c, self.k
         g = _Guarded(h)
         with self.lock:
-            if len(self.live) >= self.MAX:
+            w = self._slot()
+            if w is None:
                 self.stats['full'] += 1
+                g.full = True
                 return g
-        ev = k.CreateEventW(None, True, False, None)
-        if not ev:
-            return g
-        ov = c.create_string_buffer(32)                        # OVERLAPPED (x64): hEvent at 24
-        c.memmove(c.addressof(ov) + 24, c.byref(c.c_void_p(ev)), 8)
-        inb = c.create_string_buffer(struct.pack('<HHII', 1, 12, self.LEVEL_RH, self.FLAG_REQUEST), 12)
-        outb = c.create_string_buffer(struct.pack('<HH', 1, 24), 24)
-        ok = k.DeviceIoControl(h, self.FSCTL_REQUEST_OPLOCK, inb, 12, outb, 24, None, ov)
-        err = c.get_last_error()
-        if ok or err != self.ERROR_IO_PENDING:
-            # not granted (STATUS_OPLOCK_NOT_GRANTED and the like), or completed at once: nothing is pending on ev
-            k.CloseHandle(ev)
+        placed = False
+        try:
+            ev = k.CreateEventW(None, True, False, None)
+            if not ev:
+                return g
+            ov = c.create_string_buffer(32)                        # OVERLAPPED (x64): hEvent at 24
+            c.memmove(c.addressof(ov) + 24, c.byref(c.c_void_p(ev)), 8)
+            inb = c.create_string_buffer(struct.pack('<HHII', 1, 12, self.LEVEL_RH, self.FLAG_REQUEST), 12)
+            outb = c.create_string_buffer(struct.pack('<HH', 1, 24), 24)
+            ok = k.DeviceIoControl(h, self.FSCTL_REQUEST_OPLOCK, inb, 12, outb, 24, None, ov)
+            err = c.get_last_error()
+            if ok or err != self.ERROR_IO_PENDING:
+                # not granted (STATUS_OPLOCK_NOT_GRANTED and the like), or completed at once: nothing is pending on ev
+                k.CloseHandle(ev)
+                with self.lock:
+                    self.stats['not_granted'] += 1
+                return g
+            g.ev, g.bufs = ev, (ov, inb, outb)
             with self.lock:
-                self.stats['not_granted'] += 1
+                w['live'][ev] = g
+                placed = True
+                self.stats['granted'] += 1
+                if w['thread'] is None:
+                    w['thread'] = threading.Thread(target=self._run, args=(w,), daemon=True,
+                                                   name='sk-oplock-guard-%d' % self.waiters.index(w))
+                    w['thread'].start()
+            k.SetEvent(w['wake'])
             return g
-        g.ev, g.bufs = ev, (ov, inb, outb)
-        with self.lock:
-            self.live[ev] = g
-            self.stats['granted'] += 1
-            if self.thread is None:
-                self.thread = threading.Thread(target=self._run, daemon=True, name='sk-oplock-guard')
-                self.thread.start()
-        k.SetEvent(self.wake)
-        return g
+        finally:
+            if not placed:
+                with self.lock:
+                    w['n'] -= 1            # its slot was not used
 
     def close(self, g):
         """Our own close: the pending request is cancelled by it, and the thread frees the buffers when it completes."""
@@ -1821,12 +1866,12 @@ class _OplockGuard:
                 g.closed = True
                 self.k.CloseHandle(g.h)
 
-    def _run(self):
+    def _run(self, w):
         k = self.k
         while True:
             with self.lock:
-                evs = list(self.live)[:self.MAX]
-            arr = (self.HANDLE * (len(evs) + 1))(self.wake, *evs)
+                evs = list(w['live'])[:self.MAX]
+            arr = (self.HANDLE * (len(evs) + 1))(w['wake'], *evs)
             r = k.WaitForMultipleObjects(len(evs) + 1, arr, False, 0xFFFFFFFF)
             if r == 0:
                 continue                   # a new handle to watch
@@ -1835,11 +1880,13 @@ class _OplockGuard:
                 continue
             ev = evs[r - 1]
             with self.lock:
-                g = self.live.pop(ev, None)
-                if g is not None and not g.closed:
-                    g.closed = True        # the oplock broke: someone wants the file; step aside now
-                    k.CloseHandle(g.h)
-                    self.stats['broken'] += 1
+                g = w['live'].pop(ev, None)
+                if g is not None:
+                    w['n'] -= 1
+                    if not g.closed:
+                        g.closed = True    # the oplock broke: someone wants the file; step aside now
+                        k.CloseHandle(g.h)
+                        self.stats['broken'] += 1
             if g is not None:
                 g.bufs = None
             k.CloseHandle(ev)
@@ -1849,6 +1896,10 @@ _GUARD = {'g': None, 'lock': threading.Lock()}
 # _NtAt.meta: how often, and how far apart, a look that got no oplock (the writer still had the file open) is tried again
 OPLOCK_TRIES = 20
 OPLOCK_WAIT = 0.005
+# Keeper.writing: a look that let go because the writer still had the file open is tried again WRITING_AGAIN later; after
+# WRITING_SECS it keeps its handle unguarded, as every look did before (a program that holds a file open for ever, a log)
+WRITING_SECS = 2.0
+WRITING_AGAIN = 0.25
 # NtCreateFile's FILE_OPEN_REQUIRING_OPLOCK: the open and the oplock request are one step. Without it, a rename-over that
 # lands between our open and our oplock request (two ctypes calls, and the GIL between them) was still denied: an agent
 # renaming over one file in a loop while the watcher looked at it, 247 of 1,890 denied (VM 118, 11-24, rostress A). With it
@@ -2229,35 +2280,44 @@ class _NtAt:
                     break
                 off += nxt
 
-    def meta(self, parent, name):
+    def meta(self, parent, name, plain_last=True):
         """('dir', None) or ('file', handle) for what is at name, opened itself (no data access, so a program that
         holds it open does not stop it). A junction or symbolic link is Refused; a cloud placeholder is a file, as
         os.lstat has it.
         The handle is asynchronous and guarded (_OplockGuard): any open handle makes a program's rename over the file fail
         with access denied, so ours carries a Read-Handle oplock and is closed the moment a rename, delete or write wants
-        the file. Use it only through key, link, basic and usn (they go through _use)."""
+        the file. Use it only through key, link, basic and usn (they go through _use).
+        plain_last=False (the watcher's look, Platform.held busy_ok): when no try got an oplock, StillWritten, and no
+        handle is kept; the watcher looks again later (Keeper.writing)."""
         # A Read-Handle oplock is not granted while a program still has the file open for writing (its write's event can
         # reach us before it closes the file). Then our handle would be unguarded at the moment that program, done
-        # writing, renames over the file. So we let go and look again a moment later, OPLOCK_TRIES times; only after
-        # that is the handle kept unguarded, as every handle was before.
+        # writing, renames over the file. So we let go and look again a moment later, OPLOCK_TRIES times; then the
+        # watcher's look lets go for good (StillWritten) and tries again later, and any other look keeps the handle
+        # unguarded, as every handle was before.
         # The open asks for the oplock in the same step (FILE_OPEN_REQUIRING_OPLOCK): a rename that comes before guard()
         # has asked waits for it instead of being denied. Where our open would break another program's oplock, Windows
         # refuses it rather than break it; we wait and look again, and the last try opens plainly, as before this change.
         guard = _oplock_guard()
+        h = None
         for n in range(OPLOCK_TRIES):
             last = n == OPLOCK_TRIES - 1
+            plain = last and plain_last
             # READ_CONTROL: the owner is read through this handle too (Platform.owner_of); it has no share-mode effect
             try:
                 raw = self._open(parent, name, self.FILE_READ_ATTRIBUTES | self.FILE_WRITE_ATTRIBUTES | self.READ_CONTROL |
-                                 self.SYNCHRONIZE, 7, self.FILE_OPEN, 0 if last else FILE_OPEN_REQUIRING_OPLOCK, sync=False)
+                                 self.SYNCHRONIZE, 7, self.FILE_OPEN, 0 if plain else FILE_OPEN_REQUIRING_OPLOCK, sync=False)
             except _WouldBreakOplock:
                 time.sleep(OPLOCK_WAIT)
                 continue
             h = guard.guard(raw)              # at once: until it has asked, a rename over the file waits
-            if h.ev is not None or last:
-                break
+            if h.ev is not None or plain or h.full:
+                break                         # (full: no writer in the way, only no room; trying again would not help)
             self.close(h)
-            time.sleep(OPLOCK_WAIT)
+            h = None
+            if not last:
+                time.sleep(OPLOCK_WAIT)
+        if h is None:
+            raise StillWritten(errno.EBUSY, STILL_WRITTEN_WORDS)
         try:
             with self._use(h) as hh:
                 a, tag = self._attrs(hh)
@@ -3008,6 +3068,7 @@ class Keeper:
         self.refs = {}         # kept ref path -> last diary time that names it
         self.known = {}        # path -> (t, size, last-write ns or None): how ScriptKitty last saw the file (see _late_check)
         self.held_rm = {}      # path -> (event t, when held): a REMOVED that may be our own put-back's rename-over (_hold_removed)
+        self.writing = {}      # path -> {t, kind, since, next}: a look waiting while a program writes the file (_writing_before)
         self._tail_cache = (None, [])
         self._next_prune = 0
         self._held_said = {}   # vol -> how many of ours past the keep time were last said to stay (tick)
@@ -3178,12 +3239,13 @@ class Keeper:
                 except queue.Empty:
                     break
             if not batch:
-                return
+                break
             self.lag.start(batch)
             try:
                 self.handle(batch)
             finally:
                 self.lag.done()
+        self._writing_before(force=True)        # the go-back needs their lines now: looked at plainly, as before item 2
 
     def shadow_before(self, vol, t):
         best = None
@@ -3215,6 +3277,10 @@ class Keeper:
             if n % 100 == 0:
                 self.beat.stamp()            # a big batch is still moving: say so (see Beat)
             act, path, t = ev
+            if self.writing and act not in (ADDED, MODIFIED, RENAMED_OLD):
+                # a look still waiting on this path is made first, plainly (another change to it is covered by that look,
+                # _seen; a rename's old name waits for its new name, below)
+                self._writing_before(None if act == 'overflow' else path, force=True)
             if act == 'overflow':
                 self._flush_held()
                 self.rescan(path, t)
@@ -3223,17 +3289,21 @@ class Keeper:
                 self._flush_held(path)       # anything else about a held path: the REMOVED was the person's after all
             if act == RENAMED_OLD:
                 if old:
+                    self._writing_before(old[0], force=True)
                     self._gone(old[0], old[1], 'moved out of the folders ScriptKitty keeps')
                 old = (path, t)
                 continue
             if act == RENAMED_NEW and old:
                 o, old = old, None
                 if skipped(path):
+                    self._writing_before(o[0], force=True)
                     self._gone(o[0], o[1], 'moved to a folder ScriptKitty does not keep')
                 else:
+                    self._writing_before(o[0], force=True, moved_to=path)    # looked at where it is now, its line as it was
                     self._renamed(o[0], path, t)
                 continue
             if old:
+                self._writing_before(old[0], force=True)
                 self._gone(old[0], old[1], 'moved out of the folders ScriptKitty keeps')
                 old = None
             if skipped(path):
@@ -3246,8 +3316,10 @@ class Keeper:
             elif act == MODIFIED:
                 self._seen(path, t, 'modified')
         if old:
+            self._writing_before(old[0], force=True)
             self._gone(old[0], old[1], 'moved out of the folders ScriptKitty keeps')
         self._flush_held(older=self.HOLD_SECS)
+        self._writing_before()
 
     # --- the REMOVED Windows reports for our own put-back's rename-over (examiner finding 1, 2026-11-16)
     # A put-back writes `.sk-back-<name>-<mark>` and renames it over the file (Cli._restore, plat.replace). Windows reports
@@ -3293,6 +3365,43 @@ class Keeper:
             t, _ = self.held_rm.pop(p)
             self._gone(p, t, '')
 
+    # --- a look that waits while a program still has the file open for writing (item 2, 28 Nov)
+    # Windows grants no Read-Handle oplock while another program has the file open for writing, and that program's write
+    # is often reported before it closes the file. Our look then kept its handle unguarded (after OPLOCK_TRIES tries 5 ms
+    # apart), and that program's rename over the file the moment it was done was denied (_OplockGuard's why). Now such a
+    # look lets go at once and waits here: it is tried again WRITING_AGAIN later (each tick). Further changes reported
+    # while it waits are covered by it: one line, at the first change's own time, for the file as it is once the program
+    # lets go (a write in many pieces is reported many times; looked at late, each would read the same end). Anything
+    # else about the path (a rename, a delete, its folder moved, an overflow, a go-back's catch_up, the service stopping)
+    # has it looked at first, plainly; so does a look that has waited WRITING_SECS. The cost: two saves within one wait
+    # are one line, and a go-back to a time between them gives the file as before the first.
+    def _writing_before(self, path=None, force=False, moved_to=None):
+        """Try again the looks waiting on `path` and anything under it, or on every path. force: look now, plainly.
+        moved_to: `path` was just renamed to this; each file is looked at there, its line written as the event's."""
+        if not self.writing:
+            return
+        if path is None:
+            pick = list(self.writing)
+        else:
+            low, pre = path.lower(), path.lower().rstrip('\\/') + os.sep
+            pick = [p for p in self.writing if p.lower() == low or p.lower().startswith(pre)]
+        for p in pick:
+            self._writing_try(p, force, None if moved_to is None or path is None else moved_to + p[len(path):])
+
+    def _writing_try(self, path, force=False, at=None):
+        b = self.writing.pop(path, None)
+        if b is None:
+            return
+        now = self.plat.now()
+        force = force or now - b['since'] >= WRITING_SECS
+        if not force and now < b['next']:
+            self.writing[path] = b
+            return
+        self._seen(path, b['t'], b['kind'], late=force, at=at)
+        nb = self.writing.get(path)
+        if nb is not None:                     # still written: it waits again, from when it was first found so
+            nb['since'] = b['since']
+
     def _tail(self):
         """The diary's tail, read again only when the diary has grown (a put-back of thousands of files asks per file)."""
         try:
@@ -3303,11 +3412,20 @@ class Keeper:
             self._tail_cache = (size, self.diary.tail())
         return self._tail_cache[1]
 
-    def _seen(self, path, t, kind):
-        root = self._root_of(path)
+    def _seen(self, path, t, kind, late=False, at=None):
+        """late: looked at plainly even if a program still has the file open for writing (_writing_before). at: where the
+        file is now, when a rename has moved it since this event; its line is still written for `path`."""
+        if not late and path in self.writing:
+            return                  # the look that waits on the writer covers this change too (_writing_before)
+        at = path if at is None else at
+        root = self._root_of(at)
         if root is None:
             return
-        with self.plat.held(root, path) as got:
+        with self.plat.held(root, at, busy_ok=not late, name_as=path) as got:
+            if got is STILL_WRITTEN:
+                now = self.plat.now()
+                self.writing[path] = {'t': t, 'kind': kind, 'since': now, 'next': now + WRITING_AGAIN}
+                return
             if got is None:
                 # gone, or a link or junction, or reachable only through one. Gone and never seen: the loop was behind (break
                 # case 9d: 20,100 files made and deleted before it reached them had no line at all, and the go-back said ok).
@@ -3326,8 +3444,8 @@ class Keeper:
                 return
             if got.dir:
                 if kind == 'added':
-                    for p, key, size, link in self.plat.walk(root, path):
-                        self._seen_file(p, t, 'added', key, size, link)
+                    for p, key, size, link in self.plat.walk(root, at):
+                        self._seen_file(path + p[len(at):], t, 'added', key, size, link)
                 return
             self._seen_file(path, t, kind, got.key, got.size, got.link)
 
@@ -3926,6 +4044,7 @@ class Keeper:
     def tick(self, now=None):
         now = self.plat.now() if now is None else now
         self._flush_held(older=self.HOLD_SECS)    # a held REMOVED with no put-back rename behind it is the person's delete
+        self._writing_before()                    # looks waiting on a writer: tried again when due (item 2)
         vols = self.volumes()
         # W41: the loop waits for looks at most LIST_WAIT in a tick, this look and make_copy's together; a look that answers
         # later (it runs on its own thread) is judged here at a later tick, once
@@ -5294,6 +5413,10 @@ def serve(plat, cfg):
         pass
     finally:
         stop.set()
+        try:
+            k._writing_before(force=True)       # looks still waiting on a writer get their lines before the service ends
+        except Exception:
+            pass
 
 
 # ---------------------------------------------------------------------------------------------

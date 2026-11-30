@@ -138,7 +138,7 @@ os.close(nfd)
 
 # P5: hide the store under an empty mount; keep working through the directory fd we already hold
 h2 = BASE + "/data/hid.bin"; open(h2, "wb").write(b"hidden-test")
-X.mount_tmpfs_over(BASE + "/store")
+X.mount_tmpfs_over(BASE + "/store", fd=store_fd)
 visible = os.listdir(BASE + "/store")
 try:
     X.linkat(X.AT_FDCWD, h2, store_fd, "obj-hidden"); ok = True
@@ -149,7 +149,7 @@ say("P5a store covered by an empty mount: nothing visible by path", visible == [
 say("P5b still writable through the held directory fd (second name made across the cover)", ok is True and "obj-hidden" in inside, f"{ok} {inside}")
 r = subprocess.run(["rm", "-rf", BASE + "/store"], capture_output=True, text=True)
 say("P5c 'rm -rf' of the store path as root does not reach it", "obj-hidden" in os.listdir(store_fd), (r.stderr.strip() or "rm said nothing")[:80])
-X.umount(BASE + "/store")
+X.umount(BASE + "/store", fd=store_fd)
 
 # P8: clone support per filesystem
 for mnt in ("/", "/vol/btrfs", "/vol/xfs"):

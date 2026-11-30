@@ -3,7 +3,7 @@
 Everything OS-specific lives here so the same daemon logic can sit on another OS's facility later
 (see DESIGN.md, port map). Nothing in this file reads command text or talks to a model.
 """
-import ctypes, errno, fcntl, os, select, struct
+import ctypes, errno, fcntl, os, re, select, struct
 
 libc = ctypes.CDLL(None, use_errno=True)
 
@@ -569,16 +569,160 @@ def need_bytes(st):
     return min(st.st_size, st.st_blocks * 512)
 
 
+def _data_spans(fd, size, off=0):
+    """The stretches of fd from off up to size that hold data, as (start, end); all of it where the disk cannot say."""
+    spans = []
+    while off < size:
+        try:
+            d = os.lseek(fd, off, os.SEEK_DATA)
+        except OSError as e:
+            if e.errno == errno.ENXIO:
+                break                          # nothing but emptiness from here to the end
+            spans.append((off, size))          # this disk cannot say where the data is: all the rest
+            break
+        if d >= size:
+            break
+        try:
+            h = min(os.lseek(fd, d, os.SEEK_HOLE), size)
+        except OSError:
+            h = size
+        if h <= d:                             # it changed under us: take the rest as it comes
+            h = size
+        spans.append((d, h))
+        off = h
+    return spans
+
+
 def _empty_range(fd, off, n):
-    """Make this stretch of an existing file read as empty, giving its room back where the disk can."""
+    """Make this stretch of an existing file read as empty, giving its room back where the disk can.  Where it
+    cannot punch a hole (ext2, ext3, vfat), zeros are written only over what holds data: a hole there already reads
+    as empty, and writing zeros into it would take room the go-back has not counted (gate, 29 Nov)."""
     end = min(off + n, os.fstat(fd).st_size)
     if end <= off:
         return                                 # past its end: setting the length afterwards does it
     if libc.fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, off, end - off) == 0:
         return
     z = bytes(1 << 20)
-    while off < end:
-        off += os.pwrite(fd, z[:min(len(z), end - off)], off)
+    for d, h in _data_spans(fd, end, off):
+        while d < h:
+            d += os.pwrite(fd, z[:min(len(z), h - d)], d)
+
+
+def free_room(fd):
+    """The room free on fd's disk, in bytes, as an ordinary write may use it (ext4 keeps some back even from root)."""
+    v = os.fstatvfs(fd)
+    return v.f_bavail * v.f_frsize
+
+
+def _merge_runs(runs):
+    """Runs of whole numbers (first, last), inclusive, sorted and joined where they touch or overlap."""
+    out = []
+    for a, b in sorted(runs):
+        if out and a <= out[-1][1] + 1:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
+
+
+def map_blocks(runs, bs):
+    """How many blocks of block numbers an ext2/ext3 file keeps when its data sits in these runs of its blocks
+    (first, last), inclusive.  The inode holds 12 block numbers; a block of bs bytes holds p = bs/4 more.  Block 12 on
+    needs the one single-indirect block; block 12+p on the double-indirect block and one second-level block for every
+    p blocks; block 12+p+p^2 on the triple-indirect block, a second-level block for every p^2 and a third-level one for
+    every p.  Counted exactly, not as a share of the data (gate 29 Nov: on 1 KB blocks a file growing past block 268
+    took the double-indirect block and its first second-level block that need//256 missed, and was left part way)."""
+    p = bs // 4
+    D = 12 + p
+    T = D + p * p
+    E = T + p * p * p
+    n = 0
+    for lo, hi, u in ((12, D, p), (D, T, p * p), (D, T, p), (T, E, p ** 3), (T, E, p * p), (T, E, p)):
+        ids = [((max(a, lo) - lo) // u, (min(b, hi - 1) - lo) // u) for a, b in runs if b >= lo and a < hi]
+        n += sum(y - x + 1 for x, y in _merge_runs(ids))
+    return n
+
+
+def _block_runs(spans, bs):
+    return [(d // bs, (h - 1) // bs) for d, h in spans if h > d]
+
+
+def room_needed(fd, spans):
+    """The new room that writing these stretches into fd takes: the parts of them where fd holds nothing now (a hole,
+    or past its end), in whole blocks of its disk, and the disk's own records of them.  Those are counted exactly as
+    ext2 and ext3 keep them (map_blocks: the blocks of block numbers the file needs after, less those it has now), and
+    never less than one block's worth for every 256 written (ext4 extents and others that keep their records apart).
+    Never less than it takes."""
+    try:
+        bs = os.fstatvfs(fd).f_bsize or 4096
+    except OSError:
+        bs = 4096
+    have = _data_spans(fd, os.fstat(fd).st_size)
+
+    def held(b):                               # does block b of fd hold data now?
+        return any(x < (b + 1) * bs and y > b * bs for x, y in have)
+    need = 0
+    for d, h in spans:
+        a = d
+        for x, y in have + [(h, h)]:
+            if y <= a:
+                continue
+            g = min(x, h)
+            if g > a:                          # [a, g) holds nothing in fd now
+                first, last = a // bs, (g - 1) // bs
+                n = last - first + 1
+                if held(first):
+                    n -= 1
+                if last != first and held(last):
+                    n -= 1
+                need += max(0, n) * bs
+            a = max(a, y)
+            if a >= h:
+                break
+    old = _merge_runs(_block_runs(have, bs))
+    new = _merge_runs([tuple(r) for r in old] + _block_runs(spans, bs))
+    meta = max(0, map_blocks(new, bs) - map_blocks(old, bs)) * bs
+    return need + max(meta, need // 256)
+
+
+def reserve(fd, size, src_fd=None):
+    """Make sure of the room that writing `size` bytes into fd takes, before a byte of fd changes, so that a full disk
+    fails here and not part way through the write (gate case E, 28 Nov: a go-back that wrote a changed file back
+    bigger on a nearly full disk left it neither as it was nor as the copy).  With src_fd only the stretches that
+    hold data in it count, so a mostly empty copy asks for what it holds, not for its length.  The file's length and
+    bytes are not changed.
+    First the room is counted (room_needed against free_room): too little raises ENOSPC with nothing touched, on
+    every disk.  Then, where the disk can, it is held (fallocate, length kept).  -> True when held; False when this
+    disk cannot hold room ahead (ext2, ext3: no fallocate), so the count is all there is: a program that fills the
+    disk between the count and the write can still cut that write short.  A hold that fails (ENOSPC, EDQUOT) raises
+    OSError after giving back all it took: fd is cut back to its own length, which frees what was held past its end
+    on ext4, vfat and tmpfs (gate 29 Nov: a hole punched past the end did not give it back on ext4 or vfat).
+    NOT a promise on btrfs or xfs: a write over a shared (cloned) block there needs new room even after this."""
+    spans = [(0, size)] if src_fd is None else _data_spans(src_fd, size)
+    need, free = room_needed(fd, spans), free_room(fd)
+    if need > free:
+        raise _no_room(errno.ENOSPC, need, free)
+    end = os.fstat(fd).st_size
+    held = False
+    for d, h in spans:
+        if libc.fallocate(fd, FALLOC_FL_KEEP_SIZE, d, h - d) != 0:
+            err = ctypes.get_errno()
+            if err in (errno.EOPNOTSUPP, errno.ENOSYS, errno.EINVAL):
+                if held:
+                    os.ftruncate(fd, end)      # give back what an earlier stretch held past the end
+                return False
+            os.ftruncate(fd, end)              # give back what was held past the end, a failed part included
+            raise _no_room(err, need, free)
+        held = True
+    return True
+
+
+def _no_room(err, need, free):
+    """The OSError reserve raises, carrying the room it counted and the room it saw free (.need, .free), so the
+    words a person reads name the same numbers the count used (gate 29 Nov)."""
+    ex = OSError(err, os.strerror(err))
+    ex.need, ex.free = need, free
+    return ex
 
 
 def _copy_range(src_fd, dst_fd, off, end, progress):
@@ -705,27 +849,107 @@ def parse_events_at(buf):
         off += ev_len
 
 
-def mount_tmpfs_over(path, note=None):
+MNT_DETACH, UMOUNT_NOFOLLOW = 2, 8
+
+
+def _mnt_id(fd):
+    """The id of the mount an open fd is on, as /proc/self/mountinfo numbers mounts."""
+    with open("/proc/self/fdinfo/%d" % fd) as f:
+        for ln in f:
+            if ln.startswith("mnt_id:"):
+                return int(ln.split()[1])
+    raise OSError(errno.ENOENT, "no mnt_id for fd %d" % fd)
+
+
+def _mounts():
+    """/proc/self/mountinfo -> {mount id: (parent id, mount point (bytes), fs type, source)}."""
+    rows = {}
+    with open("/proc/self/mountinfo", "rb") as f:
+        for ln in f:
+            a = ln.split()
+            i = a.index(b"-")
+            at = re.sub(rb"\\([0-7]{3})", lambda m: bytes([int(m.group(1), 8)]), a[4])
+            rows[int(a[0])] = (int(a[1]), at, a[i + 1], a[i + 2])
+    return rows
+
+
+def covers(cfd, sfd):
+    """Is the mount whose top folder cfd has open a cover of ours (tmpfs, source "scriptkitty") sitting on the very
+    folder sfd has open, perhaps over other covers of ours on that same folder?  Read from /proc/self/mountinfo: the
+    cover's parent mount and the folder it is mounted on, walked down to sfd's own mount and sfd's own folder."""
+    rows, at, base, mid = _mounts(), os.readlink(b"/proc/self/fd/%d" % sfd), _mnt_id(sfd), _mnt_id(cfd)
+    for _ in range(16):
+        r = rows.get(mid)
+        if not r or r[1] != at or r[2] != b"tmpfs" or r[3] != b"scriptkitty":
+            return False
+        if r[0] == base:
+            return True
+        mid = r[0]
+    return False
+
+
+def _cover_fd(path, sfd=None):
+    """The top folder of the mount at path, opened without following a link there (O_PATH).  sfd: it must be a
+    cover of ours over the folder sfd has open (covers), or OSError(EPERM) and nothing is left open."""
+    cfd = os.open(path, O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        if sfd is not None and not covers(cfd, sfd):
+            raise OSError(errno.EPERM, "%s is not a cover of ours over the store folder held open" % path)
+    except BaseException:
+        os.close(cfd)
+        raise
+    return cfd
+
+
+def mount_tmpfs_over(path, note=None, fd=None):
     """Cover a directory with a read-only mount so nothing can reach what is underneath by path.  note: a short
     text left readable in the cover (README.txt), so whoever finds the folder learns what it is; if that cannot
-    be set up, the cover is the old empty, unreadable one."""
+    be set up, the cover is the old empty, unreadable one.
+    fd: that directory, already open (the store gate's should-fix, 28 Nov: the cover went on by path, so a link
+    swapped in at path after the store was opened got the cover, and the store did not).  The cover is then put on
+    /proc/self/fd/<fd>, which mount resolves to the folder that fd has open, whatever path leads to by now; the note
+    is written only through a cover checked to sit on that folder (covers).  If path no longer leads to the cover,
+    the cover stays on the store (it still hides it), with no note in it."""
     p = os.fsencode(path)
-    if note and libc.mount(b"scriptkitty", p, b"tmpfs", 2 | 4 | 8, b"size=16k,mode=555") == 0:   # NOSUID|NODEV|NOEXEC
+    at = p if fd is None else b"/proc/self/fd/%d" % fd
+    if note and libc.mount(b"scriptkitty", at, b"tmpfs", 2 | 4 | 8, b"size=16k,mode=555") == 0:   # NOSUID|NODEV|NOEXEC
         try:
-            fd = os.open(os.path.join(path, "README.txt"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o444)
-            try:
-                os.write(fd, note.encode())
-            finally:
-                os.close(fd)
-            if libc.mount(b"scriptkitty", p, b"tmpfs", 32 | 1 | 2 | 4 | 8, b"size=16k") == 0:  # MS_REMOUNT, now read-only
-                return
+            cfd = _cover_fd(path, fd)
         except OSError:
-            pass
-        libc.umount2(p, 2)
-    if libc.mount(b"scriptkitty", p, b"tmpfs", 1 | 2 | 4 | 8, b"size=4k,mode=000") < 0:  # RO|NOSUID|NODEV|NOEXEC
+            if fd is not None:
+                return
+            cfd = None
+        if cfd is not None:
+            top = b"/proc/self/fd/%d" % cfd
+            try:
+                w = os.open("README.txt", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o444, dir_fd=cfd)
+                try:
+                    os.write(w, note.encode())
+                finally:
+                    os.close(w)
+                if libc.mount(b"scriptkitty", top, b"tmpfs", 32 | 1 | 2 | 4 | 8, b"size=16k") == 0:  # MS_REMOUNT, read-only
+                    return
+            except OSError:
+                pass
+            libc.umount2(top, MNT_DETACH)
+            os.close(cfd)
+        else:
+            libc.umount2(p, MNT_DETACH | UMOUNT_NOFOLLOW)
+    if libc.mount(b"scriptkitty", at, b"tmpfs", 1 | 2 | 4 | 8, b"size=4k,mode=000") < 0:  # RO|NOSUID|NODEV|NOEXEC
         _err("mount")
 
 
-def umount(path):
-    if libc.umount2(os.fsencode(path), 2) < 0:  # MNT_DETACH
-        _err("umount")
+def umount(path, fd=None):
+    """Take the mount at path off (MNT_DETACH), never following a link at path's last part (UMOUNT_NOFOLLOW).
+    fd: the store folder, already open, that the mount must be a cover of ours over (covers); anything else at
+    path, a link swapped in there included: OSError(EPERM) or the open's own error, and nothing is taken off."""
+    if fd is None:
+        if libc.umount2(os.fsencode(path), MNT_DETACH | UMOUNT_NOFOLLOW) < 0:
+            _err("umount")
+        return
+    cfd = _cover_fd(path, fd)
+    try:
+        if libc.umount2(b"/proc/self/fd/%d" % cfd, MNT_DETACH) < 0:
+            _err("umount")
+    finally:
+        os.close(cfd)

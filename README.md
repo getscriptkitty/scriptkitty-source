@@ -84,6 +84,19 @@ is built to stay out of a program's way, and there are known cases where it does
   the go-back keeps a copy of how a changed file is now (for a file over 4 KB) before it writes
   the older one back, and a change that brings back a bigger file needs the difference as well. (Checked on the Pi with
   the disk's room made up; not yet run on a full disk.)
+- A go-back that writes a changed file back bigger than the room left (since 29 November): before
+  it changes a byte it counts the room the copy takes against the room free, the disk's own
+  records of the new blocks included (on ext2 and ext3 its blocks of block numbers, counted to
+  the block), and where the disk can hold room ahead (tmpfs, ext4, vfat) it holds it too. When the
+  room is not there it leaves the file exactly as it is (same bytes, length and modified time),
+  leaves the disk's free room as it was, and names the file ("the disk is full", with the room it
+  counted and the room free); the kept copy stays and the same go-back works once there is room.
+  On ext2 and ext3 (no fallocate) the room is counted, not held, so a program that fills the disk
+  in the moment between can still cut that write short. Not measured: btrfs, xfs, ZFS and NFS; on
+  a disk that copies on write, holding room ahead does not promise room for writing over blocks
+  that are already there. (The check for this runs on a small tmpfs, and as root on small ext2,
+  ext2 with 1 KB blocks, ext4 and vfat loop disks, with exactly the counted room free; not run on
+  a real full disk of a person's.)
 - When ScriptKitty's own copy of a file fails for another reason than a full disk (a failing
   disk, for one), the change goes through with no copy kept. `sk status` lists the file under
   "Could not protect", and a go-back over that moment names the file and leaves it. (Read in

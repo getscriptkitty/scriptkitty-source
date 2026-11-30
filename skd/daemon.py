@@ -483,14 +483,16 @@ class FS:
         self.fsid = X.fsid_of(mnt)
         self.mfd = os.open(mnt, os.O_RDONLY | os.O_DIRECTORY)
         sp = os.path.join(mnt, ".scriptkitty")
-        while os.path.ismount(sp):                 # our own cover from an earlier run
-            X.umount(sp)
-        if idx and store_mark(sp) not in (None, "", my_mark()):
-            # sync_mounts asks before it comes here; this is the second lock on the same door
-            raise OSError(errno.EPERM, "it carries another computer's ScriptKitty folder")
         try:
+            while os.path.ismount(sp):                 # our own cover from an earlier run
+                X.umount(sp)
+            m = store_mark(sp) if idx else None
+            # my_mark() only when there is a mark to weigh: without a machine id it writes under /var/lib
+            if m and m != my_mark():
+                # sync_mounts asks before it comes here; this is the second lock on the same door
+                raise OSError(errno.EPERM, "it carries another computer's ScriptKitty folder")
             self.sfd = open_store(sp)              # A1: never through a link, never a folder root did not make
-        except OSError:
+        except BaseException:
             os.close(self.mfd)
             raise
         self.sp = sp
@@ -522,7 +524,9 @@ class FS:
         self.mark()
         if CFG.get("hide_store", True):
             try:
-                X.mount_tmpfs_over(sp, note=STORE_NOTE.replace("/where/this/disk/is/mounted", shlex.quote(mnt)))
+                # onto the store folder held open (self.sfd), not onto whatever sp leads to by now
+                X.mount_tmpfs_over(sp, note=STORE_NOTE.replace("/where/this/disk/is/mounted", shlex.quote(mnt)),
+                                   fd=self.sfd)
             except OSError as e:
                 log("could not hide the store on", mnt, e)
         self.hidden = os.path.ismount(sp)
@@ -4003,7 +4007,7 @@ def let_go_disk(fs, why):
     try:
         n = 0
         while os.path.ismount(fs.sp) and n < 8:    # our cover over the store folder is a mount on this disk too
-            X.umount(fs.sp)
+            X.umount(fs.sp, fd=fs.sfd)             # only a cover of ours over the store folder held open
             n += 1
     except OSError as e:
         log("could not take the cover off the store on %s: %s" % (fs.mnt, e))
@@ -4508,6 +4512,11 @@ ROOM_MAYBE_WHY = ("it may not fit: putting it back needs %s and %s is free there
                   "this go-back makes smaller first gives back. The kept copy stays: if there is no room when the "
                   "go-back gets to it, it names it, and once there is room (sudo sk free lets go of older copies) the "
                   "same go-back puts it back")
+# ...and a changed file the go-back writes back bigger than the room left (gate case E, 28 Nov): it is left exactly
+# as it is now, never half written.
+CHANGE_ROOM_WHY = ("the disk is full: putting it back needs %s more and %s is free there. It was left exactly as it "
+                   "is now and the kept copy stays: once there is room (sudo sk free lets go of older copies), the "
+                   "same go-back puts it back")
 
 
 def room_words(n):
@@ -4955,6 +4964,29 @@ class Undoer:
             lst.append(path)
         S.stats["no_takeback"] += 1
 
+    def fits(self, e, fd, st, n, fs, src_fd=None):
+        """Hold the room the copy takes before a byte of the file changes (gate case E, 28 Nov: a 10000-byte file
+        written back from a 30000-byte kept copy with one page free was left 16384 bytes, neither as it was nor as
+        the copy).  A full disk leaves the file exactly as it is now (bytes, length, modified time), named, and its
+        kept copy stays for the same go-back later."""
+        try:
+            X.reserve(fd, n, src_fd)
+        except OSError as ex:
+            if ex.errno not in (errno.ENOSPC, errno.EDQUOT):
+                raise
+            try:
+                now = os.fstat(fd)
+                if now.st_mtime_ns != st.st_mtime_ns:      # a disk that marks even a failed hold as a change
+                    os.utime("/proc/self/fd/%d" % fd, ns=(st.st_atime_ns, st.st_mtime_ns))
+            except OSError:
+                pass
+            lst = self.rep.get("no_takeback") or []
+            if e["path"] in lst:
+                lst.remove(e["path"])          # nothing of it was written, so nothing of it needs taking back
+            if getattr(ex, "need", None) is not None:          # the very numbers the count used
+                raise Refuse(CHANGE_ROOM_WHY % (room_words(ex.need), room_words(ex.free)))
+            raise Refuse(CHANGE_ROOM_WHY % (room_words(max(0, n - X.need_bytes(st))), room_words(fs.free())))
+
     def change(self, e):
         pfd, name = self.parent(e["path"])
         st, hx = self.look(pfd, name)
@@ -5033,8 +5065,9 @@ class Undoer:
                 # It is written again all the same: that write is what puts its modified time back (bm), and its
                 # owner and permissions are put back by their own lines (tests/dblines/check-back-held-reply-linux.py)
                 held = st.st_size == len(data) and digest_fd(fd, st.st_size) == hashlib.sha256(data).hexdigest()
-                os.ftruncate(fd, 0)
-                os.pwrite(fd, data, 0)
+                self.fits(e, fd, st, len(data), fs)
+                os.pwrite(fd, data, 0)         # written over, then cut to its length: never emptied first
+                os.ftruncate(fd, len(data))
                 n = len(data)
                 if e.get("bm"):
                     os.utime("/proc/self/fd/%d" % fd, ns=(e["bm"], e["bm"]))
@@ -5055,6 +5088,7 @@ class Undoer:
                         except OSError:
                             pass
                     if not ok:
+                        self.fits(e, fd, st, n, fs, src_fd=src)
                         X.copy_file(src, fd, n, punch=True)
                     os.ftruncate(fd, n)        # a clone or a copy leaves a longer old tail in place
                     if e.get("bm"):

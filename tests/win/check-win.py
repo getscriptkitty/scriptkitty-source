@@ -399,7 +399,7 @@ def patched(*items):
 FOLLOW_DIRF = os.O_RDONLY | os.O_DIRECTORY                       # a folder open that follows links
 
 
-def follow_meta(self, fd, name):
+def follow_meta(self, fd, name, plain_last=True):
     st = os.stat(name, dir_fd=fd)                                 # follows a link
     return ('dir', None) if win.statmod.S_ISDIR(st.st_mode) else ('file', (fd, name, st))
 
