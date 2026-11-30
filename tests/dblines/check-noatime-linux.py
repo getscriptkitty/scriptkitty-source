@@ -7,7 +7,10 @@ system refuses it, rather than fail), and fanotify's own event fds are opened wi
 Runs on the Pi, no VM, no root.  REAL: skd/sysx.py, the call sites in skd/daemon.py (read as text).
 Checks printed: noatime_*, with a control (O_NOATIME taken out: the same read moves the access time).
 NOT covered: fanotify itself (needs root; its flag is checked as the default fanotify_init gets), open_by_handle_at
-where this sandbox may not allow it (said as skipped), a disk mounted noatime (nothing moves; said as skipped)."""
+where this sandbox may not allow it, a disk mounted noatime (nothing moves).  Each is printed as a "NOT COVERED" row,
+not a quiet skip, so a run that left one out says so; run this file as root to cover open_by_handle_at.
+On a tree with no sysx.open_ro (main before the fix) every row that needs it prints FAIL, the control included, and
+the file runs to its end instead of stopping on an AttributeError."""
 import os, re, sys, tempfile, shutil
 
 R = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -15,6 +18,8 @@ sys.path.insert(0, R + "/skd")
 import sysx as X
 
 fails = []
+HAS_RO = hasattr(X, "open_ro") and hasattr(X, "NOATIME") and hasattr(X, "_ro")
+MISSING = "this tree has no sysx.open_ro / sysx.NOATIME / sysx._ro"
 
 
 def check(name, ok, detail=""):
@@ -51,10 +56,17 @@ def read_with(opener):
 old, now = read_with(lambda: os.open(P, RDF))
 keeps = now != old
 if not keeps:
-    print("skip noatime: this disk does not move access times on a read (mounted noatime); the rows below say nothing")
-check("noatime: the default fanotify_init asks the kernel for event fds with O_NOATIME",
-      bool(X.fanotify_init.__defaults__[0] & X.NOATIME) and X.NOATIME == getattr(os, "O_NOATIME", X.NOATIME))
-if keeps:
+    print("NOT COVERED: this disk does not move access times on a read (mounted noatime), so the read rows below "
+          "(open_ro, its control, open_handle) cannot be shown here")
+try:
+    check("noatime: the default fanotify_init asks the kernel for event fds with O_NOATIME",
+          bool(X.fanotify_init.__defaults__[0] & X.NOATIME) and X.NOATIME == getattr(os, "O_NOATIME", X.NOATIME))
+except Exception as ex:
+    check("noatime: the default fanotify_init asks the kernel for event fds with O_NOATIME", False, repr(ex))
+if keeps and not HAS_RO:
+    check("noatime: a read through open_ro leaves the access time as it was", False, MISSING)
+    check("noatime control: O_NOATIME taken out, the same read moves the access time (the check can fail)", False, MISSING)
+elif keeps:
     old, now = read_with(lambda: X.open_ro(P, RDF))
     check("noatime: a read through open_ro leaves the access time as it was", now == old, "moved by %d ns" % (now - old))
     keep = X.NOATIME
@@ -73,29 +85,36 @@ if keeps:
         finally:
             os.close(mfd)
     except PermissionError:
-        print("skip noatime: open_by_handle_at is not allowed here (it needs root's CAP_DAC_READ_SEARCH)")
+        print("NOT COVERED: open_by_handle_at is not allowed here (it needs root's CAP_DAC_READ_SEARCH, uid %d), so "
+              "the open_handle read row did not run; run this file as root to cover it" % os.getuid())
 
 real_open = os.open
 
 
 def refuse_noatime(path, flags, mode=0o777, *, dir_fd=None):
-    if flags & X.NOATIME:
+    if flags & getattr(X, "NOATIME", 0o1000000):
         raise PermissionError(1, "Operation not permitted")
     return real_open(path, flags, mode, dir_fd=dir_fd)
 
 
-os.open = refuse_noatime
-try:
-    fd = X.open_ro(P, RDF)
-    got = os.pread(fd, 10, 0)
+REFUSED = "noatime: where the system refuses O_NOATIME (not the owner, no CAP_FOWNER), open_ro still opens the file"
+FOLDER = "noatime: a folder or an O_PATH open is left as it was asked"
+if not HAS_RO:
+    check(REFUSED, False, MISSING)
+    check(FOLDER, False, MISSING)
+else:
+    os.open = refuse_noatime
+    try:
+        fd = X.open_ro(P, RDF)
+        got = os.pread(fd, 10, 0)
+        os.close(fd)
+        check(REFUSED, got == b"x" * 10)
+    finally:
+        os.open = real_open
+    fd = X.open_ro(W, os.O_RDONLY | os.O_DIRECTORY)
     os.close(fd)
-    check("noatime: where the system refuses O_NOATIME (not the owner, no CAP_FOWNER), open_ro still opens the file", got == b"x" * 10)
-finally:
-    os.open = real_open
-fd = X.open_ro(W, os.O_RDONLY | os.O_DIRECTORY)
-os.close(fd)
-check("noatime: a folder or an O_PATH open is left as it was asked", not X._ro(os.O_RDONLY | os.O_DIRECTORY) and not X._ro(X.O_PATH)
-      and not X._ro(os.O_RDWR) and X._ro(RDF))
+    check(FOLDER, not X._ro(os.O_RDONLY | os.O_DIRECTORY) and not X._ro(X.O_PATH)
+          and not X._ro(os.O_RDWR) and X._ro(RDF))
 
 src = open(R + "/skd/daemon.py").read()
 left = re.findall(r"os\.open\((child|p|q|path|x\[\"at\"\]), os\.O_RDONLY \| os\.O_NOFOLLOW", src)

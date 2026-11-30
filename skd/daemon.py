@@ -8800,6 +8800,17 @@ class PkgLocks:
             what = what[:77] + "..."
         return ("%s, program number %d" % (what, pid)) if what else "program number %d" % pid
 
+    @staticmethod
+    def better_holder(who, w):
+        """Keep the holder's name: a program that is exiting still holds its locks for a moment after its command
+        line is gone, and is then seen only as 'program number N'.  That must not replace the name already seen for
+        the same program.  -> the holder to keep."""
+        if not w:
+            return who
+        if who and w.startswith("program number ") and who.endswith(", " + w):
+            return who
+        return w
+
     def take(self, bound, note=None):
         """Both locks, in dpkg's order, waiting up to `bound` seconds in all.  -> (taken, holder, seconds waited).
         Not taken: nothing is held on return."""
@@ -8821,7 +8832,7 @@ class PkgLocks:
                 if ok:
                     self.fds.append(fd)
                     break
-                who = self.holder(fd) or who
+                who = self.better_holder(who, self.holder(fd))
                 if not said:
                     said = True
                     if note:

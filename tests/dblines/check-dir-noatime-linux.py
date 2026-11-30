@@ -14,7 +14,11 @@ n2  an entry's stat() inside the with block is that entry's own (a link is not f
     closed when the block ends
 n3  the first look (daemon.scan_dir, real) over a small tree: every name learned, no folder's access time moved
 n4  the dry go-back's "is this folder empty" (daemon.DryUndoer._empty, real): right answers, no time moved
-n5  a folder the caller does not own (O_NOATIME refused there without root): still listed, as before
+n5  a folder the caller does not own (O_NOATIME refused there without root): still listed, as before; the detail
+    says which open ran, from the opens themselves (watched): "the O_NOATIME open was refused and the plain open
+    used", or, as root or the owner, that the O_NOATIME open was taken (no refusal to see)
+n6  the fallback itself, shown wherever this runs (root too): with every O_NOATIME open refused, scandir_ro on a
+    folder of ours still lists the same names, and the opens watched were one refused O_NOATIME open, then one plain
 
 Runs on the Pi, no VM, no root.  REAL: skd/sysx.py, skd/daemon.py (scan_dir, DryUndoer._empty, Undoer.dirfd).
 STAND-IN: the disk (a small FS object over a temp folder, as in check-late-change-linux.py).
@@ -27,6 +31,39 @@ R = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, R + "/skd")
 import daemon
 import sysx as X
+
+NOAT = getattr(X, "DIR_NOATIME", getattr(os, "O_NOATIME", 0o1000000))
+real_open = os.open
+
+
+def watched(refuse=False):
+    """Swap os.open (sysx calls it) for one that writes down each open: ("refused" or "opened", carried O_NOATIME).
+    refuse: every open that carries O_NOATIME is refused, as the system does for a folder the caller may not touch.
+    -> the list it writes to; put os.open back with os.open = real_open."""
+    seen = []
+
+    def spy(path, flags, mode=0o777, *, dir_fd=None):
+        na = bool(flags & NOAT)
+        try:
+            if refuse and na:
+                raise PermissionError(1, "Operation not permitted")
+            fd = real_open(path, flags, mode, dir_fd=dir_fd)
+        except PermissionError:
+            seen.append(("refused", na))
+            raise
+        seen.append(("opened", na))
+        return fd
+
+    os.open = spy
+    return seen
+
+
+def which(seen):
+    if seen == [("refused", True), ("opened", False)]:
+        return "the O_NOATIME open was refused and the plain open used"
+    if seen == [("opened", True)]:
+        return "the O_NOATIME open was taken (as root or the owner: no refusal to see)"
+    return "opens seen: %s" % (seen,)
 
 fails, NOK = [], [0]
 
@@ -148,14 +185,37 @@ finally:
             pass
 
 # n5: a folder the caller does not own: O_NOATIME is refused there (unless root), the listing still works
+N5 = "n5_not_ours_still_listed: a folder owned by someone else is still listed (as root: no refusal to see)"
 try:
-    with X.scandir_ro("/") as it:
-        rn = sorted(e.name for e in it)
-    check("n5_not_ours_still_listed: a folder owned by someone else is still listed (as root: no refusal to see)",
-          rn == sorted(os.listdir("/")), "uid %d, %d names" % (os.getuid(), len(rn)))
+    seen = watched()
+    try:
+        with X.scandir_ro("/") as it:
+            rn = sorted(e.name for e in it)
+    finally:
+        os.open = real_open
+    how = which(seen)
+    ok = rn == sorted(os.listdir("/")) and not how.startswith("opens seen")
+    if os.getuid() != 0 and os.stat("/").st_uid != os.getuid():
+        ok = ok and how.startswith("the O_NOATIME open was refused")     # not root, not the owner: it must fall back
+    check(N5, ok, "uid %d, %d names; %s" % (os.getuid(), len(rn), how))
 except Exception as ex:
-    check("n5_not_ours_still_listed: a folder owned by someone else is still listed (as root: no refusal to see)",
-          False, repr(ex))
+    os.open = real_open
+    check(N5, False, repr(ex))
+
+# n6: the fallback itself, with the refusal made here so it shows as root too
+N6 = "n6_fallback_runs: every O_NOATIME open refused, scandir_ro still lists a folder, through a refused then a plain open"
+try:
+    seen = watched(refuse=True)
+    try:
+        with X.scandir_ro(TOP + "/a") as it:
+            got = sorted(e.name for e in it)
+    finally:
+        os.open = real_open
+    check(N6, got == old_names and seen == [("refused", True), ("opened", False)],
+          "names %s (want %s); %s" % (got, old_names, which(seen)))
+except Exception as ex:
+    os.open = real_open
+    check(N6, False, repr(ex))
 
 shutil.rmtree(W, ignore_errors=True)
 print("%d ok, %d FAIL" % (NOK[0], len(fails)))

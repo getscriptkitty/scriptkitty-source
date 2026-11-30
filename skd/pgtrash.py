@@ -728,6 +728,17 @@ def _mend_putback(meta, did):
     return None
 
 
+def _proc_start(pid):
+    """When process `pid` started (field 22 of /proc/<pid>/stat, clock ticks since boot), or None.  A pid can be
+    given to a later program once its first one ends; the start time tells the two apart."""
+    try:
+        with open("/proc/%s/stat" % pid, "rb") as f:
+            s = f.read()
+        return int(s[s.rindex(b")") + 2:].split()[19])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def _putback_waiting():
     """What `sk status` says of a go-back that was stopped half-way while it put a database back whole (its steps are
     still in PUTBACK), or None.  It only reads: nothing is renamed, opened or closed here.  W50 (28 Nov): the
@@ -738,7 +749,10 @@ def _putback_waiting():
     if not isinstance(m, dict) or not m.get("db"):
         return None
     pid = str(m.get("pid") or "")
-    if pid.isdigit() and int(pid) != os.getpid():
+    start = m.get("start")
+    # the same program only if it started when the steps' writer did: a later program given the same pid (even
+    # another pgtrash) must not hide a go-back that was stopped half-way
+    if pid.isdigit() and int(pid) != os.getpid() and (start is None or _proc_start(pid) == start):
         try:
             with open("/proc/%s/cmdline" % pid, "rb") as f:
                 if b"pgtrash" in f.read():
@@ -2256,7 +2270,8 @@ def _rebuild_db(tmp, dbname, rep, words, live=True):
     saved = None
     # the steps are written down before the first one is taken: if this run is killed between them, `sk status`
     # says so, and `sudo sk back --finish` or the next go-back gives the database its name back (_mend_putback)
-    mark = {"db": dbname, "was": was if live else None, "ts": ts, "step": "aside", "pid": os.getpid()}
+    mark = {"db": dbname, "was": was if live else None, "ts": ts, "step": "aside", "pid": os.getpid(),
+            "start": _proc_start(os.getpid())}
     try:
         _note_putback(mark)
     except OSError as e:

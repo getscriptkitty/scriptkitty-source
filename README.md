@@ -10,16 +10,20 @@ and left as it is. Some places and some
 kinds of change are not kept: `sk status` lists the places, and `DESIGN.md` section 6 lists the
 rest.
 
-**This is prototype software. It has run only in throwaway test machines. Do not install it on a
-machine that holds anything you care about.**
+**This is software in testing.** The Known issues below say what has been run, where, and what has not been run
+yet.
 
 ## Known issues
 
 These lines are taken from the site's limits page (sk.scriptkitty.info/limits, source `site/limits.html`), which
 has the full list, in its own words. Nothing here is softened.
 
-- ScriptKitty is in testing on Linux, Windows and macOS and has run only in throwaway test machines. Until it leaves
-  testing, put it on a machine you can lose.
+- ScriptKitty is in testing on Linux, Windows and macOS. What this list says comes from test machines and test
+  setups: the examiner's sandbox VM, the Linux and Windows virtual machines used for the break tests, GitHub's cloud
+  Mac, checks on the Pi with stand-ins for parts of the system, and in some places only from reading the code. A soak
+  harness that does a person's ordinary work against it for days has been written; no long run of it is reported
+  here yet. It has not yet run on an everyday machine that someone works on day to day, so this list holds the
+  failures found so far, not every failure there is.
 - **Not safe yet on a computer that other people log in to.** On Linux, the worst holes are now closed. The other
   attacks have not been tested on macOS or Windows yet, so treat ScriptKitty as unsafe on a shared Mac or Windows
   computer too.

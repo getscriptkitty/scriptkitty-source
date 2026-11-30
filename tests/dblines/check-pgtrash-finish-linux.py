@@ -9,6 +9,8 @@ shows), and `sudo sk back --finish` (pgtrash finish) or the next go-back finishe
 f1  tend leaves it alone: no database renamed, the steps kept, and putback_stuck names `sudo sk back --finish`
 f2  pgtrash finish() finishes it: the database has its own name again, the steps are gone, it says what it found
 f3  a go-back that is still at work (its process is alive): tend says nothing and renames nothing
+f3b its pid now belongs to a later program started after it (a reused pid, even one named pgtrash): tend still says
+    one waits
 f4  finish() while a go-back holds the folder: refused in words, nothing renamed
 f5  `pgtrash finish` on the command line prints the JSON
 f6  sk: `sk back --finish` asks {"cmd": "back", "finish": true}; `sk back` alone still asks "Go back to when?";
@@ -86,12 +88,15 @@ pg._chown_pg = lambda path: None
 pg.held_view = lambda meta=None: {}
 
 
-def stopped_half_way(pid=999999):
+def stopped_half_way(pid=999999, start=None):
     """What a go-back leaves when it is killed after setting the user's database aside and before making it again."""
     DBS.clear()
     DBS["shop__sk_was_1"] = False
+    mark = {"db": "shop", "was": "shop__sk_was_1", "ts": None, "step": "aside", "pid": pid}
+    if start is not None:
+        mark["start"] = start
     with open(pg.PUTBACK, "w") as f:
-        json.dump({"db": "shop", "was": "shop__sk_was_1", "ts": None, "step": "aside", "pid": pid}, f)
+        json.dump(mark, f)
     del SQL[:]
 
 
@@ -145,6 +150,22 @@ try:
     check("f3_running_left_alone: while that go-back is alive tend says nothing and renames nothing",
           not out.get("putback_stuck") and not renames() and "shop__sk_was_1" in DBS,
           "said %r renames %s" % (out.get("putback_stuck"), renames()))
+    started = pg._proc_start(child.pid)
+    stopped_half_way(pid=child.pid, start=started)
+    try:
+        out = pg.tend()
+    except Exception as e:
+        out = {"err": str(e)}
+    check("f3_same_start_left_alone: steps that name the live go-back's own start time: tend says nothing",
+          started is not None and not out.get("putback_stuck") and not renames(), "start %r said %r" % (started, out.get("putback_stuck")))
+    stopped_half_way(pid=child.pid, start=(started or 0) - 1)
+    try:
+        out = pg.tend()
+    except Exception as e:
+        out = {"err": str(e)}
+    check("f3b_reused_pid_said: the pid now belongs to a later program, even one named pgtrash: tend says one waits",
+          "sudo sk back --finish" in str(out.get("putback_stuck") or "") and not renames() and "shop__sk_was_1" in DBS,
+          "said %r renames %s" % (out.get("putback_stuck") or out.get("err"), renames()))
 finally:
     child.kill()
     child.wait()

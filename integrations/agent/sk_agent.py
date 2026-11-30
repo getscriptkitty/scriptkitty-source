@@ -438,9 +438,13 @@ def install(who, remove=False):
     except ValueError as e:
         sys.stderr.write("%s could not be written back as JSON (%s), so it was left alone.\n" % (path, e))
         return 1
+    # The first backup is kept only while the file still carries our hook: then it is the file from before that hook
+    # went in.  A file without it (installed, taken out, then edited by the person) is theirs as it is now, so its
+    # backup is made again (gate 29 Nov: install, uninstall, edit, install kept the stale pre-first-install backup).
+    kept_first = raw is not None and taken > 0 and os.path.lexists(real + ".sk-backup")
     try:
         os.makedirs(folder, exist_ok=True)
-        if raw is not None:
+        if raw is not None and not kept_first:
             write_new(real + ".sk-backup", raw, 0o600, st, sync=True)    # the bytes as they were; private, whatever they held
         write_new(real, body, (st.st_mode & 0o7777) if st else 0o600, st, sync=True)
     except Exception as e:
@@ -454,7 +458,9 @@ def install(who, remove=False):
                 pass
     sys.stderr.write("%s the ScriptKitty bookmark hook %s %s.%s\n" % (
         "Took" if remove else "Added", "out of" if remove else "to", path,
-        "" if text is None else " The file as it was is in %s.sk-backup." % real))
+        "" if text is None else
+        (" The file as it was before the first change is still in %s.sk-backup; it was not replaced." % real
+         if kept_first else " The file as it was is in %s.sk-backup." % real)))
     if who == "codex" and not remove:
         sys.stderr.write("Codex runs a new hook only after you trust it: start codex, type /hooks, and trust this one.\n")
     return 0

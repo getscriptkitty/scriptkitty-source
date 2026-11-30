@@ -314,6 +314,7 @@ def main():
     cpath = os.path.join(home, ".claude", "settings.json")
     with open(cpath, "w") as f:
         json.dump(theirs, f)
+    orig = open(cpath, "rb").read()
     for _ in range(2):
         rc, _, _, _ = run(py + ["install", "claude"], None, sock, raw="")
     c = json.load(open(cpath))
@@ -321,9 +322,24 @@ def main():
     row("install claude twice: theirs kept, ours once, SessionStart added", rc == 0 and c.get("model") == "x"
         and len(pre) == 2 and sum("sk_agent.py" in json.dumps(e) for e in pre) == 1
         and len(c["hooks"]["SessionStart"]) == 1 and os.path.exists(cpath + ".sk-backup"), json.dumps(c))
+    row("install claude twice: the backup still holds the file from before the first install",
+        os.path.exists(cpath + ".sk-backup") and open(cpath + ".sk-backup", "rb").read() == orig)
     rc, _, _, _ = run(py + ["uninstall", "claude"], None, sock, raw="")
     c = json.load(open(cpath))
     row("uninstall claude: back to theirs", rc == 0 and c == theirs, json.dumps(c))
+    edited = dict(theirs, model="y")           # the person edits the file after taking the hook out
+    with open(cpath, "w") as f:
+        json.dump(edited, f)
+    eorig = open(cpath, "rb").read()
+    rc, _, _, _ = run(py + ["install", "claude"], None, sock, raw="")
+    c = json.load(open(cpath))
+    row("install, uninstall, edit, install: the backup is the edited file, not the one from before the first install",
+        rc == 0 and c.get("model") == "y" and os.path.exists(cpath + ".sk-backup")
+        and open(cpath + ".sk-backup", "rb").read() == eorig, json.dumps(c))
+    rc, _, _, _ = run(py + ["uninstall", "claude"], None, sock, raw="")
+    c = json.load(open(cpath))
+    row("uninstall claude again: back to the edited file", rc == 0 and c == edited, json.dumps(c))
+    json.dump(theirs, open(cpath, "w"))        # the rows after this one start from theirs, as before
     rc, _, _, _ = run(py + ["install", "cursor"], None, sock, raw="")
     k = json.load(open(os.path.join(home, ".cursor", "hooks.json")))
     row("install cursor: version 1, file writes and shell and MCP", rc == 0 and k.get("version") == 1

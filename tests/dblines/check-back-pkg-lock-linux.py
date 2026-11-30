@@ -195,6 +195,15 @@ check("survives_other_close: the service opening and closing the lock file again
 lk.drop()
 check("drop_frees: after the go-back both locks are free again", probe() == "free free", probe())
 
+bh = daemon.PkgLocks.better_holder
+named = "dpkg -i /root/sk-race-test.deb, program number 41"
+check("holder_keeps_name: a holder seen bare while it exits ('program number 41') keeps the name already seen for it; a "
+      "different program, a first sighting or a named sighting still replaces it, and nothing seen keeps what was",
+      bh(named, "program number 41") == named and bh(named, "program number 42") == "program number 42"
+      and bh(None, "program number 41") == "program number 41" and bh("program number 41", named) == named
+      and bh(named, None) == named and bh("dpkg, program number 141", "program number 41") == "program number 41",
+      "%r" % [bh(named, "program number 41"), bh("dpkg, program number 141", "program number 41")])
+
 if daemon.PkgLocks.OFD:
     daemon.PkgLocks.OFD = False
     lk = daemon.PkgLocks()

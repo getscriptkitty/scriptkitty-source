@@ -13,6 +13,9 @@ e4  no false alarm: a file made 3 SLACKs + 50 ms after T is taken away as before
 e5  the window shrunk: a line whose queue was empty after T ("lo", written by journal) is not in doubt: taken away,
     nothing named
 e6  the exit code: the reply with an e1 row ends not 0 (cli.after_report)
+e6b the exit code after a go-back that did put e2's file back and named it: 1, in words and under --json
+e7  the dry run (`sk back T --dry-run`): the same storm case is named NOT CHECKED in the plan, and nothing is put
+    back
 
 Runs on the Pi, no VM, no root.  REAL: skd/daemon.py (journal, pick, run_undo, net_out, Undoer.create / delete,
 name_gone), skd/cli.py (after_report).  STAND-IN: the disk (a small FS object over a temp folder, as in
@@ -210,6 +213,16 @@ check("e2_storm_put_back: made just before T by its line, deleted after it: put 
       os.path.exists(p2) and open(p2, "rb").read() == d2, "delete line %s rep %s" % (
           {k: dl2.get(k) for k in ("t", "obj", "lost")}, {k: r2.get(k) for k in ("ok", "not_restored")}))
 check("e2_storm_named: and named NOT CHECKED", nc(r2, p2), "%s" % rows(r2, p2))
+codes = []
+for as_json in (False, True):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        try:
+            codes.append(cli.after_report(cli.Ctx(as_json), r2))
+        except Exception as ex:
+            codes.append("exc %r" % (ex,))
+check("e6b_exit_1_after_put_back: a go-back that put the file back and named it ends 1 (words, --json)",
+      codes == [1, 1] and (r2.get("restored") or 0) >= 1, "exits %s restored %s" % (codes, r2.get("restored")))
 
 # e3: a delete in the same breath as T (row l1, 22 Nov): put back as before, and named
 fresh()
@@ -254,6 +267,18 @@ check("e5_lo_written: the create line carries \"lo\", the last moment the queue 
 r5 = back(T)
 check("e5_not_in_doubt: so it is taken away, nothing named", not os.path.exists(p5) and not rows(r5, p5),
       "exists %s rows %s" % (os.path.exists(p5), rows(r5, p5)))
+
+# e7: the dry run of the storm case: named in the plan, nothing put back
+fresh()
+T = time.time()
+wait_past(T + SL)
+p7, d7, hk7, l7 = made_file("e7.txt", T + SL * 0.4)
+time.sleep(0.3)
+delete_now("e7.txt", hk7)
+r7 = back(T, dry=True)
+check("e7_dry_changes_nothing: the dry run puts nothing back", r7.get("dry") is True and not os.path.exists(p7),
+      "dry %r exists %s" % (r7.get("dry"), os.path.exists(p7)))
+check("e7_dry_named: and names the file NOT CHECKED, as the go-back itself would", nc(r7, p7), "%s" % rows(r7, p7))
 
 daemon.tracker_stat = real_tracker_stat
 shutil.rmtree(W, ignore_errors=True)
