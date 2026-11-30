@@ -8,6 +8,8 @@
 # such a folder (tests/mac/scratch_ok.py), so every mac row would stop there.
 # The run folder is mode 755 (mktemp makes 700, which shuts out checks that act as another user) and each check's
 # folder is a short c<N>, so socket paths made under it stay well under the 108-byte limit.
+# A check that FAILs has its whole output kept in a file, named at the end of its FAIL line: under SK_SUITE_OUT, else
+# ~/.cache/sk-suite-fails, in a folder per run (made only when a check fails). Passing runs leave nothing.
 R=${1:-$(cd "$(dirname "$0")/.." && pwd)}
 OWN=
 if [ -z "${SK_SCRATCH:-}" ]; then
@@ -26,6 +28,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 bad=0
 n=0
+KEEP=
+KEPT=
 run() {  # name, command...
     local name=$1; shift
     local scr=${SK_SCRATCH:-}
@@ -33,7 +37,24 @@ run() {  # name, command...
     if [ -n "$OWN" ]; then scr="$OWN/c$n"; mkdir -m 755 "$scr"; fi
     local out; out=$(SK_SCRATCH="$scr" timeout 600 "$@" 2>&1); local rc=$?
     local last; last=$(printf '%s\n' "$out" | grep -v '^\s*$' | tail -1)
-    if [ $rc -ne 0 ] || printf '%s\n' "$out" | grep -q '^FAIL'; then bad=1; echo "FAIL  $name: $last (rc $rc)"; else echo "ok    $name: $last"; fi
+    if [ $rc -ne 0 ] || printf '%s\n' "$out" | grep -q '^FAIL'; then
+        bad=1
+        # The summary line is only the check's last line, so a one-off FAIL could not be traced to its row (11-30: a
+        # "21 ok, 1 FAIL" that never came back). Keep the whole output of every failing check, one file each.
+        keep_failed "$name" "$out"
+        echo "FAIL  $name: $last (rc $rc)$KEPT"
+    else echo "ok    $name: $last"; fi
+}
+keep_failed() {  # name, output: writes the output to a file and sets KEPT to " [full output kept: FILE]" (or why not); never fails the run
+    # Not called inside $(...): KEEP, the one folder of this run, must survive the call.
+    local name=$1 out=$2 f
+    if [ -z "$KEEP" ]; then
+        KEEP="${SK_SUITE_OUT:-${XDG_CACHE_HOME:-$HOME/.cache}/sk-suite-fails}/$(date +%Y%m%d-%H%M%S)-$$"
+        mkdir -p "$KEEP" 2>/dev/null || { KEEP=; KEPT=" [full output NOT kept: cannot make a folder for it]"; return 0; }
+    fi
+    f="$KEEP/$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_').txt"
+    if printf '%s\n' "$out" > "$f" 2>/dev/null; then KEPT=" [full output kept: $f]"; else KEPT=" [full output NOT kept: cannot write $f]"; fi
+    return 0
 }
 run win        python3 "$R/tests/win/check-win.py"
 run win-ui     python3 "$R/tests/win/check-win-ui.py"

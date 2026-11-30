@@ -473,6 +473,57 @@ def look_words(old, now):
     return '; '.join(bits)
 
 
+# who a person's access can come through on a file's rules, besides their own SID: Everyone, Authenticated Users, Users,
+# Interactive (a person's other groups are not known from the rules alone, so access through them is never counted)
+PERSON_GROUPS = ('WD', 'AU', 'BU', 'IU', 'S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-4')
+_SDDL_RIGHTS = {'FA': 0x1F01FF, 'FR': 0x120089, 'FW': 0x120116, 'FX': 0x1200A0, 'GA': 0x10000000, 'GR': 0x80000000,
+                'GW': 0x40000000, 'GX': 0x20000000, 'RC': 0x20000, 'SD': 0x10000, 'WD': 0x40000, 'WO': 0x80000,
+                'CC': 0x1, 'DC': 0x2, 'LC': 0x4, 'SW': 0x8, 'RP': 0x10, 'WP': 0x20, 'DT': 0x40, 'LO': 0x80, 'CR': 0x100}
+_READ_BITS, _WRITE_BITS = 0x1 | 0x80000000 | 0x10000000, 0x2 | 0x40000000 | 0x10000000
+
+
+def sddl_rights(sddl, sids):
+    """Of 'read' and 'write', what the access rules written as SDDL give to any of `sids`, in Windows' own way: the
+    rules in order, the first one that names a right (deny or allow) decides it; a rule only for what is made inside
+    (IO) does not count. A frozenset."""
+    d = re.search(r'D:[A-Z]*((?:\([^)]*\))*)', sddl or '')
+    decided, got = set(), set()
+    for ace in re.findall(r'\(([^)]*)\)', d.group(1)) if d else []:
+        f = (ace.split(';') + [''] * 6)[:6]
+        if f[0] not in ('A', 'D') or 'IO' in f[1] or f[5] not in sids:
+            continue
+        m = f[2]
+        if m.lower().startswith('0x'):
+            try:
+                mask = int(m, 16)
+            except ValueError:
+                continue
+        else:
+            mask = 0
+            for i in range(0, len(m), 2):
+                mask |= _SDDL_RIGHTS.get(m[i:i + 2], 0)
+        for right, bits in (('read', _READ_BITS), ('write', _WRITE_BITS)):
+            if right not in decided and mask & bits:
+                decided.add(right)
+                if f[0] == 'A':
+                    got.add(right)
+    return frozenset(got)
+
+
+def lost_access(old, now, sid):
+    """The plain words of the access `sid` had to the version put back (by its rules) and has no more on the file
+    now, or '' (limits.html line 86, row d: a file whose only access came from its folder's CREATOR OWNER rule)."""
+    od, nd = (old or {}).get('dacl'), (now or {}).get('dacl')
+    if not od or not nd or not sid:
+        return ''
+    who = (sid,) + PERSON_GROUPS
+    gone = sddl_rights(od, who) - sddl_rights(nd, who)
+    if not gone:
+        return ''
+    return ('its owner (%s) can no longer %s it: the access it had came from rules that did not come back' % (
+        sid, ' or '.join(w for r, w in (('read', 'open'), ('write', 'change')) if r in gone)))
+
+
 def is_reparse(st):
     """A symlink, junction or any other reparse point (from an lstat result)."""
     return bool(getattr(st, 'st_file_attributes', 0) & REPARSE) or statmod.S_ISLNK(st.st_mode)
@@ -6879,6 +6930,17 @@ class Cli:
             k.dirty[plat.volume_of(path)] = True
         except Exception as ex:                  # never a reason to fail the put-back itself
             trace('copy-due-not-marked', path=path, why=str(ex))
+        # the put-back wrote it as the service: a file whose line names its owner (outside a profile, where the owner
+        # says whose it is) is given back to that owner (README finding 184). Before its rules are set: Windows binds a
+        # folder's CREATOR OWNER rule to whoever owns the file when they are set, so the other way round a file whose
+        # only access came from that rule came back open to the administrators and shut to its owner (limits.html
+        # line 86, row d, VM 121)
+        own = e['line'].get('owner')
+        own = own if isinstance(own, str) and own and own not in Platform.SERVICE_SIDS else None
+        if own:
+            ok_o, why_o = plat.set_owner(path, own)
+            if not ok_o:
+                trace('owner-not-given-back', path=path, why=why_o)
         if look is None:
             problems.append((path, 'its bytes came back, but how it looked (its read-only or hidden flags, who may open '
                                    'it) could not be read from the version put back'))
@@ -6886,15 +6948,11 @@ class Cli:
             ok_l, why_l = plat.put_look(path, look)
             now = plat.look(path) if ok_l else None
             miss = why_l if not ok_l else look_words(look, now) if now else 'its flags could not be read again'
+            # look_words leaves out the rules a file takes from its folder (ID): an access its owner had only through
+            # them, and has no more, is named here
+            miss = miss or lost_access(look, now, own)
             if miss:
                 problems.append((path, 'its bytes came back, but not how it looked: ' + miss))
-        # the put-back wrote it as the service: a file whose line names its owner (outside a profile, where the owner
-        # says whose it is) is given back to that owner (README finding 184)
-        own = e['line'].get('owner')
-        if isinstance(own, str) and own and own not in Platform.SERVICE_SIDS:
-            ok_o, why_o = plat.set_owner(path, own)
-            if not ok_o:
-                trace('owner-not-given-back', path=path, why=why_o)
         bad = self._verify(path, src, kind, chosen, by_rename)
         if bad:
             problems.append((path, bad))

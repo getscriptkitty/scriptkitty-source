@@ -81,7 +81,8 @@ try:
     base, log = os.path.join(top, 'base'), os.path.join(top, 'log')
     os.makedirs(log)
     env = {k: v for k, v in os.environ.items() if k not in ('SK_SCRATCH', 'SK_KEEP_SCRATCH', 'TMPDIR')}
-    env.update(SK_SUITE_TMP=base, SK_LOG=log)
+    keepout = os.path.join(top, 'keepout')
+    env.update(SK_SUITE_TMP=base, SK_LOG=log, SK_SUITE_OUT=keepout)
 
     outs = runs(2, env)
     got = logs()
@@ -178,6 +179,62 @@ try:
                        stderr=subprocess.STDOUT, timeout=60)
     check('control: a stub Mac check given SK_SCRATCH and an open TMPDIR goes by SK_SCRATCH, as the real ones do',
           p.returncode == 0, 'rc %d, out %r' % (p.returncode, p.stdout[-300:]))
+
+    # A check that FAILs has its whole output kept in a file named on its FAIL line (11-30: a "21 ok, 1 FAIL" could not be
+    # traced to its row because only the last line was shown). The stub prints a FAIL row, then a summary, and exits 1.
+    FAILSTUB = r'''import sys
+print('ok   row_good: fine')
+print('FAIL row_planted: it broke here')
+print('1 ok, 1 FAIL')
+sys.exit(1)
+'''
+    PASSSTUB = "print('ok   row_good: fine')\nprint('1 ok, 0 FAIL')\n"
+    krepo = os.path.join(top, 'krepo')
+    os.makedirs(os.path.join(krepo, 'tests', 'win'))
+    shutil.copy(SUITE, os.path.join(krepo, 'tests', 'pi-suites.sh'))
+    kout = os.path.join(top, 'kout')
+    kenv = dict(env, SK_SUITE_OUT=kout)
+    with open(os.path.join(krepo, 'tests', 'win', 'check-win.py'), 'w') as f:
+        f.write(PASSSTUB)
+    p = subprocess.run(['bash', os.path.join(krepo, 'tests', 'pi-suites.sh'), krepo], env=kenv, text=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+    rows = [ln for ln in p.stdout.splitlines() if ln.startswith('ok    win:') or ln.startswith('FAIL  win:')]
+    kfiles = [os.path.join(d, f) for d, _, fs in os.walk(kout) for f in fs] if os.path.isdir(kout) else []
+    check('control: a passing check keeps no file (the other stub rows fail on missing files and do), and its line has no "kept" note',
+          rows == ['ok    win: 1 ok, 0 FAIL'] and not any(os.path.basename(f) == 'win.txt' for f in kfiles),
+          'rows %r, kept %r' % (rows, kfiles))
+    shutil.rmtree(kout, ignore_errors=True)   # the passing run's other rows left files too; judge the failing run alone
+    with open(os.path.join(krepo, 'tests', 'win', 'check-win.py'), 'w') as f:
+        f.write(FAILSTUB)
+    p = subprocess.run(['bash', os.path.join(krepo, 'tests', 'pi-suites.sh'), krepo], env=kenv, text=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+    rows = [ln for ln in p.stdout.splitlines() if ln.startswith('FAIL  win:')]
+    named = rows[0].split('[full output kept: ', 1)[1].rstrip(']') if rows and '[full output kept: ' in rows[0] else ''
+    body = open(named).read() if named and os.path.isfile(named) else ''
+    check('a failing check: the suite line names a kept file, under SK_SUITE_OUT, holding every row incl. the FAIL one',
+          p.returncode == 1 and bool(named) and under(named, kout) and 'FAIL row_planted: it broke here' in body
+          and 'ok   row_good: fine' in body and '1 ok, 1 FAIL' in body,
+          'rc %d, line %r, file %r' % (p.returncode, rows, body[-200:]))
+    allfail = [ln for ln in p.stdout.splitlines() if ln.startswith('FAIL  ')]
+    kept_n = len(os.listdir(os.path.dirname(named))) if named else -1
+    run_dirs = os.listdir(kout) if os.path.isdir(kout) else []
+    check('one run folder with one kept file per FAIL line, and every FAIL line names its file',
+          kept_n == len(allfail) and len(run_dirs) == 1 and all('[full output kept: ' in ln for ln in allfail) and len(allfail) >= 1,
+          'files %d, FAIL lines %d, run folders %r' % (kept_n, len(allfail), run_dirs))
+    # check-redteam-winmac.py names each FAIL row in the line the suite shows
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('rtwm', os.path.join(R, 'tests', 'dblines', 'check-redteam-winmac.py'))
+    rt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rt)
+    import contextlib
+    import io
+    with contextlib.redirect_stdout(io.StringIO()):
+        rt.check('row_good', lambda: (True, ''))
+        clean = rt.summary()
+        rt.check('row_planted', lambda: (False, 'boom'))
+    check('control: check-redteam-winmac.py with no FAIL row ends "N ok, 0 FAIL" with no names', clean == '1 ok, 0 FAIL', clean)
+    check('check-redteam-winmac.py names its FAIL row in the last line', rt.summary() == '1 ok, 1 FAIL (failed: row_planted)',
+          rt.summary())
 finally:
     shutil.rmtree(top, ignore_errors=True)
 print('%d ok, %d FAIL' % (ok, fail))

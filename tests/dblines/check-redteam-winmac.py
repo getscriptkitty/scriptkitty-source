@@ -42,6 +42,7 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 ok_n, fail_n = [0], [0]
+failed_names = []
 MUST_FAIL_ON_PARENT = ('w_window_forged_names_nothing', 'm_service_forged_names_nothing', 'm_one_user_capped',
                        'm_slow_request_answered')
 
@@ -53,6 +54,13 @@ def check(name, fn):
         ok, detail = False, '%s: %s' % (ex.__class__.__name__, ex)
     print(('ok   ' if ok else 'FAIL ') + name + ((': ' + str(detail)[:400]) if detail else ''))
     (ok_n if ok else fail_n)[0] += 1
+    if not ok:
+        failed_names.append(name)
+
+
+def summary():
+    # The suite shows only a check's last line, so this names every FAIL row (a one-off FAIL must be traceable).
+    return '%d ok, %d FAIL' % (ok_n[0], fail_n[0]) + ((' (failed: %s)' % ', '.join(failed_names)) if failed_names else '')
 
 
 def load(name, path):
@@ -301,6 +309,8 @@ def control():
         print(('ok   ' if not miss else 'FAIL ') + 'CONTROL: on the parent commit these fail as they must: %s%s' % (
             ', '.join(n for n in MUST_FAIL_ON_PARENT if n in failed), ('; did NOT fail: ' + ', '.join(miss)) if miss else ''))
         (ok_n if not miss else fail_n)[0] += 1
+        if miss:
+            failed_names.append('CONTROL')
     except (OSError, subprocess.SubprocessError) as ex:
         print('skip CONTROL: %s' % ex)
     finally:
@@ -319,11 +329,13 @@ def run_part(part):
         sys.stdout.write(p.stderr.decode(errors='replace')[-2000:])
         print('FAIL %s part ended with exit %d' % (part, p.returncode))
         fail_n[0] += 1
+        failed_names.append('%s part exit %d' % (part, p.returncode))
     for ln in p.stdout.decode(errors='replace').splitlines():
         if ln.startswith('ok   '):
             ok_n[0] += 1
         elif ln.startswith('FAIL '):
             fail_n[0] += 1
+            failed_names.append(ln.split()[1].rstrip(':') if len(ln.split()) > 1 else ln)
 
 
 if __name__ == '__main__':
@@ -334,5 +346,5 @@ if __name__ == '__main__':
     run_part('win')
     run_part('mac')
     control()
-    print('%d ok, %d FAIL' % (ok_n[0], fail_n[0]))
+    print(summary())
     sys.exit(1 if fail_n[0] else 0)
