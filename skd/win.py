@@ -1277,11 +1277,13 @@ class Platform:
         return True, ''
 
     def overwrite(self, src, dst):
-        """In-place write of src's bytes into dst (same file id)."""
+        """In-place write of src's bytes into dst (same file id). Written over from the start and cut to length only
+        after: a file another program holds part of (a byte-range lock) is refused at the first write, and is then left
+        as it was, not emptied (limits.html, Windows)."""
         try:
             with open(src, 'rb') as a, open(dst, 'r+b') as b:
-                b.truncate(0)
                 shutil.copyfileobj(a, b)
+                b.truncate()
             return True, ''
         except OSError as e:
             return False, why_of(e)
@@ -1888,8 +1890,8 @@ class _PosixAt:
         while view:
             view = view[os.write(h, view):]
 
-    def truncate(self, h):
-        os.ftruncate(h, 0)
+    def truncate(self, h, size=0):
+        os.ftruncate(h, size)
 
     def set_times(self, h, atime_ns, mtime_ns, created_ns=None):
         try:                                     # no creation time can be set here; Windows sets it (_NtAt)
@@ -2487,8 +2489,8 @@ class _NtAt:
         iosb = self.IOSB()
         return self.nt.NtSetInformationFile(h, self.c.byref(iosb), self.c.byref(info), self.c.sizeof(info), cls)
 
-    def truncate(self, h):
-        st = self._set(h, self.FileEndOfFileInformation, self.c.c_longlong(0))
+    def truncate(self, h, size=0):
+        st = self._set(h, self.FileEndOfFileInformation, self.c.c_longlong(size))
         if st != 0:
             raise self._status(st)
 
@@ -3115,22 +3117,34 @@ class InProfile:
                         except FileNotFoundError:
                             pass
                         wh = at.open_file(ph, pn, 'create')
-                    else:
+                    else:               # written over from the start, cut to length after (see below)
                         wh = at.open_file(ph, pn, 'write')
-                        at.truncate(wh)
                 finally:
                     at.close(ph)
                 write = lambda b: at.write(wh, b)    # noqa: E731
             else:
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 wf = open(dst, 'wb' if create else 'r+b')
-                wf.truncate(0)
                 write = wf.write
+            # A write in place is not cut to nothing first: a file another program holds part of (a byte-range lock)
+            # refuses the first write; a cut to nothing before that could leave it empty while the go-back said only
+            # that it could not be written (limits.html, Windows). Cut to length once all of it is written.
+            done = 0
             while True:
                 buf = read(1 << 20)
                 if not buf:
                     break
-                write(buf)
+                try:
+                    write(buf)
+                except OSError as e:
+                    if done:
+                        raise OSError(getattr(e, 'errno', None) or 13, '%s; it is partly written' % why_of(e)) from e
+                    raise
+                done += len(buf)
+            if wh is not None and not create:
+                at.truncate(wh, done)
+            elif wf is not None and not create:
+                wf.truncate(done)
             if wh is not None:
                 if create and times:
                     at.set_times(wh, *times)
