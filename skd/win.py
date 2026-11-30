@@ -36,7 +36,11 @@ GO-BACK (back TIME|mN, undo N)
   - A file CREATED after TIME is LEFT IN PLACE and listed as "made after that time; left as it is".
     (The Linux version removes made files; this port does not. Exception: a file that a go-back of
     ours put back is removed when that go-back is taken back, and only if still unchanged.)
-  - Not restored: ACLs, alternate data streams, ownership, attributes other than what copy2 keeps.
+  - Since 30 Nov (limits.html line 86) the put-back also gives the file back how it looked: its read-only, hidden,
+    system, archive and not-indexed flags and its access rules (the DACL, and whether it takes its folder's rules),
+    read from the version put back (the shadow copy's file, or the kept link) and set on the file once it is in place.
+    A read-only file in the way is made writable for the rename only. Flags or rules that cannot be set again are
+    named, and the go-back ends with an error. Not restored: alternate data streams; ownership only as the line's owner.
   - Exit 0 when everything was put back, 1 if any file could not be, with the reason in plain words.
 
 KNOWN LIMITS (read in the code, not measured)
@@ -130,6 +134,18 @@ all that is claimed. Everything below was written from memory and may be wrong.)
      WRITE_DAC 0x40000; no reparse point of any kind; GetSecurityInfo(h, SE_FILE_OBJECT 1, OWNER 1) and
      ConvertSidToStringSidW: S-1-5-18 or S-1-5-32-544, else refused; SetSecurityInfo(h, 1, DACL 4 | PROTECTED
      0x80000000, NULL, NULL, the SDDL's DACL from GetSecurityDescriptorDacl, NULL).
+   - A put-back's look (limits.html line 86): a name opened as above with FILE_READ_ATTRIBUTES | READ_CONTROL |
+     SYNCHRONIZE (to read) or also FILE_WRITE_ATTRIBUTES | WRITE_DAC (to set); outside a profile CreateFileW with the
+     same access, OPEN_EXISTING, BACKUP_SEMANTICS | OPEN_REPARSE_POINT, SeRestorePrivilege on, and GetFinalPathNameByHandleW
+     must give back the path. Flags: GetFileInformationByHandleEx(h, FileBasicInfo 0, FILE_BASIC_INFO), FileAttributes
+     at 32, of which READONLY 0x1 | HIDDEN 0x2 | SYSTEM 0x4 | ARCHIVE 0x20 | NOT_CONTENT_INDEXED 0x2000 are carried;
+     set with NtSetInformationFile FileBasicInformation 4, every time 0 (unchanged), 0 attributes sent as NORMAL 0x80.
+     Rules: GetSecurityInfo(h, 1, DACL 4) and ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, 4, &s, NULL);
+     set back from that SDDL with ConvertStringSecurityDescriptorToSecurityDescriptorW + GetSecurityDescriptorDacl and
+     SetSecurityInfo(h, 1, 4 | PROTECTED 0x80000000 when the SDDL's D: flags hold P, else UNPROTECTED 0x20000000, ...).
+     Assumed, to be measured on the VM: with UNPROTECTED the ACEs marked ID are taken from the folder again; with
+     PROTECTED they are kept as given. A rename over a READONLY file is refused (access denied): the flag is taken off
+     the file in the way first and put back on it if the rename still fails.
    - NtSetInformationFile(HANDLE, PIO_STATUS_BLOCK, PVOID, ULONG, FILE_INFORMATION_CLASS int) with
      FileRenameInformation 10: {BOOLEAN ReplaceIfExists (=1) at 0, HANDLE RootDirectory (the held folder) at 8,
      ULONG FileNameLength (bytes) at 16, WCHAR FileName at 20}, length = sizeof the whole struct; FileDispositionInformation
@@ -406,6 +422,55 @@ def _ymdhms(ns):
         return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(ns / 1e9))
     except (TypeError, ValueError, OverflowError, OSError):
         return 'a time not known'
+
+
+def dacl_protected(sddl):
+    """True when access rules written as SDDL ('D:PAI(A;;FA;;;SY)...') are set on the file itself (P), False when it
+    takes its folder's rules too."""
+    m = re.match(r'(?:[OG]:[^:]*?)*D:([A-Z]*)', sddl or '')
+    return bool(m and 'P' in m.group(1))
+
+
+def protect_dacl(sddl):
+    """The same rules as one set on the file itself (D:P...): a copy kept in our store would otherwise take the store
+    folder's rules (SYSTEM and the administrators only), and a put-back from it would leave its owner locked out."""
+    if not sddl or dacl_protected(sddl):
+        return sddl
+
+    def explicit(m):                    # an ACE that came from its folder becomes one set on the file itself
+        f = m.group(1).split(';')
+        if len(f) > 1:
+            f[1] = f[1].replace('ID', '')
+        return '(' + ';'.join(f) + ')'
+    return re.sub(r'\(([^)]*)\)', explicit, re.sub(r'D:([A-Z]*)', lambda m: 'D:P' + m.group(1), sddl, count=1))
+
+
+def own_aces(sddl):
+    """The access rules set on the file itself (an ACE whose flags hold ID came from its folder), in order."""
+    d = re.search(r'D:[A-Z]*((?:\([^)]*\))*)', sddl or '')
+    aces = re.findall(r'\(([^)]*)\)', d.group(1)) if d else []
+    return [a for a in aces if 'ID' not in (a.split(';') + ['', ''])[1]]
+
+
+def look_words(old, now):
+    """What of a file's look did not come back, in plain words, or ''."""
+    if not old or not now:
+        return ''
+    bits = []
+    oa, na = old.get('attrs') or 0, now.get('attrs') or 0
+    for bit, w in ((1, 'read-only'), (2, 'hidden'), (4, 'system')):
+        if (oa ^ na) & bit:
+            bits.append('its %s flag is %s, it was %s' % (w, 'on' if na & bit else 'off', 'on' if oa & bit else 'off'))
+    if old.get('mode') is not None and now.get('mode') is not None and old['mode'] != now['mode']:
+        bits.append('its permissions are %o, they were %o' % (now['mode'], old['mode']))
+    od, nd = old.get('dacl'), now.get('dacl')
+    if od and nd:
+        if dacl_protected(od) != dacl_protected(nd):
+            bits.append("it no longer takes its folder's access rules, it did before" if dacl_protected(nd) else
+                        "it takes its folder's access rules, it did not before")
+        elif own_aces(od) != own_aces(nd):
+            bits.append('its access rules are not the ones it had')
+    return '; '.join(bits)
 
 
 def is_reparse(st):
@@ -1057,8 +1122,108 @@ class Platform:
         try:
             os.replace(src, dst)
             return True, ''
+        except PermissionError as e:
+            # Windows refuses to rename over a read-only file: the flag comes off the file in the way, for the rename
+            # only (the put-back then gives the file its old version's flags, limits.html line 86)
+            if not self.is_windows or not self._readonly(dst):
+                return False, why_of(e)
+            try:
+                os.chmod(dst, statmod.S_IREAD | statmod.S_IWRITE)
+            except OSError:
+                return False, why_of(e)
+            try:
+                os.replace(src, dst)
+                return True, ''
+            except OSError as e2:
+                try:
+                    os.chmod(dst, statmod.S_IREAD)
+                except OSError:
+                    pass
+                return False, why_of(e2)
         except OSError as e:
             return False, why_of(e)
+
+    @staticmethod
+    def _readonly(path):
+        try:
+            st = os.stat(path, follow_symlinks=False)
+        except OSError:
+            return False
+        return bool(getattr(st, 'st_file_attributes', 0) & 0x1)
+
+    def _look_handle(self, path, write):
+        """A handle on the file at path for reading (or setting) its look, never through a reparse point at its end;
+        for setting, only when the handle's own final path is `path`. (handle, backend)."""
+        at = self._at()
+        if write:
+            self._enable_privilege('SeRestorePrivilege')        # best effort: WRITE_DAC on a file that denies the service
+        acc = at.FILE_READ_ATTRIBUTES | at.READ_CONTROL | at.SYNCHRONIZE
+        if write:
+            acc |= at.FILE_WRITE_ATTRIBUTES | at.WRITE_DAC
+        h = at.k.CreateFileW(path, acc, 7, None, at.OPEN_EXISTING,
+                             at.FILE_FLAG_BACKUP_SEMANTICS | at.FILE_FLAG_OPEN_REPARSE_POINT, None)
+        if not h or h == at.invalid:
+            raise at._last('opening %s' % path)
+        h = at._check(h, False)
+        if write:
+            import ctypes
+            k = at.k
+            k.GetFinalPathNameByHandleW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_ulong, ctypes.c_ulong]
+            k.GetFinalPathNameByHandleW.restype = ctypes.c_ulong
+            buf = ctypes.create_unicode_buffer(32768)
+            got = k.GetFinalPathNameByHandleW(h, buf, 32768, 0)
+            final = buf.value[:got] if got else ''
+            if final.startswith('\\\\?\\'):
+                final = final[4:]
+            if not final or _norm(final) != _norm(path):
+                at.close(h)
+                raise OSError(13, 'it is not where it was (%s)' % (final or 'no path'))
+        return h, at
+
+    def look(self, path):
+        """How the file at path looks (limits.html line 86): {'attrs', 'dacl'} on Windows, {'attrs', 'mode'} elsewhere;
+        None when it cannot be read."""
+        if not self.is_windows:
+            try:
+                st = os.stat(path, follow_symlinks=False)
+            except OSError:
+                return None
+            if not statmod.S_ISREG(st.st_mode):
+                return None
+            return {'attrs': 0 if st.st_mode & 0o222 else 1, 'dacl': None, 'mode': st.st_mode & 0o7777}
+        try:
+            h, at = self._look_handle(path, False)
+        except OSError:
+            return None
+        try:
+            return at.look_h(h)
+        except OSError:
+            return None
+        finally:
+            at.close(h)
+
+    def put_look(self, path, look, protect=False):
+        """Give the file at path the look `look`; protect: its rules set on the file itself (a copy in our store).
+        (ok, the plain words of what did not take)."""
+        if not look:
+            return True, ''
+        if protect:
+            look = dict(look, dacl=protect_dacl(look.get('dacl')))
+        try:
+            if not self.is_windows:
+                if look.get('mode') is not None:
+                    if statmod.S_ISLNK(os.lstat(path).st_mode):
+                        return False, 'it is a link now'
+                    os.chmod(path, look['mode'])
+            else:
+                h, at = self._look_handle(path, True)
+                try:
+                    at.put_look_h(h, look)
+                finally:
+                    at.close(h)
+        except OSError as e:
+            return False, why_of(e)
+        return True, ''
 
     def overwrite(self, src, dst):
         """In-place write of src's bytes into dst (same file id)."""
@@ -1708,6 +1873,38 @@ class _PosixAt:
         except OSError as e:
             raise self._err(e)
 
+    # ---- how a file looks (limits.html line 86): on the Pi its mode bits stand in for Windows' flags and rules
+    def look_h(self, h):
+        try:
+            st = os.fstat(h)
+        except OSError:
+            return None
+        return {'attrs': 0 if st.st_mode & 0o222 else 1, 'dacl': None, 'mode': st.st_mode & 0o7777}
+
+    def put_look_h(self, h, look):
+        if look.get('mode') is not None:
+            os.fchmod(h, look['mode'])
+
+    def look(self, fd, name):
+        h = self.open_file(fd, name, 'read')
+        try:
+            return self.look_h(h)
+        finally:
+            os.close(h)
+
+    def put_look(self, fd, name, look):
+        h = self.open_file(fd, name, 'read')
+        try:
+            self.put_look_h(h, look)
+        finally:
+            os.close(h)
+
+    def readonly_off(self, fd, name):
+        return False              # a rename may replace a read-only file here
+
+    def readonly_on(self, fd, name):
+        pass
+
     def close(self, h):
         if isinstance(h, int):
             os.close(h)
@@ -1964,6 +2161,8 @@ class _NtAt:
     FILE_ATTRIBUTE_NORMAL = 0x80
     FILE_ATTRIBUTE_DIRECTORY = 0x10
     FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+    FILE_ATTRIBUTE_READONLY = 0x1
+    KEEP_ATTRS = 0x1 | 0x2 | 0x4 | 0x20 | 0x2000   # READONLY HIDDEN SYSTEM ARCHIVE NOT_CONTENT_INDEXED: carried by a put-back
     # CreateFileW
     OPEN_EXISTING = 3
     FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
@@ -2071,6 +2270,9 @@ class _NtAt:
         adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
         adv.GetSecurityDescriptorDacl.argtypes = [c.c_void_p, c.POINTER(wintypes.BOOL), pv, c.POINTER(wintypes.BOOL)]
         adv.GetSecurityDescriptorDacl.restype = wintypes.BOOL
+        adv.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [c.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                                                                            pv, c.c_void_p]
+        adv.ConvertSecurityDescriptorToStringSecurityDescriptorW.restype = wintypes.BOOL
         self._sd = None
         self.invalid = c.c_void_p(-1).value
 
@@ -2448,6 +2650,105 @@ class _NtAt:
         finally:
             k.CloseHandle(ev)
 
+    # ---- how a file looks: its flags and its access rules (limits.html line 86)
+    def look_h(self, h):
+        """{'attrs': the carried flags, 'dacl': the access rules as SDDL text, or None} of the file held open (READ_CONTROL
+        and FILE_READ_ATTRIBUTES), or None when its flags cannot be read."""
+        c = self.c
+        b = self.BASIC()
+        with self._use(h) as hh:
+            if not self.k.GetFileInformationByHandleEx(hh, 0, c.byref(b), c.sizeof(b)):
+                return None
+            look = {'attrs': int(b.FileAttributes) & self.KEEP_ATTRS, 'dacl': None}
+            dacl, psd, s = c.c_void_p(), c.c_void_p(), c.c_void_p()
+            if self.adv.GetSecurityInfo(hh, 1, 4, None, None, c.byref(dacl), None, c.byref(psd)) == 0:
+                try:
+                    if self.adv.ConvertSecurityDescriptorToStringSecurityDescriptorW(psd, 1, 4, c.byref(s), None):
+                        try:
+                            look['dacl'] = c.wstring_at(s.value)
+                        finally:
+                            self.k.LocalFree(s)
+                finally:
+                    self.k.LocalFree(psd)
+        return look
+
+    def put_look_h(self, h, look):
+        """Set the file held open (WRITE_DAC and FILE_WRITE_ATTRIBUTES) to look as `look` says: its access rules first,
+        then its flags (read-only last of all). Raises OSError with the plain words of what did not take."""
+        c = self.c
+        with self._use(h) as hh:
+            sddl = look.get('dacl')
+            if sddl:
+                p = c.c_void_p()
+                if not self.adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, c.byref(p), None):
+                    raise self._last('reading its old access rules')
+                try:
+                    present, dacl, dflt = self.wt.BOOL(), c.c_void_p(), self.wt.BOOL()
+                    if not self.adv.GetSecurityDescriptorDacl(p, c.byref(present), c.byref(dacl), c.byref(dflt)):
+                        raise self._last('reading its old access rules')
+                    how = 0x4 | (0x80000000 if dacl_protected(sddl) else 0x20000000)
+                    r = self.adv.SetSecurityInfo(hh, 1, how, None, None, dacl, None)
+                    if r != 0:
+                        raise OSError(13, 'who may open it could not be set back (Windows error %d)' % r)
+                finally:
+                    self.k.LocalFree(p)
+            b = self.BASIC()
+            if not self.k.GetFileInformationByHandleEx(hh, 0, c.byref(b), c.sizeof(b)):
+                raise self._last('reading its flags')
+            want = (int(b.FileAttributes) & ~self.KEEP_ATTRS & ~self.FILE_ATTRIBUTE_NORMAL) | int(look.get('attrs') or 0)
+            if want != int(b.FileAttributes):
+                nb = self.BASIC()                     # every time 0: left as it is
+                nb.FileAttributes = want or self.FILE_ATTRIBUTE_NORMAL
+                st = self._set(hh, self.FileBasicInformation, nb)
+                if st != 0:
+                    raise OSError(13, 'its read-only or hidden flags could not be set back (status 0x%08X)' % st)
+
+    def _look_open(self, parent, name, write):
+        a = self.FILE_READ_ATTRIBUTES | self.READ_CONTROL | self.SYNCHRONIZE
+        if write:
+            a |= self.FILE_WRITE_ATTRIBUTES | self.WRITE_DAC
+        return self._check(self._open(parent, name, a, 7, self.FILE_OPEN, self.FILE_NON_DIRECTORY_FILE), False)
+
+    def look(self, parent, name):
+        h = self._look_open(parent, name, False)
+        try:
+            return self.look_h(h)
+        finally:
+            self.close(h)
+
+    def put_look(self, parent, name, look):
+        h = self._look_open(parent, name, True)
+        try:
+            self.put_look_h(h, look)
+        finally:
+            self.close(h)
+
+    def readonly_off(self, parent, name):
+        """Take the read-only flag off the file at name, so a rename may replace it. True when it was on (and is now
+        off), False when it was not on or the file cannot be opened."""
+        try:
+            h = self._open(parent, name, self.FILE_READ_ATTRIBUTES | self.FILE_WRITE_ATTRIBUTES | self.SYNCHRONIZE, 7,
+                           self.FILE_OPEN, self.FILE_NON_DIRECTORY_FILE)
+        except OSError:
+            return False
+        try:
+            b = self.BASIC()
+            if not self.k.GetFileInformationByHandleEx(h, 0, self.c.byref(b), self.c.sizeof(b)):
+                return False
+            if not b.FileAttributes & self.FILE_ATTRIBUTE_READONLY:
+                return False
+            nb = self.BASIC()
+            nb.FileAttributes = (int(b.FileAttributes) & ~self.FILE_ATTRIBUTE_READONLY) or self.FILE_ATTRIBUTE_NORMAL
+            return self._set(h, self.FileBasicInformation, nb) == 0
+        finally:
+            self.close(h)
+
+    def readonly_on(self, parent, name):
+        try:
+            self.put_look(parent, name, {'attrs': (self.look(parent, name) or {}).get('attrs', 0) | 1, 'dacl': None})
+        except OSError:
+            pass
+
     def _our_sd(self):
         if self._sd is None:
             p = self.c.c_void_p()
@@ -2632,12 +2933,60 @@ class InProfile:
             try:
                 dh, dn = self._parent(dst)
                 try:
-                    at.rename(sh, sn, dh, dn)
+                    try:
+                        at.rename(sh, sn, dh, dn)
+                    except (Refused, FileNotFoundError, FileExistsError):
+                        raise
+                    except OSError:
+                        # a read-only file in the way: Windows refuses the rename; its flag comes off for the rename
+                        # only (limits.html line 86)
+                        if not at.readonly_off(dh, dn):
+                            raise
+                        try:
+                            at.rename(sh, sn, dh, dn)
+                        except BaseException:
+                            at.readonly_on(dh, dn)
+                            raise
                 finally:
                     at.close(dh)
             finally:
                 at.close(sh)
         return self._said(go, src, dst)
+
+    def look(self, path):
+        """As Platform.look, read from held folders for a profile file or a shadow copy's version of one."""
+        if not (self._mine(path) or path in self._shadow):
+            return self._p.look(path)
+        at = self._backend()
+        try:
+            if path in self._shadow:
+                base, inprof = self._shadow[path]
+                ph, pn = self._parent(inprof, base=base)
+            else:
+                ph, pn = self._parent(path)
+            try:
+                return at.look(ph, pn)
+            finally:
+                at.close(ph)
+        except OSError:
+            return None
+
+    def put_look(self, path, look, protect=False):
+        if not self._mine(path):
+            return self._p.put_look(path, look, protect)
+        if not look:
+            return True, ''
+        if protect:
+            look = dict(look, dacl=protect_dacl(look.get('dacl')))
+
+        def go():
+            at = self._backend()
+            h, n = self._parent(path)
+            try:
+                at.put_look(h, n, look)
+            finally:
+                at.close(h)
+        return self._said(go, path)
 
     def remove(self, path):
         if not self._mine(path):
@@ -2786,6 +3135,15 @@ class InRoots:
 
     def remove(self, path):
         return self._in(path).remove(path)
+
+    def look(self, path):
+        for ip in self._ins:
+            if ip._mine(path) or path in ip._shadow:
+                return ip.look(path)
+        return self._p.look(path)
+
+    def put_look(self, path, look, protect=False):
+        return self._in(path).put_look(path, look, protect)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -5724,6 +6082,12 @@ def not_running_words(a, b):
     return 'from %s to %s' % (clock(a), clock(b))
 
 
+def _err_words(ex):
+    """An unexpected error in a few words for a problem line: its kind and, when it has one, its own message."""
+    msg = str(ex).strip().splitlines()[0][:200] if str(ex).strip() else ''
+    return '%s: %s' % (type(ex).__name__, msg) if msg else type(ex).__name__
+
+
 class Cli:
     def __init__(self, keeper, say=print, show_all=False):
         self.k, self.say = keeper, say
@@ -6424,6 +6788,9 @@ class Cli:
                 k._log('back', path, plat.now(), 0, kept, undid=n)
             return
         chosen = self._chosen(kind, src, e)
+        # how the version put back looked (its flags and access rules), given back to the file once it is in place
+        # (limits.html line 86: read-only and hidden flags, deny rules and a protected folder's rules did not come back)
+        look = plat.look(src)
         tmp = os.path.join(os.path.dirname(path), '.sk-back-%s-%d' % (os.path.basename(path), bm))
         # a file of this name is never this version: one left by an earlier go-back to the same bookmark that stopped
         # part way (a full disk) would be taken as written, since plat.link counts a name already there as done
@@ -6456,6 +6823,10 @@ class Cli:
             if not used_link:
                 ok2, why2 = plat.copy(path, dst)
                 how = 'copy'
+                if ok2:         # a copy takes the store's rules: it keeps the file's own, so taking this back opens again
+                    ok_k, why_k = plat.put_look(dst, plat.look(path), protect=True)
+                    if not ok_k:
+                        trace('kept-copy-look-not-kept', path=path, why=why_k)
             if ok2:
                 kept = {'how': how, 'ref': dst}
             else:
@@ -6470,7 +6841,12 @@ class Cli:
             raise
         try:
             ok, why = plat.replace(tmp, path)
-        except BaseException:           # a rename that raised (not one that said False) leaves no temporary file either
+        except Exception as ex:         # a rename that raised (not one that said False): this file is named and left, the
+            self._drop_tmp(tmp, problems)   # go-back goes on with the next one and ends with an error
+            problems.append((path, 'it was not put back: the rename stopped on an unexpected error (%s)' % (
+                _err_words(ex))))
+            return
+        except BaseException:           # stopped from outside (Ctrl+C): no temporary file left, the stop goes on up
             self._drop_tmp(tmp, problems)
             raise
         if not ok:
@@ -6484,6 +6860,10 @@ class Cli:
                 return
             try:
                 ok, why = plat.overwrite(tmp, path)
+            except Exception as ex:     # as the rename above: named, the go-back goes on; the write in place may have begun
+                problems.append((path, 'it was not put back: writing it in place stopped on an unexpected error (%s), so '
+                                       'it may be partly written' % _err_words(ex)))
+                return
             finally:                    # raised or not, the temporary file goes
                 self._drop_tmp(tmp, problems)
             if not ok:
@@ -6499,6 +6879,15 @@ class Cli:
             k.dirty[plat.volume_of(path)] = True
         except Exception as ex:                  # never a reason to fail the put-back itself
             trace('copy-due-not-marked', path=path, why=str(ex))
+        if look is None:
+            problems.append((path, 'its bytes came back, but how it looked (its read-only or hidden flags, who may open '
+                                   'it) could not be read from the version put back'))
+        else:
+            ok_l, why_l = plat.put_look(path, look)
+            now = plat.look(path) if ok_l else None
+            miss = why_l if not ok_l else look_words(look, now) if now else 'its flags could not be read again'
+            if miss:
+                problems.append((path, 'its bytes came back, but not how it looked: ' + miss))
         # the put-back wrote it as the service: a file whose line names its owner (outside a profile, where the owner
         # says whose it is) is given back to that owner (README finding 184)
         own = e['line'].get('owner')

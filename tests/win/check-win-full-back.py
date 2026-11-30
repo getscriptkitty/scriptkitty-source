@@ -203,13 +203,98 @@ def c_replace_raises_control():
     need(left(root), 'control: with the removal off nothing was left, so the row above proves nothing')
 
 
+def three(case):
+    """a.txt, b.txt and c.txt edited in place after a shadow copy: the world and the go-back time before the edits."""
+    plat, k, cli, root, out, vol = mk(case)
+    ps = [os.path.join(root, n) for n in ('a.txt', 'b.txt', 'c.txt')]
+    for p in ps:
+        wr(p, b'OLD-' + os.path.basename(p).encode())
+    k.scan()
+    k.tick()
+    plat.clock += 120
+    t0 = plat.now()
+    plat.clock += 5
+    for p in ps:
+        with open(p, 'r+b') as f:
+            f.write(b'NEW!')
+    ev(plat, k, *[(win.MODIFIED, p) for p in ps])
+    plat.clock += 5
+    return plat, k, cli, root, out, ps, t0
+
+
+class Stop(BaseException):
+    """A stop from outside the go-back (as Ctrl+C is): never taken for one file's problem."""
+
+
+def raise_on(cli, name, what, err):
+    """cli.plat.<what> ('replace' or 'overwrite') raises err for the go-back's temporary file of `name` only; for
+    'overwrite', the rename of that file says False first (a file open in another program), so the write in place is
+    tried."""
+    r0, o0 = cli.plat.replace, cli.plat.overwrite
+
+    def mine(src):
+        return os.path.basename(src).startswith('.sk-back-%s-' % name)
+
+    def replace(src, dst):
+        if mine(src):
+            if what == 'replace':
+                raise err
+            return False, 'The process cannot access the file because it is being used by another process'
+        return r0(src, dst)
+
+    def overwrite(src, dst):
+        if mine(src) and what == 'overwrite':
+            raise err
+        return o0(src, dst)
+    cli.plat.replace, cli.plat.overwrite = replace, overwrite
+
+
+def c_one_raises_others_back():
+    """One of three renames (or writes in place) raises: that file is named as not put back with the error, the other
+    two come back, no .sk-back- file is left, and the go-back ends with an error, not a raise."""
+    for what in ('replace', 'overwrite'):
+        plat, k, cli, root, out, ps, t0 = three('one-raises-' + what)
+        raise_on(cli, 'b.txt', what, RuntimeError('injected'))
+        try:
+            rc, ex = cli.back_to(t0), None
+        except Exception as e:
+            rc, ex = None, e
+        need(ex is None, '%s: the go-back raised %r instead of naming the file: %s' % (what, ex, out))
+        need(rc not in (0, None), '%s: the go-back ended with %r though b.txt was not put back: %s' % (what, rc, out))
+        need(rd(ps[0]) == b'OLD-a.txt' and rd(ps[2]) == b'OLD-c.txt',
+             '%s: the other two did not come back: a=%r c=%r' % (what, rd(ps[0]), rd(ps[2])))
+        if what == 'replace':
+            need(rd(ps[1]) == b'NEW!b.txt', '%s: b.txt changed though its rename raised: %r' % (what, rd(ps[1])))
+        text = '\n'.join(map(str, out))
+        need('b.txt' in text and 'unexpected error (RuntimeError: injected)' in text,
+             '%s: b.txt is not named with the error: %s' % (what, text))
+        need(not left(root), '%s: temporary files left beside them: %s' % (what, left(root)))
+
+
+def c_one_raises_control():
+    """CONTROL: a stop from outside (not an Exception) at b.txt still stops the go-back, so c.txt does not come back
+    (the row above can fail: a raise that ends the go-back leaves c.txt as it is), and leaves no .sk-back- file."""
+    plat, k, cli, root, out, ps, t0 = three('one-raises-control')
+    raise_on(cli, 'b.txt', 'replace', Stop())
+    try:
+        cli.back_to(t0)
+        stopped = False
+    except Stop:
+        stopped = True
+    need(stopped, 'control: a stop from outside was swallowed: %s' % out)
+    need(rd(ps[2]) == b'NEW!c.txt', 'control: c.txt came back though the go-back stopped at b.txt: %r' % rd(ps[2]))
+    need(not left(root), 'control: temporary files left beside them: %s' % left(root))
+
+
 CHECKS = [('full disk, file edited in place: no .sk-back- file left, named, error end', c_full_inplace),
           ('full disk, deleted file: no .sk-back- file left, named, error end', c_full_deleted),
           ('diary write fails before the rename: no .sk-back- file left, file as it was', c_diary_full),
           ('a .sk-back- file already there is never what is put back', c_stale_never_put_back),
           ('CONTROL: with the removal off the half-written file is left', c_control),
           ('the rename over the file raises: no .sk-back- file left, file as it was, error end', c_replace_raises),
-          ('CONTROL: with the removal off a rename that raises leaves the temporary file', c_replace_raises_control)]
+          ('CONTROL: with the removal off a rename that raises leaves the temporary file', c_replace_raises_control),
+          ('one of three renames or writes in place raises: named, the other two come back, error end', c_one_raises_others_back),
+          ('CONTROL: a stop from outside at the second file still stops the go-back', c_one_raises_control)]
 
 if __name__ == '__main__':
     ok = bad = 0
