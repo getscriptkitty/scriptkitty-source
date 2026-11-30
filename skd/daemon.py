@@ -1690,6 +1690,54 @@ def writers_remain(fs, hk):
         os.close(fd)
 
 
+def held_for_writing(fd):
+    """Does some program still have this file open for writing?  (A read lease is refused while it does.)"""
+    if X.no_writers_lease(fd):
+        X.drop_lease(fd)
+        return False
+    return True
+
+
+def picture_held(fs, hk, tr, path):
+    """From the 26 Nov break test (limits.html, "Found by the break test"): a big file kept by a second name
+    (the tracker, "c:") is renamed over or deleted while a program still holds it open for writing.  The kept file
+    is the old file itself, so what that program writes after the rename lands in the kept copy, and a go-back put
+    those later writes back (since 30 Nov it names the file, but the bytes were still the later ones).  Its last
+    name is gone now, so no new writer can open it by name: a picture taken here, while it still is what the line
+    writes down (tr), is the bytes of that moment.  True: the picture is kept (shd, "s:"), the same as one taken
+    while a writer was open.  False: nobody holds it for writing, or no picture could be made (no room, or it was
+    written while we copied); the line then keeps "c:" and kept_later names the file if it changes later."""
+    hx = hk[1:].hex()
+    try:
+        fd = os.open(cur_name(hx), os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fs.sfd)
+    except OSError:
+        return False
+    try:
+        if not held_for_writing(fd):
+            return False
+        try:
+            if not make_shadow(fs, hk, fd, tr, path=path, any_kind=True):
+                return False
+            st = os.fstat(fd)
+        except OSError:
+            S.stats["held_not_pictured"] += 1
+            return False
+        if (st.st_size, st.st_mtime_ns) == (tr.st_size, tr.st_mtime_ns):
+            S.stats["held_pictured"] += 1
+            return True
+        # written while we copied: the picture may hold some of the later bytes, so it is not the line's
+        S.shadow.pop(hk, None)
+        S.pseq.pop(hk, None)
+        try:
+            os.unlink(shd_name(hx), dir_fd=fs.sfd)
+        except OSError:
+            pass
+        S.stats["held_not_pictured"] += 1
+        return False
+    finally:
+        os.close(fd)
+
+
 def _settle(fs, path, hk, fd, st, who, fresh=False, since=None, mid=False):
     hx = hk[1:].hex()
     cur, size = sig_of(st), st.st_size
@@ -2980,7 +3028,9 @@ def name_gone(fs, D, name, hk, who, how="delete"):
     elif hk in S.rdev:
         kw.update(k="o", rdev=S.rdev[hk])
     elif tr is not None and not snap:
-        kw.update(obj="c:" + hx, size=tr.st_size, mt=tr.st_mtime_ns)
+        # still held open for writing by a program: keep a picture of it as it is now, not the file itself
+        pic = dead and not drift and picture_held(fs, hk, tr, path)
+        kw.update(obj=("s:" if pic else "c:") + hx, size=tr.st_size, mt=tr.st_mtime_ns)
         if drift:
             kw["drift"] = [drift[0], drift[1]]
         t = min(time.time(), tr.st_ctime + SLACK)

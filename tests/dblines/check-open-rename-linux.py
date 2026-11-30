@@ -97,6 +97,9 @@ GOOD = os.urandom(100000)          # the bookmark's bytes: over 64 KB, a file th
 NEWER = os.urandom(3000)           # the new file renamed over it
 LATER = os.urandom(5000)           # what the program that holds the old file open writes after the rename
 NEW_LATER = daemon.kept_later
+# These rows check the naming when no picture of the held file is kept (no room, or the writer not seen), so no
+# writer is seen here.  The picture itself (the bookmark's bytes come back) is check-open-rename-kept-linux.py.
+daemon.held_for_writing = lambda fd: False
 
 
 def read(path):

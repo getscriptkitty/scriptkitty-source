@@ -32,9 +32,11 @@ has the full list, in its own words. Nothing here is softened.
 - Found by the break test on 26 Nov (Linux), not fixed yet:
   - A file put back after a delete, then changed in place, does not go back to the bookmark's bytes on a second
     go-back to the same bookmark. The go-back says it worked. (4 of 4 runs.)
-  - A file renamed over while another program still holds it open comes back with what that program wrote after the
-    rename. The go-back says a program still has an old copy open, but not that the file came back with that
-    program's later writes. (6 of 6 runs.)
+  - A file renamed over while another program still holds it open for writing came back with what that program wrote
+    after the rename. (6 of 6 runs.) Fixed 30 Nov on Linux: ScriptKitty now takes a copy of the file as it is when
+    its last name goes, and a go-back puts back those bytes (3 of 3 runs on an ext4 test VM, one with a 1 GiB file;
+    the old build gave the later writes in 3 of 3). With no room for the copy, or a file written before ScriptKitty
+    handled the rename, the go-back still names the file. Not run: xfs, btrfs, a Mac, Windows.
   - A go-back to a clock time run right after a big burst of changes left 8 small files missing and did not name
     them. Runs of this case have not agreed with each other, with or without a wait first.
 - On Windows and on a Mac: a file ScriptKitty never wrote down as made, because its service was stopped or had not
