@@ -42,9 +42,10 @@ def check(name, fn):
 class Rules:
     """Windows' access rules on the fake, per file (inode). The folder D:\\proj gives access only through CREATOR OWNER."""
 
-    def __init__(self, plat, shadows, bind_to=None):
+    def __init__(self, plat, shadows, bind_to=None, shadow_who=None):
         self.plat, self.shadows, self.sd, self.owner, self.person, self.given = plat, shadows, {}, {}, set(), []
         self.bind_to = bind_to          # None: CREATOR OWNER binds to the owner; else always to this SID (row 2)
+        self.shadow_who = shadow_who    # None: the shadow's version is hers by her SID; else by this group (row rg)
 
     def inherit(self, owner):
         return '(A;ID;FA;;;%s)(A;ID;FA;;;SY)' % (self.bind_to or owner)
@@ -54,7 +55,7 @@ class Rules:
 
     def look(self, path):
         if path.startswith(self.shadows):            # the version in the shadow copy: hers, as she made it
-            return {'attrs': 0, 'dacl': 'D:AI(A;ID;FA;;;%s)(A;ID;FA;;;SY)' % SID_A}
+            return {'attrs': 0, 'dacl': 'D:AI(A;ID;FA;;;%s)(A;ID;FA;;;SY)' % (self.shadow_who or SID_A)}
         try:
             ino = os.stat(path).st_ino
         except OSError:
@@ -78,16 +79,17 @@ class Rules:
         return True, ''
 
 
-def world(case, bind_to=None, owner_off=False):
+def world(case, bind_to=None, owner_off=False, shadow_who=None, groups=()):
     """Her file D:\\proj\\db.txt, made by her, edited in place (a change line kept from a shadow copy)."""
     plat, k, v, pa, pb, dd, folder = cw.person_world(case)
     f = os.path.join(dd, 'proj', 'db.txt')
     cw.wr(f, b'D-ORIGINAL-' * 20)
-    r = Rules(plat, os.path.join(os.path.dirname(os.path.dirname(dd)), 'shadows'), bind_to)    # person_world's layout
+    r = Rules(plat, os.path.join(os.path.dirname(os.path.dirname(dd)), 'shadows'), bind_to, shadow_who)    # person_world's layout
     r.person.add(os.stat(f).st_ino)
     plat.look = r.look
     plat.put_look = r.put_look
     plat.set_owner = (lambda path, sid: (True, '')) if owner_off else r.set_owner
+    plat.groups_of = lambda sid: tuple(groups) if sid == SID_A else ()
     k.scan()
     k.tick()
     plat.clock += 120
@@ -154,6 +156,42 @@ def c_words():
     need(win.lost_access({'dacl': 'D:AI(A;ID;FA;;;BA)'}, {'dacl': 'D:AI(A;ID;FA;;;SY)'}, SID_A) == '', 'none to lose')
 
 
+SID_G = 'S-1-5-21-1111111111-2222222222-3333333333-1010'      # a local group she is in, like skgrp on VM 121
+
+
+def c_group_named():
+    """Row rg: her only access to the version put back was through her local group; the put-back's rules give it to the
+    administrators only. The go-back ends with an error that names it (on 6775c0d: rc 0, nothing named)."""
+    plat, k, v, pa, f, n, r = world('co-group-named', bind_to=BA, shadow_who=SID_G, groups=(SID_G,))
+    res = undo(v, pa, n, r, plat)
+    need(cw.rd(f) == b'D-ORIGINAL-' * 20, 'bytes not back: %r' % cw.rd(f)[:30])
+    w = says(res, f)
+    need(not res.get('ok') and 'can no longer open or change' in w, 'her access through her group was not named: %s' % res)
+
+
+def c_group_kept():
+    """The same file, the put-back's rules still give her group access: a clean put-back, nothing named."""
+    plat, k, v, pa, f, n, r = world('co-group-kept', bind_to=SID_G, shadow_who=SID_G, groups=(SID_G,))
+    res = undo(v, pa, n, r, plat)
+    need(res.get('ok') and not res.get('not_restored'), 'a clean put-back through her group was not clean: %s' % res)
+
+
+def c_group_words():
+    L = win.lost_access
+    old, now = {'dacl': 'D:AI(A;ID;FA;;;%s)' % SID_G}, {'dacl': 'D:AI(A;ID;FA;;;BA)'}
+    need(L(old, now, SID_A, (SID_G,)), 'group access lost, not named')
+    need(L(old, now, SID_A) == '', 'no groups known: named anyway')
+    need(L({'dacl': 'D:AI(A;ID;FA;;;PU)'}, now, SID_A, ('S-1-5-32-547',)), 'built-in group by its SDDL letters not seen')
+    need(L({'dacl': 'D:AI(A;ID;FA;;;BA)'}, {'dacl': 'D:AI(A;ID;FA;;;SY)'}, SID_A, ('S-1-5-32-544',)) == '',
+         'Administrators counted as her access')
+
+
+def c_group_control():
+    plat, k, v, pa, f, n, r = world('co-group-control', bind_to=BA, shadow_who=SID_G, groups=())
+    res = undo(v, pa, n, r, plat)
+    need(res.get('ok') and 'can no longer' not in says(res, f), 'CONTROL: with her groups unknown the loss was named anyway')
+
+
 def c_control():
     plat, k, v, pa, f, n, r = world('co-control', owner_off=True)
     res = undo(v, pa, n, r, plat)
@@ -165,5 +203,9 @@ check('d1 owner_first: her file in a CREATOR OWNER-only folder, edited in place,
 check('d2 lost_named: an access she had through the folder\'s rules and has no more is named, error end, bytes back', c_lost_named)
 check('d3 words: sddl_rights (order, deny first, IO, groups, hex) and lost_access', c_words)
 check('CONTROL: set_owner off: she is shut out, d1\'s test fails on it, and the go-back names it', c_control)
+check('rg1 group_named: her only access was through her local group and did not come back: named, error end, bytes back', c_group_named)
+check('rg2 group_kept: the put-back still gives her group access: clean', c_group_kept)
+check('rg3 words: lost_access with her groups (SID and built-in SDDL letters), never the Administrators', c_group_words)
+check('CONTROL rg: with her groups unknown (as on 6775c0d) the same loss is not named, rg1\'s check fails', c_group_control)
 print('%d ok, %d FAIL' % (ok_n[0], fail_n[0]))
 sys.exit(1 if fail_n[0] else 0)

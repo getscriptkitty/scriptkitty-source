@@ -474,8 +474,28 @@ def look_words(old, now):
 
 
 # who a person's access can come through on a file's rules, besides their own SID: Everyone, Authenticated Users, Users,
-# Interactive (a person's other groups are not known from the rules alone, so access through them is never counted)
+# Interactive, and the person's other groups from Platform.groups_of (limits.html line 86, row rg: a file whose owner's
+# only access was through a local group such as skgrp came back shut to them and the go-back said nothing)
 PERSON_GROUPS = ('WD', 'AU', 'BU', 'IU', 'S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-4')
+# never counted as a person's access: with UAC their own programs run without the Administrators group, so access only
+# through it is no access to them
+GROUP_NEVER = ('BA', 'S-1-5-32-544')
+# the built-in groups a file's rules may name by their two SDDL letters instead of their SID
+_SDDL_ALIAS = {'S-1-5-32-546': 'BG', 'S-1-5-32-547': 'PU', 'S-1-5-32-548': 'AO', 'S-1-5-32-549': 'SO',
+               'S-1-5-32-550': 'PO', 'S-1-5-32-551': 'BO', 'S-1-5-32-552': 'RE', 'S-1-5-32-554': 'RU',
+               'S-1-5-32-555': 'RD', 'S-1-5-32-556': 'NO', 'S-1-5-32-558': 'MU', 'S-1-5-32-559': 'LU'}
+
+
+def person_sids(sid, groups=()):
+    """Every name a person's access can come through on a file's rules: their own SID, PERSON_GROUPS and `groups` (SIDs
+    as text, each built-in one with its SDDL letters too), never the Administrators."""
+    extra = []
+    for g in groups or ():
+        if isinstance(g, str) and g.startswith('S-1-') and g not in GROUP_NEVER:
+            extra += [g] + ([_SDDL_ALIAS[g]] if g in _SDDL_ALIAS else [])
+    return (sid,) + PERSON_GROUPS + tuple(extra)
+
+
 _SDDL_RIGHTS = {'FA': 0x1F01FF, 'FR': 0x120089, 'FW': 0x120116, 'FX': 0x1200A0, 'GA': 0x10000000, 'GR': 0x80000000,
                 'GW': 0x40000000, 'GX': 0x20000000, 'RC': 0x20000, 'SD': 0x10000, 'WD': 0x40000, 'WO': 0x80000,
                 'CC': 0x1, 'DC': 0x2, 'LC': 0x4, 'SW': 0x8, 'RP': 0x10, 'WP': 0x20, 'DT': 0x40, 'LO': 0x80, 'CR': 0x100}
@@ -510,13 +530,14 @@ def sddl_rights(sddl, sids):
     return frozenset(got)
 
 
-def lost_access(old, now, sid):
+def lost_access(old, now, sid, groups=()):
     """The plain words of the access `sid` had to the version put back (by its rules) and has no more on the file
-    now, or '' (limits.html line 86, row d: a file whose only access came from its folder's CREATOR OWNER rule)."""
+    now, or '' (limits.html line 86, row d: a file whose only access came from its folder's CREATOR OWNER rule; row rg:
+    access through one of the owner's groups, `groups` = their group SIDs from Platform.groups_of)."""
     od, nd = (old or {}).get('dacl'), (now or {}).get('dacl')
     if not od or not nd or not sid:
         return ''
-    who = (sid,) + PERSON_GROUPS
+    who = person_sids(sid, groups)
     gone = sddl_rights(od, who) - sddl_rights(nd, who)
     if not gone:
         return ''
@@ -1627,6 +1648,74 @@ class Platform:
             return (rc == 0), ('' if rc == 0 else 'SetSecurityInfo error %d' % rc)
         finally:
             k.CloseHandle(h)
+
+    def groups_of(self, sid):
+        """The SIDs (text) of the local groups the person `sid` is in, directly or through another group, for
+        lost_access (limits.html line 86, row rg). () whenever it cannot be told (not Windows, a service, an account
+        not known here, any error): then only the groups every person is in are counted, as before."""
+        if not self.is_windows or not isinstance(sid, str) or not sid.startswith('S-1-') or sid in self.SERVICE_SIDS:
+            return ()
+        try:
+            return tuple(self._groups_of(sid))
+        except Exception as ex:
+            trace('groups-not-read', sid=sid, why=str(ex))
+            return ()
+
+    @staticmethod
+    def _groups_of(sid):
+        import ctypes
+        from ctypes import wintypes as wt
+        adv = ctypes.WinDLL('advapi32', use_last_error=True)
+        net = ctypes.WinDLL('netapi32', use_last_error=True)
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        vp = ctypes.c_void_p
+        adv.ConvertStringSidToSidW.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(vp)]
+        adv.ConvertSidToStringSidW.argtypes = [vp, ctypes.POINTER(vp)]
+        adv.LookupAccountSidW.argtypes = [ctypes.c_wchar_p, vp, ctypes.c_wchar_p, ctypes.POINTER(wt.DWORD),
+                                          ctypes.c_wchar_p, ctypes.POINTER(wt.DWORD), ctypes.POINTER(wt.DWORD)]
+        adv.LookupAccountNameW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, vp, ctypes.POINTER(wt.DWORD),
+                                           ctypes.c_wchar_p, ctypes.POINTER(wt.DWORD), ctypes.POINTER(wt.DWORD)]
+        net.NetUserGetLocalGroups.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, wt.DWORD, wt.DWORD, ctypes.POINTER(vp),
+                                              wt.DWORD, ctypes.POINTER(wt.DWORD), ctypes.POINTER(wt.DWORD)]
+        net.NetUserGetLocalGroups.restype = wt.DWORD
+        net.NetApiBufferFree.argtypes = [vp]
+        k.LocalFree.argtypes = [vp]
+        psid = vp()
+        if not adv.ConvertStringSidToSidW(sid, ctypes.byref(psid)):
+            return []
+        try:
+            name, dom = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(256)
+            n, dn, use = wt.DWORD(256), wt.DWORD(256), wt.DWORD()
+            if not adv.LookupAccountSidW(None, psid, name, ctypes.byref(n), dom, ctypes.byref(dn), ctypes.byref(use)):
+                return []
+        finally:
+            k.LocalFree(psid)
+        buf, read, total = vp(), wt.DWORD(), wt.DWORD()
+        # level 0, LG_INCLUDE_INDIRECT, MAX_PREFERRED_LENGTH
+        rc = net.NetUserGetLocalGroups(None, '%s\\%s' % (dom.value, name.value), 0, 1, ctypes.byref(buf), 0xFFFFFFFF,
+                                       ctypes.byref(read), ctypes.byref(total))
+        if rc != 0 or not buf.value:
+            return []
+        try:
+            names = [ctypes.cast(buf.value + i * ctypes.sizeof(vp), ctypes.POINTER(ctypes.c_wchar_p))[0]
+                     for i in range(read.value)]
+        finally:
+            net.NetApiBufferFree(buf)
+        out = []
+        for g in names:
+            if not g:
+                continue
+            sb, d2 = ctypes.create_string_buffer(68), ctypes.create_unicode_buffer(256)
+            cb, dn2, use2, s = wt.DWORD(68), wt.DWORD(256), wt.DWORD(), vp()
+            if not adv.LookupAccountNameW(None, g, sb, ctypes.byref(cb), d2, ctypes.byref(dn2), ctypes.byref(use2)):
+                continue
+            if not adv.ConvertSidToStringSidW(ctypes.cast(sb, vp), ctypes.byref(s)):
+                continue
+            try:
+                out.append(ctypes.wstring_at(s.value))
+            finally:
+                k.LocalFree(s)
+        return out
 
     def peer_owner(self, client_port, server_port):
         """The SID (as text) of the person whose process holds the CLIENT end of a localhost TCP connection to our
@@ -6963,8 +7052,10 @@ class Cli:
             now = plat.look(path) if ok_l else None
             miss = why_l if not ok_l else look_words(look, now) if now else 'its flags could not be read again'
             # look_words leaves out the rules a file takes from its folder (ID): an access its owner had only through
-            # them, and has no more, is named here
-            miss = miss or lost_access(look, now, own)
+            # them, or through one of their groups, and has no more, is named here
+            if not miss and own:
+                gof = getattr(plat, 'groups_of', None)
+                miss = lost_access(look, now, own, gof(own) if gof else ())
             if miss:
                 problems.append((path, 'its bytes came back, but not how it looked: ' + miss))
         bad = self._verify(path, src, kind, chosen, by_rename)
