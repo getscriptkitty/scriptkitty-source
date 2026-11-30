@@ -16,6 +16,10 @@ e6  the exit code: the reply with an e1 row ends not 0 (cli.after_report)
 e6b the exit code after a go-back that did put e2's file back and named it: 1, in words and under --json
 e7  the dry run (`sk back T --dry-run`): the same storm case is named NOT CHECKED in the plan, and nothing is put
     back
+t1  (gate eog, 30 Nov) a file of the caller's own that a program was writing to across T, whose folder is gone now:
+    as an ordinary user it is named, and no "in folders you cannot open" row is made (needs a uid that is not 0)
+t2  the guard: the same with the line owned by another uid: counted, never named
+    CONTROL for t1/t2: on 590d06c t1's two rows fail (the torn loop used named()); t2 passes on both.
 
 Runs on the Pi, no VM, no root.  REAL: skd/daemon.py (journal, pick, run_undo, net_out, Undoer.create / delete,
 name_gone), skd/cli.py (after_report).  STAND-IN: the disk (a small FS object over a temp folder, as in
@@ -279,6 +283,45 @@ r7 = back(T, dry=True)
 check("e7_dry_changes_nothing: the dry run puts nothing back", r7.get("dry") is True and not os.path.exists(p7),
       "dry %r exists %s" % (r7.get("dry"), os.path.exists(p7)))
 check("e7_dry_named: and names the file NOT CHECKED, as the go-back itself would", nc(r7, p7), "%s" % rows(r7, p7))
+
+
+def torn_gone(folder, uid):
+    """A file in its own folder, a change line for it that began before T (since) and was written down after it
+    (a torn change), then the folder removed, and a go-back to T as this caller."""
+    fresh()
+    d = HOME + "/" + folder
+    os.makedirs(d)
+    p = d + "/log.txt"
+    with open(p, "wb") as f:
+        f.write(os.urandom(3000))
+    hx = X.handle_of(path=p).hex()
+    T = time.time()
+    t = T + SL * 3 + 0.05
+    wait_past(t)
+    daemon.journal("change", p, None, t=t, fs=MNT, h=hx, uid=uid, since=round(T - 1, 4))
+    shutil.rmtree(d)
+    return p, back(T)
+
+
+def hid(rep):
+    return [x.get("path") for x in rep.get("not_restored") or [] if "cannot open" in str(x.get("path"))]
+
+
+def torn_named(rep, p):
+    return any("had it open" in w or "still being made" in w for w in rows(rep, p))
+
+
+if UID == 0:
+    print("skip t1_torn_own_gone_named, t1_no_cannot_open_row, t2_other_torn_counted: run as root; these are "
+          "the ordinary-user case (run as uid 1000)", flush=True)
+else:
+    pt1, rt1 = torn_gone("tproj", UID)
+    check("t1_torn_own_gone_named: uid %d, own file written across T, its folder gone: named" % UID,
+          torn_named(rt1, pt1), "rows %s" % (rt1.get("not_restored"),))
+    check("t1_no_cannot_open_row: and no \"in folders you cannot open\" row", not hid(rt1), "%s" % hid(rt1))
+    pt2, rt2 = torn_gone("oproj", UID + 1)
+    check("t2_other_torn_counted: the same line owned by uid %d: not named, counted" % (UID + 1),
+          not rows(rt2, pt2) and len(hid(rt2)) == 1, "rows %s" % (rt2.get("not_restored"),))
 
 daemon.tracker_stat = real_tracker_stat
 shutil.rmtree(W, ignore_errors=True)

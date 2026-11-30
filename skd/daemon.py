@@ -6507,7 +6507,12 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                 if others(e):
                     left_o.append(e)
                     continue
-                if cred[0] != 0 and not named(e):
+                # The same test as fail_row and the edge loop below (line_seen): a file of the caller's own whose
+                # folder went away after the writing is judged by the nearest folder still there.  named() alone
+                # counted such a file as "in folders you cannot open" and sent an ordinary user to sudo for their
+                # own files (gate eog, 30 Nov: 9 of 9 margin runs on the VM as uid 1000).  The row names the last
+                # line's path, so that path is judged too.
+                if cred[0] != 0 and not (line_seen(cred, e, seen) and line_seen(cred, lst[-1], seen)):
                     hidden += 1
                     continue
                 gid = next((g["id"] for g in gs if any(x["n"] == e["n"] for x in g["e"])), None)
@@ -6526,7 +6531,10 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
             if others(e):
                 left_o.append(e)
                 continue
-            if cred[0] != 0 and not named(e):
+            # The same test as fail_row (line_seen): a file of the caller's own whose folder went away with it is
+            # judged by the nearest folder still there.  named() alone counted such a file as "in folders you cannot
+            # open" and sent an ordinary user to sudo for their own files (gate cn6r, 29 Nov: 14 of 14 VM runs).
+            if cred[0] != 0 and not line_seen(cred, e, seen):
                 hidden += 1
                 continue
             if e.get("path") in edge_told:
