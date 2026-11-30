@@ -83,8 +83,8 @@ is built to stay out of a program's way, and there are known cases where it does
   the files put back take. Where only a file the go-back writes smaller first could make the
   room, it says the file may not fit: that room is not counted. It also counts the copy the
   go-back keeps of how a changed file over 4 KB is now before it writes the older one back
-  (on ext2 and ext3 with the disk's own records of that copy, its blocks of block numbers),
-  and the room writing that older one takes, counted the very way the go-back counts it;
+  (on ext2 and ext3 with the disk's own records of that copy, its blocks of block numbers, and on ext4 the blocks of its extent tree past the four its inode holds),
+  and the room writing that older one takes (on an ext4 file with holes, the blocks its extent tree gains while the go-back holds that room, followed one extent at a time as ext4 splits it);
   where that copy finds room only once the go-back lets go of older in-between copies, it says
   that file, and a later one, may not fit. One kind of room is not counted, so there the
   preview can say a file fits that the go-back then names: a file taken away that a program

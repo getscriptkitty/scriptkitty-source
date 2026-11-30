@@ -3,7 +3,7 @@
 Everything OS-specific lives here so the same daemon logic can sit on another OS's facility later
 (see DESIGN.md, port map). Nothing in this file reads command text or talks to a model.
 """
-import ctypes, errno, fcntl, os, re, select, struct
+import bisect, ctypes, errno, fcntl, os, re, select, struct
 
 libc = ctypes.CDLL(None, use_errno=True)
 
@@ -647,11 +647,193 @@ def _block_runs(spans, bs):
     return [(d // bs, (h - 1) // bs) for d, h in spans if h > d]
 
 
+EXT4_EXTENTS_FL = 0x00080000
+FS_IOC_GETFLAGS = 0x80000000 | (ctypes.sizeof(ctypes.c_long) << 16) | (ord("f") << 8) | 1
+EXT_MAX_LEN = 32767                    # blocks one ext4 extent holds at most (32767 unwritten, 32768 written)
+
+
+def _has_extents(fd):
+    """Does fd's file keep its block records as an ext4 extent tree (inode flag EXTENTS_FL)?  False where the
+    disk has no such flags (tmpfs, vfat) or keeps block numbers (ext2, ext3)."""
+    try:
+        b = bytearray(8)
+        fcntl.ioctl(fd, FS_IOC_GETFLAGS, b, True)
+        return bool(struct.unpack_from("=I", b)[0] & EXT4_EXTENTS_FL)
+    except OSError:
+        return False
+
+
+def extent_blocks(runs, bs):
+    """How many blocks an ext4 file's extent tree keeps outside its inode when its data sits in these runs of its
+    blocks (first, last), inclusive.  One extent for each run (a run longer than EXT_MAX_LEN blocks takes more).
+    The inode holds 4 entries; past 4 extents they go to leaf blocks of (bs-12)/12 entries each, and past 4 leaves
+    their index entries go to index blocks of the same size, and so on up.  Counted from the number of runs as
+    the file is laid out by offset, so a disk that splits one run into pieces (no room in one place) can take more
+    (gate 29 Nov: a fragmented ext4 file, about 200 data stretches on 1 KB blocks, took 3 leaf blocks for its copy
+    that copy_room left out, so the preview said it fits and the go-back then named it)."""
+    e = sum(-(-(b - a + 1) // EXT_MAX_LEN) for a, b in _merge_runs(runs))
+    per = max(1, (bs - 12) // 12)
+    n = 0
+    while e > 4:
+        e = -(-e // per)
+        n += e
+    return n
+
+
+EXT_SIM_MAX = 200000                   # extents extent_growth follows one by one (past it: nodes a quarter full)
+
+
+def _ext_starts(runs):
+    """The first block of every extent these runs (merged) take: one per run, more for a run over EXT_MAX_LEN."""
+    return [a + k * EXT_MAX_LEN for a, b in runs for k in range(-(-(b - a + 1) // EXT_MAX_LEN))]
+
+
+def extent_growth(old, new, bs):
+    """How many blocks an ext4 file's extent tree gains while the go-back holds room over these runs: old, the runs
+    that hold data now; new, those and the runs written (both merged, (first, last) inclusive).  reserve's fallocate
+    fills each gap of old that new covers, left to right, with an unwritten extent of its own: it cannot join the
+    written ones beside it, so a file of 200 extents briefly has 400.  Followed one extent at a time by ext4's own
+    rules (fs/ext4/extents.c): the inode holds 4 entries, a block (bs-12)/12; a full leaf splits after the extent
+    the new one follows (the entries past it go to a new leaf, so the leaves left behind are far from full), or the
+    new one goes first in the next leaf when it follows the leaf's last extent and that leaf has room; a full index
+    splits the same way, and with no room up to the inode the tree grows a level.  The tree is never made smaller
+    when the write then turns the holes into data and the extents join (gate 29 Nov: a 1 KB file of 200 extents
+    went from 3 tree blocks to 16, the go-back's hold took 213 blocks where 200 were counted, and the preview said
+    it fits at 9 values of free room where the go-back named it).  The tree before is taken as ext4 builds it when
+    the file is written in order (full leaves).  Measured on ext4 1 KB and 4 KB: exact for files written or punched
+    with a hole after every 2nd or 3rd block; for stretches and holes of mixed lengths it can count a few blocks more
+    (up to 22 on 1 KB blocks in 120 random files), never fewer.  Past EXT_SIM_MAX extents: nodes a quarter full."""
+    per = max(1, (bs - 12) // 12)
+    gaps = []
+    for a, b in new:
+        x = a
+        for c, d in old:
+            if d < x:
+                continue
+            if c > b:
+                break
+            if c > x:
+                gaps.append((x, c - 1))
+            x = max(x, d + 1)
+            if x > b:
+                break
+        if x <= b:
+            gaps.append((x, b))
+    before, add = _ext_starts(old), _ext_starts(gaps)
+    if not add:
+        return 0
+    if len(before) + len(add) > EXT_SIM_MAX:
+        e, q, n = len(before) + len(add), max(1, per // 4), 0
+        while e > 4:
+            e = -(-e // q)
+            n += e
+        return max(0, n - extent_blocks(old, bs))
+    t = _ExtTree(per)
+    for s in before:
+        t.add(s)
+    was = t.blocks
+    for s in add:
+        t.add(s)
+    return t.blocks - was
+
+
+class _ExtNode:
+    __slots__ = ("leaf", "k", "c")
+
+    def __init__(self, leaf):
+        self.leaf, self.k, self.c = leaf, [], []
+
+
+class _ExtTree:
+    """An ext4 extent tree as extent_growth follows it: the first block of each extent, in leaves and index blocks;
+    blocks counts the blocks outside the inode."""
+
+    def __init__(self, per):
+        self.per, self.root, self.blocks = per, _ExtNode(True), 0
+
+    def _cap(self, n):
+        return 4 if n is self.root else self.per
+
+    def _path(self, b):
+        p, n = [], self.root
+        while True:
+            i = max(0, bisect.bisect_right(n.k, b) - 1)
+            p.append((n, i))
+            if n.leaf:
+                return p
+            n = n.c[i]
+
+    def add(self, b):
+        while True:
+            p = self._path(b)
+            leaf = p[-1][0]
+            if len(leaf.k) < self._cap(leaf):
+                bisect.insort(leaf.k, b)
+                return
+            if leaf.k and b > leaf.k[-1]:      # it follows this leaf's last extent: the next leaf, if it has room
+                for lvl in range(len(p) - 2, -1, -1):
+                    n, j = p[lvl]
+                    if j + 1 < len(n.c):
+                        m, q = n.c[j + 1], [(n, j + 1)]
+                        while not m.leaf:
+                            q.append((m, 0))
+                            m = m.c[0]
+                        if len(m.k) < self.per:
+                            m.k.insert(0, b)
+                            for nn, jj in reversed(q):     # its first block moved: the index entries above follow
+                                nn.k[jj] = b
+                                if jj:
+                                    break
+                            return
+                        break
+            at = len(p) - 1
+            while at > 0 and len(p[at][0].k) >= self._cap(p[at][0]):
+                at -= 1
+            if at < len(p) - 1 and len(p[at][0].k) < self._cap(p[at][0]):
+                self._split(p, at, b)
+            else:
+                self._grow()
+
+    def _split(self, p, at, b):
+        depth = len(p) - 1
+        leaf = p[depth][0]
+        pe = max(0, bisect.bisect_right(leaf.k, b) - 1)
+        if pe != len(leaf.k) - 1:
+            border, moved = leaf.k[pe + 1], leaf.k[pe + 1:]
+            del leaf.k[pe + 1:]
+        else:
+            border, moved = b, []
+        child = _ExtNode(True)
+        child.k = moved
+        self.blocks += 1
+        for lvl in range(depth - 1, at, -1):
+            n, j = p[lvl]
+            ni = _ExtNode(False)
+            self.blocks += 1
+            ni.k, ni.c = [border] + n.k[j + 1:], [child] + n.c[j + 1:]
+            del n.k[j + 1:]
+            del n.c[j + 1:]
+            child = ni
+        n, j = p[at]
+        n.k.insert(j + 1, border)
+        n.c.insert(j + 1, child)
+
+    def _grow(self):
+        r = self.root
+        nb = _ExtNode(r.leaf)
+        nb.k, nb.c = r.k, r.c
+        self.blocks += 1
+        self.root = _ExtNode(False)
+        self.root.k, self.root.c = [nb.k[0] if nb.k else 0], [nb]
+
+
 def room_needed(fd, spans):
     """The new room that writing these stretches into fd takes: the parts of them where fd holds nothing now (a hole,
     or past its end), in whole blocks of its disk, and the disk's own records of them.  Those are counted exactly as
     ext2 and ext3 keep them (map_blocks: the blocks of block numbers the file needs after, less those it has now), and
-    never less than one block's worth for every 256 written (ext4 extents and others that keep their records apart).
+    for an ext4 file with an extent tree also as it keeps them (extent_growth: the blocks its tree gains while
+    reserve's hold fills its holes, which it keeps after; never less than extent_blocks after, less now), the larger
+    of the two, and never less than one block's worth for every 256 written (others that keep their records apart).
     Never less than it takes."""
     try:
         bs = os.fstatvfs(fd).f_bsize or 4096
@@ -681,15 +863,19 @@ def room_needed(fd, spans):
                 break
     old = _merge_runs(_block_runs(have, bs))
     new = _merge_runs([tuple(r) for r in old] + _block_runs(spans, bs))
-    meta = max(0, map_blocks(new, bs) - map_blocks(old, bs)) * bs
+    meta = max(0, map_blocks(new, bs) - map_blocks(old, bs))
+    if _has_extents(fd):
+        meta = max(meta, extent_blocks(new, bs) - extent_blocks(old, bs), extent_growth(old, new, bs))
+    meta *= bs
     return need + max(meta, need // 256)
 
 
 def copy_room(fd, kind=None):
     """The room a separate copy of fd's file takes where it is written as copy_file writes it (only the stretches
     that hold data): those stretches in whole blocks, and the disk's own records of them, counted as room_needed
-    a copy of it takes on ext2 and ext3 (kind: the disk's type; map_blocks), and none elsewhere, where the copy
-    keeps its records in the inode (ext4 extents) or the disk's own table (vfat).  Exact, not a floor: the copy
+    a copy of it takes on ext2 and ext3 (kind: the disk's type; map_blocks), on ext4 the blocks of its extent tree
+    past the 4 entries its inode holds (extent_blocks), and none elsewhere, where the copy keeps its records in
+    the disk's own table (vfat).  Exact, not a floor: the copy
     has no reserve of its own (gate 29 Nov: need_bytes, capped at the file's length, left out the blocks of block
     numbers an ext2 copy over 12 blocks keeps, so the preview said a file fits that the go-back then named)."""
     try:
@@ -698,7 +884,11 @@ def copy_room(fd, kind=None):
         bs = 4096
     runs = _merge_runs(_block_runs(_data_spans(fd, os.fstat(fd).st_size), bs))
     need = sum(b - a + 1 for a, b in runs) * bs
-    return need + (map_blocks(runs, bs) * bs if kind in ("ext2", "ext3") else 0)
+    if kind in ("ext2", "ext3"):
+        return need + map_blocks(runs, bs) * bs
+    if kind == "ext4":
+        return need + extent_blocks(runs, bs) * bs
+    return need
 
 
 def write_spans(size, src_fd=None):

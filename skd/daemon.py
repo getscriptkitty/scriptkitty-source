@@ -5076,6 +5076,16 @@ class Undoer:
                             if ex.errno != errno.ENOSPC:
                                 raise
                             room = False
+                        else:
+                            if not fs.cow:
+                                # The copy's own records on the disk (an ext4 copy's extent tree) are taken only when
+                                # the disk writes it out.  Before that the room free does not show them, so the hold
+                                # below found them free or not by timing (gate 29 Nov: on 4 KB blocks, 200 extents,
+                                # the preview counted the copy's leaf and refused at a free room the go-back then
+                                # managed; the edge moved 0 to 3 blocks between runs).  Written out now, the room free
+                                # holds them as the preview counts them (copy_room), and the copy is on the disk
+                                # before a byte of the file changes.
+                                X.syncfs(fs.sfd)
                     if not room:
                         # No room to keep how it is now (G9C).  The person asked for this go-back: it goes on, and
                         # the reply names the file as one this go-back cannot take back.  Nothing of the file as
@@ -5443,7 +5453,7 @@ class DryUndoer(Undoer):
                 if free - cur < fs.floor:
                     self.unsure.add(fs.mnt)    # relieve() runs first: the room it lets go of is not counted
                 if free - cur >= fs.floor // 4:
-                    spend += (self._copy_room(path, fs.type) if real else None) or cur   # the copy is kept: its room on the disk
+                    spend += max((self._copy_room(path, fs.type) if real else None) or 0, cur)   # the copy is kept: its room on the disk
         need = self._write_room(fs, st, obj, n, path) if real else None
         if need is None:                       # only in this picture (or not to be opened): what a bigger version adds
             new = n
