@@ -338,7 +338,8 @@ def edge_row(W, bs):
               else "", "; the preview's reply was neither fits nor no room: %s" % odd if odd else ""))
 
 
-base = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("SK_EXT4_DIR")) or tempfile.gettempdir()
+import sk_scratch  # noqa: E402  (never the boot flash, even when a folder is handed in: tests/dblines/sk_scratch.py)
+base = sk_scratch.vet(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("SK_EXT4_DIR"))
 W = tempfile.mkdtemp(prefix="extedge.", dir=base)
 try:
     bs = os.statvfs(W).f_bsize or 4096

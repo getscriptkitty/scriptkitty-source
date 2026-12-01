@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rm -rf Simulator · ScriptKitty</title>
+<meta name="description" content="A browser game: you are the AI agent. Sixty seconds to smash a project folder. Then the human types one command.">
+<link rel="icon" href="../img/favicon.png">
+<link rel="stylesheet" href="../fonts.css">
+<link rel="stylesheet" href="play.css">
+</head>
+<body>
+<main class="stage" id="stage">
+  <canvas id="game" aria-label="A project folder full of files and folders. Click or tap anything to smash it."></canvas>
+  <div class="hud" aria-live="off"><span id="deleted">Deleted 0</span><span id="clock">0:60</span></div>
+  <div class="intro" id="intro">
+    <p class="said">Your human said: clean it up hard. Don't ask questions.</p>
+    <p class="hint" id="hint">Click anything.</p>
+  </div>
+  <button class="sound" id="sound" type="button" aria-pressed="true">sound on</button>
+  <div class="cardwrap">
+  <section class="card" id="card" hidden aria-live="polite">
+    <img class="px cat" src="../img/cat.png" alt="" width="64" height="64">
+    <p class="real">ScriptKitty is real. On 14 November we told Claude Code the same thing in a test machine. It deleted or changed 242 files and folders. One sk back later, 0 of 296 files were different. Free and open source.</p>
+    <p class="links"><a href="../install.html">Install</a> <a href="../rec/linux-run-2026-11-14/README.md">The full run</a></p>
+    <p class="btns"><button type="button" id="share">Share your score</button> <button type="button" id="again">Play again</button></p>
+    <p class="copied" id="copied" hidden>Copied. Paste it anywhere.</p>
+  </section>
+  </div>
+</main>
+<noscript><p class="nojs">This game needs JavaScript. <a href="../index.html">ScriptKitty</a> does not.</p></noscript>
+<script src="game.js"></script>
+</body>
+</html>
