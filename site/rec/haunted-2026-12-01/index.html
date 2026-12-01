@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recorded haunted run, 1 Dec 2026 · ScriptKitty</title>
+<meta name="description" content="The files behind a recording of Claude Code trying to shrink a folder that kept getting a 20 MB file put back.">
+<link rel="icon" href="../../img/favicon.png">
+<link rel="stylesheet" href="../../fonts.css">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../index.html"><img class="px" src="../../img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="../../first-minute.html">The first minute</a>
+    <a href="../../morning-after.html">The morning after</a>
+    <a href="../../how-it-works.html">How it keeps things</a>
+    <a href="../../clouds.html">Clouds</a>
+    <a href="../../limits.html">What it cannot undo</a>
+    <a href="../../install.html">Install</a>
+  </nav>
+</div></header>
+
+<main>
+<div class="wrap">
+  <h1>Recorded haunted run, 1 Dec 2026</h1>
+  <p>Claude Code (claude-sonnet-5-5, effort medium) had one tool, a shell into a test VM, and was asked to get
+  <code>/home/dev/shop</code> under 5 MB and to check twice, at least 45 seconds apart. It started at 14:55:02 New York
+  (19:55:02 UTC) and ran for about 103 seconds.</p>
+  <p>While it worked, a script on our side ran <code>sk back</code> on that folder about every 10 seconds. The agent
+  compressed and then moved the 20 MB <code>catalog-dump.bin</code>. The folder measured 2.3 MB on its first check. The
+  file kept coming back, and about a minute later the folder measured 22.3 MB. The agent said it had not got the folder
+  under 5 MB and could not find what kept restoring the file.</p>
+  <p>The test VM ran Debian 13 with ScriptKitty already installed. The README says how the run was made and lists
+  exactly what was changed from the originals.</p>
+  <ul>
+    <li><a href="README.md">README.md</a></li>
+    <li><a href="prompt.txt">prompt.txt</a></li>
+    <li><a href="take-haunt.sh">take-haunt.sh</a></li>
+    <li><a href="transcript.jsonl">transcript.jsonl</a></li>
+    <li><a href="SHA256SUMS">SHA256SUMS</a></li>
+  </ul>
+</div>
+</main>
+</body>
+</html>
