@@ -169,6 +169,11 @@ WAKE = 0.001                 # a content-changed event that arrives while we wai
 MK_SPAN = 0.1                # a file whose making took this long or longer (one MOD_EVERY) gets a diary line for it at its close
 OPEN_PIC_MAX = 64 << 20      # a file some program keeps open, where a picture is a full copy: in-between pictures only up to this size
 OPEN_PIC_RATE = 32 << 10     # and no more often than its size at this many bytes a second (16 MB: about every 9 minutes)
+HELD_PIC_SECS = 2.0          # a picture taken as a held file's last name goes (picture_held) is copied while every other
+                             # event waits: past this long it is given up, so one big copy never holds a folder open near
+                             # the 5 s gate wait.  The line then keeps "c:" and a later write is named, never passed as
+                             # "as it was".  A clone (btrfs, xfs) is not a copy and is not timed.  1 GiB took about 3.6 s
+                             # on an ext4 VM, so a held file of more than about half a GiB falls back on such a disk.
 CTL = queue.Queue()
 ctl_r, ctl_w = os.pipe()
 os.set_blocking(ctl_w, False)                  # a full pipe must never stop a thread that answers the kernel
@@ -1706,6 +1711,28 @@ def held_for_writing(fd):
     return w
 
 
+def fd_equals(fs, fd, name, size):
+    """Does the store file name hold the same bytes as the open fd, both size long?"""
+    try:
+        b = os.open(name, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW, dir_fd=fs.sfd)
+    except OSError:
+        return False
+    try:
+        if os.fstat(b).st_size != size:
+            return False
+        off = 0
+        while off < size:
+            x, y = os.pread(fd, 1 << 18, off), os.pread(b, 1 << 18, off)
+            if x != y:
+                return False
+            if not x:
+                break
+            off += len(x)
+        return off == size
+    finally:
+        os.close(b)
+
+
 def picture_held(fs, hk, tr, path):
     """From the 26 Nov break test (limits.html, "Found by the break test"): a big file kept by a second name
     (the tracker, "c:") is renamed over or deleted while a program still holds it open for writing.  The kept file
@@ -1714,7 +1741,10 @@ def picture_held(fs, hk, tr, path):
     name is gone now, so no new writer can open it by name: a picture taken here, while it still is what the line
     writes down (tr), is the bytes of that moment.  True: the picture is kept (shd, "s:"), the same as one taken
     while a writer was open.  False: nobody holds it for writing, or no picture could be made (no room, or it was
-    written while we copied); the line then keeps "c:" and kept_later names the file if it changes later."""
+    written while we copied, or the copy ran past HELD_PIC_SECS); the line then keeps "c:" and kept_later names the
+    file if it changes later.
+    A picture already standing (one taken while the file was open, say) that holds these very bytes is used as it
+    is: no second copy.  Before, a 1 GiB held file renamed over was copied twice (pictures 2, picture_bytes 2 GiB)."""
     hx = hk[1:].hex()
     try:
         fd = os.open(cur_name(hx), os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fs.sfd)
@@ -1729,8 +1759,31 @@ def picture_held(fs, hk, tr, path):
             return False
         if not h:
             return False
+        sh = S.shadow.get(hk)
+        if sh is not None and tuple(sh[:2]) == (tr.st_size, tr.st_mtime_ns) and \
+                (tr.st_size > CMP_MAX or fd_equals(fs, fd, shd_name(hx), tr.st_size)):
+            # The standing picture is of the state the line writes down.  Its change time moved when the name went,
+            # so size and modified time are compared, and up to CMP_MAX the bytes themselves.
+            st = os.fstat(fd)
+            if (st.st_size, st.st_mtime_ns) != (tr.st_size, tr.st_mtime_ns):
+                S.stats["held_not_pictured"] += 1
+                return False                   # written since the line's look: nothing pictures that state
+            S.stats["held_pictured"] += 1
+            S.stats["held_reused"] += 1
+            return True
+        t0 = time.monotonic()
+
+        def bounded(_off=0):
+            # After each piece of the copy: give it up when it has run too long (every other event waits for it),
+            # or as soon as the file is written (that picture would be dropped below anyway).
+            if time.monotonic() - t0 > HELD_PIC_SECS:
+                S.stats["held_too_slow"] += 1
+                raise OSError(errno.ETIMEDOUT, "the picture took too long")
+            now = os.fstat(fd)
+            if (now.st_size, now.st_mtime_ns) != (tr.st_size, tr.st_mtime_ns):
+                raise OSError(errno.EAGAIN, "written while it was pictured")
         try:
-            if not make_shadow(fs, hk, fd, tr, path=path, any_kind=True):
+            if not make_shadow(fs, hk, fd, tr, progress=bounded, path=path, any_kind=True):
                 return False
             st = os.fstat(fd)
         except OSError:

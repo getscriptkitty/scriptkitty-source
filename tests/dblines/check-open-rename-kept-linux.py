@@ -115,7 +115,7 @@ def cur_of(hx):
     return "%s/.sk/cur/%s/%s" % (MNT, hx[-2:], hx)
 
 
-def held(tag, how="replaced", hold=True, early=None, seen=True, shadow=None):
+def held(tag, how="replaced", hold=True, early=None, seen=True, shadow=None, pre=None):
     """A big file kept by a second name, opened for writing by "a program" (this test) when hold, then renamed over
     by a new file (how="replaced") or deleted.  early: bytes the program writes before the service handles the
     rename.  seen=False: the service does not see the writer (the old build's answer).  shadow: a stand-in for
@@ -131,6 +131,8 @@ def held(tag, how="replaced", hold=True, early=None, seen=True, shadow=None):
     S.tsig[hk] = (st0.st_size, st0.st_mtime_ns)
     S.files[hk] = (0o100644, UID, os.getgid())
     w = os.open(p, os.O_WRONLY) if hold else None
+    if pre is not None:
+        pre(hk, p)
     if how == "replaced":
         q = p + ".new"
         with open(q, "wb") as f:
@@ -276,6 +278,55 @@ run([line])
 rep = run([line])
 check("kept_open: a second go-back to the same bookmark: the bookmark's bytes, ok",
       rep["ok"] is True and read(p) == GOOD, "ok=%s rows=%s" % (rep["ok"], rep["not_restored"]))
+
+
+# ---- 10. a picture already stands of these very bytes (taken while the file was open): it is the picture, no second
+# whole copy.  On 30 Nov a 1 GiB held file renamed over counted pictures 2 and picture_bytes 2 GiB.
+def standing(hk, p):
+    r = os.open(p, os.O_RDONLY)
+    try:
+        SHADOW(FS, hk, r, os.fstat(r), path=p)
+    finally:
+        os.close(r)
+
+
+n0, b0 = S.stats["pictures"], S.stats["picture_bytes"]
+p, line, w = held("standing", pre=standing)
+n1, b1 = S.stats["pictures"] - n0, S.stats["picture_bytes"] - b0
+later(w)
+rep = run([line])
+check("kept_open: a picture already standing of the same bytes: no second copy (pictures 1, bytes once), "
+      "the bookmark's bytes, ok",
+      obj(line) == "s:" and n1 == 1 and b1 <= len(GOOD) + 4096 and rep["ok"] is True and read(p) == GOOD,
+      "obj=%s pictures=%d picture_bytes=%d ok=%s" % (line.get("obj"), n1, b1, rep["ok"]))
+
+# ---- 11. timing: a picture whose copy runs long is given up within the bound, so the events behind it wait no
+# longer than that; the line keeps c: and the later write is named.  STAND-IN: a copy that takes 3 s.
+BOUND = getattr(daemon, "HELD_PIC_SECS", 2.0)
+REAL_COPY = X.copy_file
+
+
+def slow_copy(src, dst, size, progress=None, punch=False):
+    for _ in range(int((BOUND + 1.0) / 0.1)):
+        time.sleep(0.1)
+        if progress:
+            progress(0)
+    return REAL_COPY(src, dst, size, progress, punch)
+
+
+X.copy_file = slow_copy
+t0 = time.monotonic()
+try:
+    p, line, w = held("slow")
+finally:
+    X.copy_file = REAL_COPY
+took = time.monotonic() - t0
+later(w)
+rep = run([line])
+check("kept_open: a picture copy that runs long is given up within %.1f s: obj c:, the later write named" % BOUND,
+      took < BOUND + 0.7 and obj(line) == "c:" and rep["ok"] is False and len(said(rep, p)) == 1
+      and not os.path.exists("%s/.sk/shd/%s/%s" % (MNT, line["h"][-2:], line["h"])),
+      "took=%.2f s obj=%s ok=%s rows=%s" % (took, line.get("obj"), rep["ok"], rep["not_restored"]))
 
 shutil.rmtree(W, ignore_errors=True)
 print("ok   all passed" if not fails else "FAIL %d: %s" % (len(fails), ", ".join(fails)))

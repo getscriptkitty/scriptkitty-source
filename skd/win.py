@@ -1147,21 +1147,38 @@ class Platform:
     def exists(self, path):
         return os.path.lexists(path)
 
+    @staticmethod
+    def is_link(path):
+        """True when path itself is a junction or a symbolic link (a reparse point whose tag names another place, or
+        a POSIX symlink), not followed. A reparse point that names nothing (a OneDrive folder) is not one."""
+        try:
+            st = os.lstat(path)
+        except (OSError, ValueError):
+            return False
+        if statmod.S_ISLNK(st.st_mode):
+            return True
+        return bool(getattr(st, 'st_file_attributes', 0) & REPARSE and getattr(st, 'st_reparse_tag', 0) & SURROGATE)
+
     def isdir(self, path):
         return os.path.isdir(path) and not os.path.islink(path)
 
     @staticmethod
     def shadow_list(folder):
-        """[(name, 'dir' | 'file')] in a folder of a shadow copy (Cli._name_losses). A link, a junction or any other
-        reparse point is left out, never entered: only what the copy itself holds. Raises OSError when it cannot be read."""
+        """[(name, 'dir' | 'file' | 'link')] in a folder of a shadow copy (Cli._name_losses). A junction or a symbolic
+        link is listed as 'link' and never entered (limits.html line 88: a deleted junction was neither put back nor
+        named); any other reparse point is left out: only what the copy itself holds. Raises OSError when it cannot be
+        read."""
         out = []
         with os.scandir(folder) as it:
             for en in it:
                 try:
                     if en.is_symlink() or (getattr(en, 'is_junction', None) and en.is_junction()):
+                        out.append((en.name, 'link'))
                         continue
                     st = en.stat(follow_symlinks=False)
                     if getattr(st, 'st_file_attributes', 0) & 0x400:        # FILE_ATTRIBUTE_REPARSE_POINT
+                        if getattr(st, 'st_reparse_tag', 0) & SURROGATE:
+                            out.append((en.name, 'link'))
                         continue
                     if en.is_dir(follow_symlinks=False):
                         out.append((en.name, 'dir'))
@@ -6544,6 +6561,54 @@ class Cli:
             if isinstance(ln.get('path'), str) and ln.get('owner'):
                 owner[_norm(ln['path'])] = ln['owner']
         hidden = []         # missing on another disk, with no line saying they are this person's: not named from here
+        linked = []         # junctions or links gone, and folders now a junction or link (limits.html line 88)
+        def swapped(live, ssrc, t, gone):
+            """A folder the copy holds as a folder that is a junction or a link now (limits.html line 88: a folder
+            swapped for a junction stayed one, and files of the same name where it points hid the lost ones): never
+            looked into, since what is there now is another place; named, with the count of the files the copy holds
+            in it that no line of this go-back names (each of them is missing from where it was)."""
+            if not plat.is_link(live):
+                return False
+            n = _norm(live)
+            if n in named or n in L['targets'] or skipped(live):
+                return True
+            files, sub = 0, [(ssrc, live)]
+            while sub:
+                s2, l2 = sub.pop()
+                if budget[0] <= 0:
+                    unlooked.append(l2)
+                    unlooked.extend(x for _s, x in sub)
+                    break
+                try:
+                    names = plat.shadow_list(s2)
+                except OSError as ex:
+                    unreadable.append((l2, why_of(ex)))
+                    continue
+                budget[0] -= len(names)
+                for nm, kd in names:
+                    lq = os.path.join(l2, nm)
+                    if kd == 'dir':
+                        sub.append((os.path.join(s2, nm), lq))
+                        continue
+                    q = _norm(lq)
+                    if q in L['targets'] or q in named or q in gone or skipped(lq):
+                        continue
+                    files += 1
+                    named.add(q)
+            what = ('it was a folder in the shadow copy from %s and is a junction or link now, so what was in it %s '
+                    'put back and is not looked for through it' % (clock(t), 'would not be' if dry else 'was not'))
+            if files == 1:
+                # one file: its own words, and no count entry (counted holds 2 or more only)
+                linked.append((live, '1 file in it %s not be put back and has no line of its own: %s'
+                               % ('would' if dry else 'could', what)))
+            elif files:
+                L['counted'][live] = files
+                linked.append((live, '%d files under %s %s not be put back and have no line of their own: %s'
+                               % (files, live, 'would' if dry else 'could', what)))
+            else:
+                linked.append((live, what))
+            named.add(n)
+            return True
         deep_done, nocopy, unreadable, vanished, unlooked = set(), {}, [], [], []
         vol_ok = {}
         for d, whole, other in scopes:
@@ -6585,6 +6650,8 @@ class Cli:
                     unlooked.append(live)
                     unlooked.extend(lp for _s, lp in stack)
                     break
+                if swapped(live, src, sh['t'], gone):
+                    continue
                 try:
                     names = plat.shadow_list(src)
                 except FileNotFoundError as ex:
@@ -6598,6 +6665,19 @@ class Cli:
                 budget[0] -= len(names)
                 for name, kind in names:
                     lp = os.path.join(live, name)
+                    if kind == 'link':
+                        # a junction or link the copy holds and that is gone now (limits.html line 88): a go-back never
+                        # makes one, so it is named, as a file that is not put back is
+                        n = _norm(lp)
+                        if not (n in L['targets'] or n in named or n in gone or skipped(lp) or plat.exists(lp)):
+                            linked.append((lp, 'it was a junction or link in the shadow copy from %s and is not there %s; '
+                                               'ScriptKitty does not make junctions or links, so the go-back %s it back'
+                                           % (clock(sh['t']), 'now' if dry else 'when the go-back ends',
+                                              'would not put' if dry else 'did not put')))
+                            named.add(n)
+                        continue
+                    if kind == 'dir' and swapped(lp, os.path.join(src, name), sh['t'], gone):
+                        continue
                     if kind == 'dir':
                         # under a folder read deep, every folder; under a folder still there, a folder in it that is
                         # gone (rmdir /s of it with no line left for anything in it), read with all it holds
@@ -6612,6 +6692,7 @@ class Cli:
                         continue
                     lost.append((lp, sh['t']))
                     named.add(n)
+        problems.extend(sorted(linked))
         # files the diary saw made (or changed, or moved in) after the copy each disk was read from, and before T, with
         # no line after it: no copy holds the newest ones, so the walk above cannot see them (gate D2, 11-27: lost with
         # no line, they went unnamed and the go-back ended exit 0).  Named from their lines, on every disk the go-back
@@ -6639,7 +6720,9 @@ class Cli:
             d = os.path.dirname(lp)
             if d not in dirs:
                 try:
-                    dirs[d] = {_norm(os.path.join(d, nm)) for nm, _kind in plat.shadow_list(plat.shadow_file(sh, d))}
+                    # files only: a folder or a junction of the same name in the later copy does not hold the lost file
+                    dirs[d] = {_norm(os.path.join(d, nm)) for nm, kind in plat.shadow_list(plat.shadow_file(sh, d))
+                               if kind == 'file'}
                 except OSError:
                     dirs[d] = set()
             return _norm(lp) in dirs[d]
