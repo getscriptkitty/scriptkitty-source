@@ -1733,6 +1733,20 @@ def fd_equals(fs, fd, name, size):
         os.close(b)
 
 
+def open_nobody_writes(fd):
+    """The open gate's question: does nobody, this opener included, mean to write this file?  Asked through
+    writer_state, the same reader as writers_remain and held_for_writing, so the paths cannot drift apart.
+       True  = nobody writes, and we now hold a read lease until drop_lease(fd).
+       False = somebody writes (EAGAIN), or cannot tell (no leases here: EINVAL, EACCES, ENOLCK).  Cannot tell stays
+               on the safe side at the open gate (the file is treated as having a writer, so it is pictured), but it
+               is counted (writers_cannot_tell), so the stats show how often that side costs a picture."""
+    w = X.writer_state(fd)
+    if w is None:
+        S.stats["writers_cannot_tell"] += 1
+        return False
+    return w is False
+
+
 def picture_held(fs, hk, tr, path):
     """From the 26 Nov break test (limits.html, "Found by the break test"): a big file kept by a second name
     (the tracker, "c:") is renamed over or deleted while a program still holds it open for writing.  The kept file
@@ -2020,7 +2034,7 @@ def perm_loop():
                 if st.st_size == 0:
                     # Nothing to picture.  But if the opener means to write, the empty record we hold of it is
                     # about to be old: remember that until the file is saved, so a delete in between says so.
-                    if X.no_writers_lease(fd):
+                    if open_nobody_writes(fd):
                         X.drop_lease(fd)
                     else:
                         if len(S.wnew) > 200000:
@@ -2040,7 +2054,7 @@ def perm_loop():
                 if st.st_size <= small_max and S.read_total == S.done_total and X.queued_bytes(NOTIFY_FD) == 0:
                     answer(fd)                 # caught up: every small file already has its own copy
                     continue
-                if X.no_writers_lease(fd):     # nobody, this opener included, means to write
+                if open_nobody_writes(fd):     # nobody, this opener included, means to write
                     X.drop_lease(fd)
                     answer(fd)
                     continue
