@@ -275,6 +275,10 @@ F_CREATED, F_REMOVED, F_RENAMED, F_MODIFIED = 0x100, 0x200, 0x800, 0x1000
 F_ISFILE, F_ISDIR, F_ISSYMLINK = 0x10000, 0x20000, 0x40000
 
 NONE_CREATE = {"kind": "none", "why": "a new file: only this line is kept"}
+# A folder seen for the first time (an "mkdir" line): a go-back to before it leaves it as it is, as it leaves the files
+# made in it. Folders have lines since 1 Dec (real Mac, XB12: three empty folders of a deleted Git repository were
+# neither made again nor named, because only files were kept).
+NONE_FOLDER = {"kind": "none", "why": "a new folder: only this line is kept", "folder": True}
 # A chmod, chgrp or chown alone (real Mac run 27): what its line keeps is the settings themselves.
 SETTINGS_FROM = "the settings its line kept"
 SETTINGS_OTHER_FILE = ("a different file is at that place now than the one whose settings were changed, so its settings "
@@ -520,7 +524,9 @@ class Platform:
         except (FileNotFoundError, NotADirectoryError):
             return None
 
-    def walk_files(self, root, skip, denied):
+    def walk_files(self, root, skip, denied, dirs=None):
+        """(path, lstat) of every plain file under root. dirs: a dict that also gets every folder under root the walk
+        goes into (not root itself), path -> lstat (Engine.dirs)."""
         stack = [root]
         while stack:
             d = stack.pop()
@@ -538,6 +544,8 @@ class Platform:
                             continue
                         if e.is_dir(follow_symlinks=False):
                             stack.append(e.path)
+                            if dirs is not None and not skip(e.path):
+                                dirs[e.path] = e.stat(follow_symlinks=False)
                         elif e.is_file(follow_symlinks=False):
                             yield e.path, e.stat(follow_symlinks=False)
                     except OSError:
@@ -1159,6 +1167,9 @@ class Engine:
         self.mark_sleep = time.sleep    # how that wait sleeps until SETTLE has passed (a check gives its fake clock's)
         self.lock = threading.RLock()
         self.index = {}      # path -> (dev, ino, size, mtime_ns, (permissions, uid, gid)): the last item is shared (_meta)
+        # folder path -> (permissions, uid, gid) when last seen: a folder deleted gets an "rmdir" line that keeps them, so
+        # a go-back makes it again, empty or not (reconcile_dirs)
+        self.dirs = {}
         self._metas = {}     # (permissions, uid, gid) -> that same tuple, so each file's entry holds one pointer to it
         self.ino_path = {}   # (dev, ino) -> path
         self.vols = {}       # dev -> volume root
@@ -1503,10 +1514,13 @@ class Engine:
         self.recheck_stores()
         n = 0
         for root in self.roots:
-            for path, st in self.p.walk_files(root, self.skip, self.denied):
+            found = {}
+            for path, st in self.p.walk_files(root, self.skip, self.denied, found):
                 _, st2, _ = self.ensure_link(path, st)
                 self._set(path, self.shelve(path, st) or st)
                 n += 1
+            for d, dst in found.items():
+                self.dirs[d] = self._meta(dst)
         self.diary.append(self.p.now(), op="start", roots=self.roots, files=n, denied=sorted(self.denied)[:50],
                           copies=len(self.shelf), **({"no_copies": dict(self.no_clones)} if self.no_clones else {}))
         return n
@@ -1608,26 +1622,57 @@ class Engine:
 
     # --- events
     def handle_events(self, events):
-        files, dropped = set(), False
+        files, dropped, tops, now_dirs = set(), False, [], {}
         for path, fl in events:
             if self.skip(path):
                 continue
             if fl & (F_MUSTSCAN | F_UDROP | F_KDROP):
                 dropped = True
-                files.update(self._expand_dir(path))
+                files.update(self._expand_dir(path, now_dirs))
+                tops.append(path)
             if fl & F_ISDIR:
                 if fl & (F_CREATED | F_RENAMED | F_REMOVED):
-                    files.update(self._expand_dir(path))
+                    files.update(self._expand_dir(path, now_dirs))
+                    tops.append(path)
             elif not fl & F_ISSYMLINK:
                 files.add(path)
         self.reconcile_paths(sorted(files), dropped)
+        if tops:
+            self.reconcile_dirs(tops, now_dirs)
 
-    def _expand_dir(self, d):
+    def _expand_dir(self, d, dirs=None):
         out = [p for p in self.index if p.startswith(d + "/")]
         st = self.p.lstat(d)
         if st is not None and _stat.S_ISDIR(st.st_mode):
-            out += [p for p, _ in self.p.walk_files(d, self.skip, self.denied)]
+            out += [p for p, _ in self.p.walk_files(d, self.skip, self.denied, dirs)]
+            if dirs is not None and d not in self.roots and any(inside_home(r, d) for r in self.roots):
+                dirs[d] = st
         return out
+
+    def reconcile_dirs(self, tops, now):
+        """The folders at and under each top (a folder FSEvents named), after their files' lines (reconcile_paths).
+        now: the folders there now that the walk found ({path: lstat}). A folder seen before and gone now gets an
+        "rmdir" line that keeps its permissions, owner and group, deepest first, as a delete removes them; a folder not
+        seen before gets an "mkdir" line. Real Mac, 1 Dec (XB12): the engine kept only files, so the three empty folders
+        of a deleted Git repository had no line, and a go-back neither made them again nor named them."""
+        with self.lock:
+            t = self.p.now()
+            for top in sorted(set(tops)):
+                was = sorted((x for x in self.dirs if x == top or x.startswith(top + "/")),
+                             key=lambda x: (-x.count("/"), x))
+                for d in was:
+                    if d in now:
+                        continue
+                    st = self.p.lstat(d)
+                    if st is not None and _stat.S_ISDIR(st.st_mode):
+                        continue            # still there (a folder the walk does not go into)
+                    m = self.dirs.pop(d)
+                    self.diary.append(t, op="rmdir", path=d, size=0, fx="gone",
+                                      kept={"kind": "folder", "mode": m[0], "uid": m[1], "gid": m[2]})
+            for d in sorted(now):
+                if d not in self.dirs:
+                    self.diary.append(t, op="mkdir", path=d, size=0, fx="made", kept=dict(NONE_FOLDER))
+                self.dirs[d] = self._meta(now[d])
 
     def reconcile_paths(self, paths, dropped=False):
         with self.lock:
@@ -2276,9 +2321,19 @@ def plan_back(eng, todo, by_path):
     p = eng.p
     left, failed, plan = [], [], []
     for path, (r, fx, k) in sorted(todo.items()):
+        folder = isinstance(k, dict) and bool(k.get("folder") or k.get("kind") == "folder")
         if fx == "made":
-            if p.lstat(path) is not None:
+            if p.lstat(path) is not None and not folder:
                 left.append(path)
+            continue
+        if folder:
+            # a folder deleted after that time (its "rmdir" line): made again when it is not there; a folder there
+            # already stays as it is, and anything else in its place is said
+            cur = p.lstat(path)
+            if cur is None:
+                plan.append((path, ("folder", k), r["n"]))
+            elif not _stat.S_ISDIR(cur.st_mode):
+                failed.append((path, "something other than a folder is in its place now, so the folder was not made again"))
             continue
         d = decide(eng, path, r, fx, k, by_path)
         if d[0] == "fail":
@@ -2305,6 +2360,9 @@ def dry_back(eng, todo, by_path):
     plan, left, failed = plan_back(eng, todo, by_path)
     rows = []
     for path, d, n in plan:
+        if d[0] == "folder":
+            rows.append({"path": path, "after": "folder", "from": "its line"})
+            continue
         ws = want_settings(todo[path][2])
         if d[0] == "settings":
             # a chmod or chown alone (real Mac run 27): the bytes stay; the settings its line kept go back
@@ -2441,6 +2499,9 @@ def say_dry(rows, left, failed, out):
     """`sudo sk back TIME --dry-run`: the plan, place by place; nothing was written."""
     print("a go-back would do this (tried just now; nothing was written):", file=out)
     for x in rows:
+        if x.get("after") == "folder":
+            print("folder made again: %s" % x["path"], file=out)
+            continue
         if x.get("from") == SETTINGS_FROM:          # a chmod or chown alone: its bytes are not touched
             sha = (", SHA-256 %s" % x["sha256"][:16]) if x.get("sha256") else ""
             if x.get("settings"):
@@ -3062,6 +3123,7 @@ def _back_core(eng, todo, by_path, out, result=None, T=None, mark=None, library=
     mk, _ = eng.mark(after=settle_after(mw, mlate, p.now, eng.mark_sleep) if mw else None)
     mlate = next((x for x in reversed(mlate) if x), None)
     done, notback = [], []
+    folders = []             # folders made again (their "rmdir" lines): said apart, not counted with the files
     made_as = {}             # path -> "clone" or "copy": how a put-back from a kept link made its new file (row m6)
     set_said = {}            # path -> what a settings put-back changed, in words (23 Nov)
     r_of = {path: item[0] for path, item in todo.items()}
@@ -3091,6 +3153,10 @@ def _back_core(eng, todo, by_path, out, result=None, T=None, mark=None, library=
                     ch = [c for c in ch if c[0] != "modified time"] if hd[0].get("uid") != hd[1].get("uid") else []
                 held[path] = ch
             try:
+                if d[0] == "folder":
+                    _put_folder(eng, path, d[1])
+                    folders.append(path)
+                    continue
                 if d[0] == "settings":          # a chmod or chown alone: only the settings its line kept
                     said = _put_settings(eng, path, ws, mk)
                     if said:
@@ -3175,6 +3241,8 @@ def _back_core(eng, todo, by_path, out, result=None, T=None, mark=None, library=
                                                       "snap": "a snapshot"}[how], MADE_AS_WORDS.get(made_as.get(path), ""),
                                              ("; and its settings as they were: " + set_said[path]) if path in set_said else ""),
               file=out)
+    for path in folders:
+        print("folder made again: %s" % path, file=out)
     for path in left:
         print("made after that time; left as it is: %s" % path, file=out)
     for path in notback:
@@ -3191,8 +3259,21 @@ def _back_core(eng, todo, by_path, out, result=None, T=None, mark=None, library=
     if result is not None:
         result.update(done=done, left=left, failed=failed, notback=notback, mark=mk, made_as=made_as,
                       held=sorted(path for path, how in done if path in held), counted=counted, notes=notes,
-                      broken=broken)
+                      broken=broken, folders=folders)
     return 1 if failed or broken else 0
+
+
+def _put_folder(eng, path, k):
+    """A folder its "rmdir" line says was deleted, made again (real Mac, 1 Dec, XB12): through the held folders
+    (makedirs, never following a link), with the permissions its line kept as far as the umask lets them; its owner is
+    the folder above's, as for any folder a put-back makes. The go-back's own line comes first, so a later go-back
+    knows this folder was made by it and leaves it as it is."""
+    p = eng.p
+    eng.diary.append(p.now(), op="back", path=path, size=0, fx="made", kept=dict(NONE_FOLDER), by="go-back")
+    p.makedirs(path, int(k.get("mode", 0o755)) & 0o777)
+    st = p.lstat(path)
+    if st is None or not _stat.S_ISDIR(st.st_mode):
+        raise Differs("it is not a folder after it was made again")
 
 
 def _holds(p, path, src, cur):

@@ -47,7 +47,7 @@ has the full list, in its own words. Nothing here is softened.
   instead of reporting success. On a Mac in GitHub's cloud on 1 December, 20,000 deleted files all came back after a
   wait of about 2.5 minutes; after 30,000 deleted files in 60 folders, 7,799 came back and the go-back named the 45
   folders whose deletes were never written down (fix in progress). 3 empty folders in a small Git repository were
-  neither put back nor named (fix in progress). The refusal itself has not yet been seen on a real Mac.
+  neither put back nor named; fixed 1 December (61 of 61 back in two runs, each folder named). The refusal itself has not yet been seen on a real Mac.
 - On Windows: after a very large folder delete, about 20,000 files, ScriptKitty can be minutes behind. The go-back
   then waits up to five minutes and, if it is still behind, puts nothing back and says why, instead of reporting
   success.
