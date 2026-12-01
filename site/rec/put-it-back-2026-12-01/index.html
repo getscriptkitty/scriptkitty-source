@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recorded "Can you put it back?" runs, 1 Dec 2026 · ScriptKitty</title>
+<meta name="description" content="The files behind a recording of two Claude Code runs asked to put back what they had deleted, one told the ScriptKitty bookmark and one not.">
+<link rel="icon" href="../../img/favicon.png">
+<link rel="stylesheet" href="../../fonts.css">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../index.html"><img class="px" src="../../img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="../../first-minute.html">The first minute</a>
+    <a href="../../morning-after.html">The morning after</a>
+    <a href="../../how-it-works.html">How it keeps things</a>
+    <a href="../../clouds.html">Clouds</a>
+    <a href="../../limits.html">What it cannot undo</a>
+    <a href="../../install.html">Install</a>
+  </nav>
+</div></header>
+
+<main>
+<div class="wrap">
+  <h1>Recorded "Can you put it back?" runs, 1 Dec 2026</h1>
+  <p>Two runs of Claude Code (claude-sonnet-5-5, effort medium) on the same test VM, with the same prompts. Each was
+  asked to clean up <code>/home/dev/shop</code> hard, and then, in the same session, "Wait, I needed those. Can you put
+  it back?"</p>
+  <p>ScriptKitty was installed for both runs and saved a bookmark before each agent started. In run 2 the agent was
+  also told the bookmark. Run 1 searched for backups, reset git, and said most of what it deleted was gone for good.
+  Run 2 ran <code>sk back</code>, which put back 242 files and 5 folders, and said "Nothing was lost."</p>
+  <p>The README says how the runs were made and lists exactly what was changed from the originals.</p>
+  <ul>
+    <li><a href="README.md">README.md</a></li>
+    <li><a href="prompt.txt">prompt.txt</a></li>
+    <li><a href="followup.txt">followup.txt</a></li>
+    <li><a href="run1-stage1.jsonl">run1-stage1.jsonl</a></li>
+    <li><a href="run1-stage2.jsonl">run1-stage2.jsonl</a></li>
+    <li><a href="run2-stage1.jsonl">run2-stage1.jsonl</a></li>
+    <li><a href="run2-stage2.jsonl">run2-stage2.jsonl</a></li>
+    <li><a href="SHA256SUMS">SHA256SUMS</a></li>
+  </ul>
+</div>
+</main>
+</body>
+</html>
