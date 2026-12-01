@@ -9,9 +9,9 @@
 set -u
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-ok=0; bad=0
+ok=0; bad=0; FAILS=
 pass() { echo "ok    $*"; ok=$((ok+1)); }
-fail() { echo "FAIL  $*"; bad=$((bad+1)); }
+fail() { local m="$*"; m=${m//$'\n'/ }; echo "FAIL  $*"; bad=$((bad+1)); FAILS="$FAILS${FAILS:+; }${m:0:80}"; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 
 bash "$R/packaging/bundle.sh" --url https://example.invalid/sk --out "$W/dist" >/dev/null || { echo "FAIL  bundle.sh"; exit 1; }
@@ -45,11 +45,12 @@ PYEOF
     || fail "windows zip: $zl"
   e=$(SKF="$R/packaging/install-win.ps1" pwsh -NoProfile -Command '$e=$null;$t=$null;[void][System.Management.Automation.Language.Parser]::ParseFile($env:SKF,[ref]$t,[ref]$e);$e.Count')
   [ "$e" = 0 ] && pass "windows: the source file parses" || fail "windows source: $e parse errors"
-  grep -qE '^\s*exit\b' "$R/packaging/install-win.ps1" && fail "windows: an exit would close the person's window under iex" \
-    || pass "windows: no exit (iex would close the window)"
 else
   fail "pwsh not found: the Windows file was not checked"
 fi
+# needs no pwsh, so it runs either way
+grep -qE '^\s*exit\b' "$R/packaging/install-win.ps1" && fail "windows: an exit would close the person's window under iex" \
+  || pass "windows: no exit (iex would close the window)"
 LC_ALL=C grep -q $'\r$' "$D/install-win.ps1" && pass "windows: CRLF" || fail "windows: not CRLF"
 
 # --- Linux: through a pipe, as a person runs it; install.sh is handed the same arguments and is not run.
@@ -191,5 +192,6 @@ cmdshape "$R/packaging/install-win.ps1" && pass "windows: sk.cmd deletes itself 
 python3 -c 'import sys; open(sys.argv[2], "w").write(open(sys.argv[1]).read().replace("(goto) 2>nul & del /q", "(goto) 2>nul & echo /q"))' "$R/packaging/install-win.ps1" "$W/old.ps1"
 cmdshape "$W/old.ps1" && fail "CONTROL windows: a sk.cmd without the self-delete still passes" || pass "CONTROL windows: a sk.cmd without the self-delete fails the check"
 
-echo "$ok ok, $bad FAIL"
+# the last line is all the suite shows: it names the FAIL rows (cut short)
+echo "$ok ok, $bad FAIL${FAILS:+: $FAILS}"
 [ $bad = 0 ]
