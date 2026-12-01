@@ -496,6 +496,26 @@ def person_sids(sid, groups=()):
     return (sid,) + PERSON_GROUPS + tuple(extra)
 
 
+SE_GROUP_ENABLED, SE_GROUP_USE_FOR_DENY_ONLY, SE_GROUP_LOGON_ID = 0x4, 0x10, 0xC0000000
+
+
+def token_group_sids(pairs):
+    """Of the (SID text, attributes) pairs Windows gives for a person's groups (Authz, Platform._groups_authz), the
+    SIDs that can give them access on a file's rules: enabled, not deny-only, not a logon session's own SID; in order,
+    each once."""
+    out = []
+    for sid, attrs in pairs or ():
+        if not isinstance(sid, str) or not sid.startswith('S-1-') or not isinstance(attrs, int):
+            continue
+        if not attrs & SE_GROUP_ENABLED or attrs & SE_GROUP_USE_FOR_DENY_ONLY:
+            continue
+        if attrs & SE_GROUP_LOGON_ID == SE_GROUP_LOGON_ID:
+            continue
+        if sid not in out:
+            out.append(sid)
+    return out
+
+
 _SDDL_RIGHTS = {'FA': 0x1F01FF, 'FR': 0x120089, 'FW': 0x120116, 'FX': 0x1200A0, 'GA': 0x10000000, 'GR': 0x80000000,
                 'GW': 0x40000000, 'GX': 0x20000000, 'RC': 0x20000, 'SD': 0x10000, 'WD': 0x40000, 'WO': 0x80000,
                 'CC': 0x1, 'DC': 0x2, 'LC': 0x4, 'SW': 0x8, 'RP': 0x10, 'WP': 0x20, 'DT': 0x40, 'LO': 0x80, 'CR': 0x100}
@@ -1690,19 +1710,115 @@ class Platform:
             k.CloseHandle(h)
 
     def groups_of(self, sid):
-        """The SIDs (text) of the local groups the person `sid` is in, directly or through another group, for
-        lost_access (limits.html line 86, row rg). () whenever it cannot be told (not Windows, a service, an account
-        not known here, any error): then only the groups every person is in are counted, as before."""
+        """The SIDs (text) of the groups the person `sid` is in, local and domain, directly or through another group,
+        for lost_access (limits.html line 86, row rg). () whenever it cannot be told (not Windows, a service, an account
+        not known here, any error): then only the groups every person is in are counted, as before. Read once per
+        person for ten minutes: a domain controller out of reach can take seconds to answer, and a go-back asks per
+        file."""
         if not self.is_windows or not isinstance(sid, str) or not sid.startswith('S-1-') or sid in self.SERVICE_SIDS:
             return ()
+        seen = getattr(self, '_groups_seen', None)
+        if seen is None:
+            seen = {}
+            self._groups_seen = seen
+        hit = seen.get(sid)
+        if hit and time.monotonic() - hit[0] < 600:
+            return hit[1]
         try:
-            return tuple(self._groups_of(sid))
+            got = tuple(self._groups_of(sid))
         except Exception as ex:
             trace('groups-not-read', sid=sid, why=str(ex))
-            return ()
+            got = ()
+        seen[sid] = (time.monotonic(), got)
+        return got
 
     @staticmethod
     def _groups_of(sid):
+        """Authz first: every group as Windows itself works it out for an access check, a domain group and a group
+        reached through another one included (row rg follow-up 2: NetUserGetLocalGroups gives local groups only, so
+        an owner whose access came through a domain group was neither named nor given back). When Authz cannot tell
+        (a domain account with no domain controller in reach, any refusal or error): the local groups, as before."""
+        try:
+            got = Platform._groups_authz(sid)
+        except Exception as ex:
+            trace('groups-authz-not-read', sid=sid, why=str(ex))
+            got = None
+        return list(got) if got else Platform._groups_net(sid)
+
+    @staticmethod
+    def _groups_authz(sid):
+        """AuthzInitializeContextFromSid, then its group SIDs (AuthzContextInfoGroupsSids) through token_group_sids.
+        None whenever it cannot be told."""
+        import ctypes
+        from ctypes import wintypes as wt
+        az = ctypes.WinDLL('authz', use_last_error=True)
+        adv = ctypes.WinDLL('advapi32', use_last_error=True)
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        vp = ctypes.c_void_p
+
+        class LUID(ctypes.Structure):
+            _fields_ = [('LowPart', wt.DWORD), ('HighPart', wt.LONG)]
+
+        class SID_AND_ATTRIBUTES(ctypes.Structure):
+            _fields_ = [('Sid', vp), ('Attributes', wt.DWORD)]
+
+        class TOKEN_GROUPS(ctypes.Structure):
+            _fields_ = [('GroupCount', wt.DWORD), ('Groups', SID_AND_ATTRIBUTES * 1)]
+
+        az.AuthzInitializeResourceManager.argtypes = [wt.DWORD, vp, vp, vp, ctypes.c_wchar_p, ctypes.POINTER(vp)]
+        az.AuthzInitializeResourceManager.restype = wt.BOOL
+        az.AuthzInitializeContextFromSid.argtypes = [wt.DWORD, vp, vp, vp, LUID, vp, ctypes.POINTER(vp)]
+        az.AuthzInitializeContextFromSid.restype = wt.BOOL
+        az.AuthzGetInformationFromContext.argtypes = [vp, ctypes.c_int, wt.DWORD, ctypes.POINTER(wt.DWORD), vp]
+        az.AuthzGetInformationFromContext.restype = wt.BOOL
+        az.AuthzFreeContext.argtypes = [vp]
+        az.AuthzFreeResourceManager.argtypes = [vp]
+        adv.ConvertStringSidToSidW.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(vp)]
+        adv.ConvertSidToStringSidW.argtypes = [vp, ctypes.POINTER(vp)]
+        k.LocalFree.argtypes = [vp]
+        psid, rm, cx = vp(), vp(), vp()
+        if not adv.ConvertStringSidToSidW(sid, ctypes.byref(psid)):
+            return None
+        try:
+            if not az.AuthzInitializeResourceManager(1, None, None, None, None, ctypes.byref(rm)):    # NO_AUDIT
+                return None
+            try:
+                if not az.AuthzInitializeContextFromSid(0, psid, rm, None, LUID(0, 0), None, ctypes.byref(cx)):
+                    return None
+                try:
+                    size = wt.DWORD(0)
+                    az.AuthzGetInformationFromContext(cx, 2, 0, ctypes.byref(size), None)    # GroupsSids: the size
+                    if size.value < ctypes.sizeof(TOKEN_GROUPS):
+                        return None
+                    buf = ctypes.create_string_buffer(size.value)
+                    if not az.AuthzGetInformationFromContext(cx, 2, size.value, ctypes.byref(size), buf):
+                        return None
+                    count = TOKEN_GROUPS.from_buffer(buf).GroupCount
+                    at = TOKEN_GROUPS.Groups.offset
+                    if at + count * ctypes.sizeof(SID_AND_ATTRIBUTES) > len(buf):
+                        return None
+                    arr = ctypes.cast(ctypes.addressof(buf) + at, ctypes.POINTER(SID_AND_ATTRIBUTES))
+                    pairs = []
+                    for i in range(count):
+                        s = vp()
+                        if not arr[i].Sid or not adv.ConvertSidToStringSidW(arr[i].Sid, ctypes.byref(s)):
+                            continue
+                        try:
+                            pairs.append((ctypes.wstring_at(s.value), int(arr[i].Attributes)))
+                        finally:
+                            k.LocalFree(s)
+                    return token_group_sids(pairs) or None
+                finally:
+                    az.AuthzFreeContext(cx)
+            finally:
+                az.AuthzFreeResourceManager(rm)
+        finally:
+            k.LocalFree(psid)
+
+    @staticmethod
+    def _groups_net(sid):
+        """The local groups of `sid`, directly or through a domain group (NetUserGetLocalGroups, LG_INCLUDE_INDIRECT).
+        A domain group itself is never among them: Authz gives those."""
         import ctypes
         from ctypes import wintypes as wt
         adv = ctypes.WinDLL('advapi32', use_last_error=True)
