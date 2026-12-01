@@ -9,7 +9,10 @@ started, so going back is one line, and it goes back to exactly then, not to "ab
 sk back m4127
 ```
 
-The hook tells you that number when the session starts. That's all it does.
+The hook tells you that number when the session starts. In Claude Code it tells your agent too, so when you ask it to
+put your files back it can run that line itself. Cursor: the line is sent as `agent_message`; whether Cursor's agent
+reads it has not been measured yet, so don't count on it. Codex shows it to you only, for now. That's all the hook
+does.
 
 **ScriptKitty is in testing.** So far it has run in test machines, not yet on a person's own computer. What it cannot
 undo yet is listed, in full, with how often, on the limits page: <https://sk.scriptkitty.info/limits>. Where a line there

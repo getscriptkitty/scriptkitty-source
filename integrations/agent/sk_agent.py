@@ -163,15 +163,24 @@ def read_event():
 
 
 def hook(who):
-    msg = step(read_event(), who)
+    ev = read_event()
+    msg = step(ev, who)
     try:
         if who == "cursor":
             out = {"permission": "allow"}
             if msg:
                 out["user_message"] = msg     # Cursor's own key; a key it does not know can make it block the call
+                out["agent_message"] = msg    # Cursor's documented key for words the agent itself reads
             print(json.dumps(out))
         elif msg:
-            print(json.dumps({"systemMessage": msg}))
+            out = {"systemMessage": msg}      # Claude Code shows this to the person only; the model never sees it
+            event = ev.get("hook_event_name")
+            if who == "claude" and event in ("SessionStart", "PreToolUse"):
+                # The trial of 1 Dec (VM 116): told only by systemMessage, the agent said the files were "not
+                # recoverable"; told the same sentence as additionalContext, it ran sk back itself and put all of
+                # them back. So the model is told too.
+                out["hookSpecificOutput"] = {"hookEventName": event, "additionalContext": msg}
+            print(json.dumps(out))
     except Exception:
         pass
     return 0

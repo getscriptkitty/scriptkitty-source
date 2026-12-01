@@ -234,6 +234,13 @@ def main():
     m = msg(out) or ""
     row("first event of a session saves a bookmark and names it", rc == 0 and fake.count == 1 and "m7" in m
         and "sk back m7" in m, "rc %s count %s msg %r" % (rc, fake.count, m))
+    try:
+        hso = json.loads(out.strip().splitlines()[-1]).get("hookSpecificOutput") or {}
+    except (ValueError, IndexError, AttributeError):
+        hso = {}
+    row("SessionStart: the agent itself is told the bookmark (additionalContext), not only the person",
+        isinstance(hso, dict) and hso.get("hookEventName") == "SessionStart"
+        and "sk back m7" in (hso.get("additionalContext") or ""), out)
     # 2. the next call inside the window asks nothing and says nothing
     rc, out, _, _ = run(py + ["hook", "claude"], claude("s1"), sock)
     row("a second call inside the window asks the service nothing", rc == 0 and fake.count == 1 and not out.strip(),
@@ -280,6 +287,8 @@ def main():
     j = json.loads(out.strip() or "{}")
     row("cursor: allow, bookmark saved and named", rc == 0 and j.get("permission") == "allow"
         and "sk back m" in j.get("user_message", ""), out)
+    row("cursor: the agent itself is told the bookmark (agent_message)", "sk back m" in j.get("agent_message", ""),
+        out)
     rc, out, _, _ = run(py + ["hook", "cursor"], cursor("c1"), sock)
     j = json.loads(out.strip() or "{}")
     row("cursor, second call: allow, nothing said", rc == 0 and j == {"permission": "allow"}, out)
