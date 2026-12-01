@@ -103,6 +103,7 @@
 <ul>
   <li>logrotate skips such a log unless its rule says <code>allowhardlink</code>.</li>
   <li>A lock made by counting a file's names can fail. It worked in 1,200 of 1,300 tries.</li>
+  <li><code>gzip</code> and <code>bzip2</code> refuse such a file with "has 1 other link" unless given <code>-f</code>, and <code>xz</code> does too unless given <code>-k</code> or <code>-f</code>. The file is still there and unchanged. <code>tar</code> and <code>rsync -aH</code> copy it whole, as an ordinary file (measured on a Linux test VM on 1 Dec).</li>
 </ul>
 <p>The way big files are kept on ext4 is being rebuilt so that no file carries a second name there either.</p>
 </div></section>

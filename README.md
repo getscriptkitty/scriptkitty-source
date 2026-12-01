@@ -139,8 +139,9 @@ is built to stay out of a program's way, and there are known cases where it does
 - On an ext4 disk, a file over 4 KB (a new one once it passes 64 KB) carries a second name in the
   service's store, so its link count reads 2. On btrfs, and on xfs unless it was made without
   shared blocks, no file carries one.
-  logrotate skips such a log unless its rule says `allowhardlink`, and a lock made by counting a
-  file's names can fail. `sk status` says how many files carry one. The way big files are kept
+  logrotate skips such a log unless its rule says `allowhardlink`, a lock made by counting a
+  file's names can fail, and `gzip` and `bzip2` refuse such a file ("has 1 other link") unless given
+  `-f`, as does `xz` unless given `-k` or `-f`; `tar` and `rsync -aH` copy it whole. `sk status` says how many files carry one. The way big files are kept
   on ext4 is being rebuilt so that no file carries a second name there either.
 - On btrfs and xfs a big file that is deleted while a program is still writing it, or in the
   moment before the service has looked at it again after a change, comes back as it was when
