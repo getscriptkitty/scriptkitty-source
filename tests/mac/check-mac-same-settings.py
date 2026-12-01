@@ -74,7 +74,29 @@ def who(uid, gid):
     return "%s:%s" % (u, g)
 
 
-OTHER_GID = next((g for g in os.getgroups() if g != os.getgid()), None)
+def _other_gid():
+    """A second group of this user that chown really takes, or None.  In a user namespace (the sandboxed Pi suite)
+    getgroups() also lists groups that are not mapped there, and a chown to one of them fails with EINVAL."""
+    import tempfile
+    d = tempfile.mkdtemp(prefix="gidprobe.")
+    p = os.path.join(d, "f")
+    open(p, "w").close()
+    try:
+        for g in os.getgroups():
+            if g == os.getgid():
+                continue
+            try:
+                os.chown(p, -1, g)
+                return g
+            except OSError:
+                pass
+        return None
+    finally:
+        os.remove(p)
+        os.rmdir(d)
+
+
+OTHER_GID = _other_gid()
 
 
 def run(case):
@@ -185,7 +207,7 @@ def run(case):
 
 CASES = ["link_perm_round2", "link_group_round2", "copy_perm", "link_same_file"]
 if OTHER_GID is None:
-    print("note: this user is in no second group, so link_group_round2 is not run")
+    print("NOT COVERED: link_group_round2: this user has no second group that chown takes here (none, or not mapped in this sandbox)")
     CASES.remove("link_group_round2")
 for c in CASES:
     run(c)

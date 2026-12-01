@@ -28,7 +28,31 @@ import argparse, contextlib, hashlib, io, json, os, re, shutil, subprocess, sys,
 
 R = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CASES = ("moved_back_with_chmod", "chmod_only", "chgrp_only", "folder_chmod", "moved_with_chmod", "plain_move")
-OTHER_GID = next((g for g in os.getgroups() if g != os.getgid()), None)
+
+
+def _other_gid():
+    """A second group of this user that chown really takes, or None.  In a user namespace (the sandboxed Pi suite)
+    getgroups() also lists groups that are not mapped there, and a chown to one of them fails with EINVAL."""
+    import tempfile
+    d = tempfile.mkdtemp(prefix="gidprobe.")
+    p = os.path.join(d, "f")
+    open(p, "w").close()
+    try:
+        for g in os.getgroups():
+            if g == os.getgid():
+                continue
+            try:
+                os.chown(p, -1, g)
+                return g
+            except OSError:
+                pass
+        return None
+    finally:
+        os.remove(p)
+        os.rmdir(d)
+
+
+OTHER_GID = _other_gid()
 
 
 def run_case(case):
@@ -330,7 +354,7 @@ if __name__ == "__main__":
         sys.exit(run_case(sys.argv[2]))
     want = sys.argv[1:] or [c for c in CASES if OTHER_GID is not None or c != "chgrp_only"]
     if OTHER_GID is None:
-        print("note: this user is in no second group, so chgrp_only is not run")
+        print("NOT COVERED: chgrp_only: this user has no second group that chown takes here (none, or not mapped in this sandbox)")
     tot_ok = tot_fail = 0
     for c in want:
         p = subprocess.run([sys.executable, os.path.abspath(__file__), "--case", c], stdout=subprocess.PIPE,
