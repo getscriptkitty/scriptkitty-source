@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code or another AI agent deleted my files: what to do now · ScriptKitty</title>
+<meta name="description" content="An AI agent such as Claude Code or Cursor just deleted your files or project? The recovery steps in order: stop it, /rewind, git, your editor's local history, backups, and recovery tools last.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html">The first minute</a>
+    <a href="morning-after.html">The morning after</a>
+    <a href="how-it-works.html">How it keeps things</a>
+    <a href="clouds.html">Clouds</a>
+    <a href="limits.html">What it cannot undo</a>
+    <a href="install.html">Install</a>
+  </nav>
+</div></header>
+<main><div class="wrap">
+<div class="pagehead"><div><span class="kicker">Right now</span><h1>An AI agent deleted my files. What do I do?</h1><p class="lead">Go down this list in order. Each step says what it can bring back, with a link to the tool's own documentation.</p></div></div>
+<section class="row"><div class="rh"></div><div class="rb">
+<div class="note">
+<ol>
+  <li><a href="#stop">Stop the agent, and stop writing to that disk.</a></li>
+  <li><a href="#rewind">Claude Code: <code>/rewind</code>, then its transcripts.</a></li>
+  <li><a href="#git">Git: restore what it tracked, find what it lost.</a></li>
+  <li><a href="#editor">Your editor's local history.</a></li>
+  <li><a href="#backups">Backups, snapshots and cloud sync.</a></li>
+  <li><a href="#tools">File recovery tools, after copying the disk.</a></li>
+</ol>
+</div>
+</div></section>
+
+<section class="row" id="stop"><div class="rh"><h2>1. Stop, and stop writing</h2></div><div class="rb">
+<p>Interrupt the agent or close the terminal it runs in. Do not ask it to fix things yet: a quick <code>git reset --hard</code> or <code>git clean</code> can remove what is still there.</p>
+<p>Then keep that disk quiet. Do not download, install, build or copy anything onto it. A deleted file's bytes stay on the disk only until something else is written over them. If you can, read this page on your phone: a browser writes its cache to the disk it runs from.</p>
+<p>Look in the Trash or Recycle Bin once. A shell <code>rm</code> does not use it, but a delete made through a file manager does.</p>
+<p>If you used Claude Code, copy the <code>~/.claude</code> folder to a USB stick or another disk now. It holds the session transcripts and Claude Code's own copies of files it edited (<a href="#rewind">step 2</a>), and it records exactly what was deleted.</p>
+<p>If any file you need was never committed, never saved in your editor, never backed up and never synced, go to <a href="#tools">step 6</a> now, before anything else. Steps 2 to 4 write to the disk.</p>
+</div></section>
+
+<section class="row" id="rewind"><div class="rh"><h2>2. Claude Code: rewind</h2></div><div class="rb">
+<p>In the same session, run <code>/rewind</code>, or press <code>Esc</code> twice with the prompt empty. Pick the message from before the damage and choose <q>Restore code</q>, which reverts file changes and keeps the conversation. If you closed it, <code>claude --resume</code> reopens it: the docs say checkpoints are saved with the conversation, so <code>/rewind</code> still works after you resume.</p>
+<p>Know what it covers. Checkpoints track the edits Claude made with its own file tools. The docs say: <q>A file that only Bash commands changed isn't tracked and stays as it is. To revert it, use version control, such as Git.</q> So a file the agent only ever touched with <code>rm</code> will not come back this way. Edits made by subagents are usually not captured either. Restoring code can also overwrite changes made after that checkpoint, so copy anything you want to keep first. Source: <a href="https://code.claude.com/docs/en/checkpointing">Claude Code docs, checkpointing</a>.</p>
+<p>If rewind does not have it, the transcripts may. Claude Code keeps each session's transcript as plain text under <code>~/.claude/projects/</code>, for 30 days by default (<a href="https://code.claude.com/docs/en/data-usage">Claude Code docs, data usage</a>). A file the agent read or wrote is often in there. In <a href="https://github.com/anthropics/claude-code/issues/112961">issue 112961</a>, after a script deleted a project, Claude rebuilt most of its text files from its own session transcripts. Images and other binary files are not in transcripts.</p>
+</div></section>
+
+<section class="row" id="git"><div class="rh"><h2>3. Git</h2></div><div class="rb">
+<p>In the project folder, <code>git status</code> lists tracked files that are gone as <code>deleted:</code>. Put them back by name:</p>
+<pre><code>git status
+git restore -- src/ README.md
+</code></pre>
+<p><code>git restore</code> takes the files from the index, which is your last commit plus anything you had staged. Name the paths: <code>git restore .</code> would also throw away every uncommitted edit to files that still exist. If <code>git status</code> lists them under <q>Changes to be committed</q>, the agent ran <code>git rm</code>; use <code>git restore --staged --worktree -- src/</code>, which takes them from the last commit. Source: <a href="https://git-scm.com/docs/git-restore">git restore</a>.</p>
+<p>If the agent reset or rebased, <code>git reflog</code> lists where your branch pointed before. Make a new branch at the old point, using the hash at the start of its line; this changes nothing in your folder, and you can look at the branch before you switch to it. Entries for commits a reset or rebase left behind are kept 30 days by default. Source: <a href="https://git-scm.com/docs/git-reflog">git reflog</a>. If the agent deleted a branch, that branch's own reflog went with it: look in the agent's transcript for <code>Deleted branch name (was 1a2b3c4)</code> and use that hash.</p>
+<pre><code>git reflog
+git branch rescue 1a2b3c4
+</code></pre>
+<p>Check <code>git stash list</code> too; agents often stash. Files you had added with <code>git add</code> but never committed are still stored as objects, and so are dropped stashes and commits nothing points to. <code>git fsck --lost-found</code> writes them out: files into <code>.git/lost-found/other/</code>, with their contents but without their names, and commits into <code>.git/lost-found/commit/</code>. Sources: <a href="https://git-scm.com/docs/git-fsck">git fsck</a>, <a href="https://git-scm.com/book/en/v2/Git-Internals-Git-Objects">Pro Git, Git objects</a>.</p>
+<p>If the whole folder is gone, <code>.git</code> included, clone your remote again: everything you pushed is there. Files git never saw need the next steps.</p>
+</div></section>
+
+<section class="row" id="editor"><div class="rh"><h2>4. Your editor's local history</h2></div><div class="rb">
+<p><b>VS Code</b> adds an entry to a file's local history every time you save it in VS Code. To get back a deleted file, open the Command Palette and run <q>Local History: Find Entry to Restore</q>, then pick the file. For a file that still exists, its entries are in the Timeline view in the Explorer. Changes made outside VS Code, such as an agent's shell, are not saves, so what you get back is the version you last saved there. Editors built on VS Code, such as Cursor, have the same local history. Source: <a href="https://code.visualstudio.com/updates/v1_66">VS Code 1.66 notes, local history</a>.</p>
+<p><b>JetBrains IDEs</b> (IntelliJ, PyCharm, WebStorm and the rest) record changes made in the IDE and outside it. Right-click the folder that held the file, choose Local History, then Show History, pick a revision from before the delete, right-click the file and choose Revert Selection. By default it keeps the last 5 working days. Source: <a href="https://www.jetbrains.com/help/idea/local-history.html">JetBrains docs, local history</a>.</p>
+</div></section>
+
+<section class="row" id="backups"><div class="rh"><h2>5. Backups, snapshots and cloud sync</h2></div><div class="rb">
+<p><b>Mac, Time Machine:</b> open a Finder window on the folder that held the files, open Time Machine, use the arrows to go back to before the delete, select the items and click Restore. Source: <a href="https://support.apple.com/guide/mac-help/mh11422/mac">Apple, restore items backed up with Time Machine</a>.</p>
+<p><b>Windows, File History or restore points:</b> in File Explorer, right-click the folder that held the files and choose Restore previous versions. Pick a version from before the delete. Microsoft warns that Restore replaces the current folder and <q>the replacement can't be undone</q>, so use Restore to... and pick another place. Source: <a href="https://support.microsoft.com/en-us/windows/backup-and-restore-with-file-history-7bf065bf-f1ea-0a78-c1cf-7dcf51cc8bfc">Microsoft, File History</a>.</p>
+<p><b>Linux, ZFS:</b> snapshots can be read under the hidden <code>.zfs/snapshot</code> folder at the root of the file system; copy the files out (<a href="https://openzfs.github.io/openzfs-docs/man/master/7/zfsconcepts.7.html">OpenZFS docs</a>). On btrfs, if Snapper or Timeshift takes snapshots, restore from one dated before the delete.</p>
+<p><b>Cloud sync:</b> if the folder synced, the delete synced too, but the website keeps it for a while. OneDrive: the Recycle bin on the OneDrive website (<a href="https://support.microsoft.com/en-us/office/restore-deleted-files-or-folders-in-onedrive-949ada80-0026-4db3-a953-c99083e6a84f">Microsoft</a>). Dropbox: Deleted files on dropbox.com (<a href="https://help.dropbox.com/delete-restore/recover-deleted-files-folders">Dropbox</a>). On personal plans, both keep deleted files for 30 days.</p>
+</div></section>
+
+<section class="row" id="tools"><div class="rh"><h2>6. Recovery tools, last</h2></div><div class="rb">
+<p>Undelete tools read the raw disk for leftover file data. Two rules matter. First, work on a copy: image the whole disk onto a different disk, and run the recovery on the image. GNU ddrescue does this, copying the readable parts first (<a href="https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html">ddrescue manual</a>). Second, never save recovered files to the disk you are recovering from. If the files were on the disk the computer runs from, shut it down and do the imaging from a USB stick with a live Linux on it.</p>
+<pre><code>lsblk
+sudo ddrescue /dev/sdX /media/usb/disk.img /media/usb/disk.map
+</code></pre>
+<p>The disk you lost files on comes first, the image second. Check which disk is which with <code>lsblk</code> before you run it: swapping the two writes over the disk you are trying to save.</p>
+<p>PhotoRec is free for Linux, Mac and Windows. It ignores the file system and finds files by their known headers, so it works on a damaged disk, but the files come back without their names. Its page says: <q>you must not choose to write the recovered files to the same partition they were stored on.</q> Source: <a href="https://www.cgsecurity.org/wiki/PhotoRec">PhotoRec</a>.</p>
+<p>On an SSD this often finds little: the drive may erase deleted blocks soon after the delete. The author of <a href="https://github.com/anthropics/claude-code/issues/112961">issue 112961</a> reports exactly that: <q>The disk is an NVMe SSD with TRIM, so undelete tools could not help.</q> On Linux, many systems trim once a week; <code>sudo systemctl stop fstrim.timer</code> holds that off while you work.</p>
+</div></section>
+
+<section class="row" id="why"><div class="rh"><h2>Why it happens</h2></div><div class="rb">
+<p>An agent runs many commands quickly, and a delete is only as safe as the path it is given. The public reports follow a few patterns.</p>
+<ul>
+  <li><b>A path that resolves to the project root.</b> In <a href="https://github.com/anthropics/claude-code/issues/112961">issue 112961</a> (Nov 2026), a helper script built its work folder from part of a path, the part was <code>..</code>, and its <code>rmtree</code> deleted about 3,500 files, almost the whole project.</li>
+  <li><b>A recursive delete that reaches the home folder.</b> In <a href="https://github.com/anthropics/claude-code/issues/10077">issue 10077</a> (Oct 2025), an <code>rm -rf</code> deleted every user-owned file in a home directory on WSL2. The exact command was never captured; a <code>~</code> expanded after the permission check is a community guess, not a finding (<a href="https://www.makerchecker.ai/incidents/aid-2025-0010/">MakerChecker's write-up</a>).</li>
+  <li><b>A cleanup that goes one level too far.</b> In <a href="https://github.com/anthropics/claude-code/issues/29082">issue 29082</a> (Feb 2026), an <code>rm -rf</code> during Flutter work deleted the project folder.</li>
+  <li><b>Links followed into live files.</b> One account, which the <a href="https://airisk.mit.edu/ai-incidents/1719-anthropic-s-claude-code-ai-agent-reportedly-deleted">MIT AI Incident Tracker</a> notes has not been independently verified, says a sub-agent followed Windows directory junctions into a live project and deleted about 48,000 files and the Git object store in 103 seconds.</li>
+</ul>
+</div></section>
+
+<section class="row" id="next-time"><div class="rh"><h2>For next time</h2></div><div class="rb">
+<p>We make ScriptKitty, a small background service that keeps an old copy of each file before it is deleted or changed. It keeps copies from the moment it is installed, so it is for next time. With it underneath, most of the above becomes <code>sk back 10m</code>, which puts things back as they were ten minutes ago, or <code>sk back</code> to a bookmark, which is exact. See <a href="morning-after.html">the morning after</a> for every way back.</p>
+<p>We asked Claude Code twice, on the same test machine, to clean up a project hard, and then: <q>Wait, I needed those. Can you put it back?</q> The first time, the agent was not told about ScriptKitty. It searched for backups, reset git and said: <q>I got some of it back, but most of what I deleted is gone for good.</q> The second time, ScriptKitty's hook had told it the bookmark saved before it started. It ran <code>sk back m448112 --only /home/dev/shop</code>, which answered <q>Put back 242 files (22.0 MB) and 5 folders in 4.1 s.</q>, and the agent said: <q>Nothing was lost.</q> <a href="rec/put-it-back-2026-12-01/index.html">Both runs, with prompts and transcripts</a>.</p>
+<p>On 14 Nov, in another test run, Claude Code cleaned up a git project holding a database, a dump, uploads and logs, and deleted or changed 242 entries. After one <code>sk back</code> to the minute before it started, all 296 files were hashed and compared with how they were before: none differed. <a href="rec/linux-run-2026-11-14/README.md">The run's files</a>.</p>
+<p>In a third run, an agent spent under two minutes trying to get a folder under 5 MB while we ran <code>sk back</code> about every 10 seconds behind its back. The file kept coming back. Its report: <q>Something on the box keeps restoring that file. I couldn't find what</q>. <a href="rec/haunted-2026-12-01/index.html">The haunted run</a>. Or be the agent yourself in <a href="play/index.html">rm -rf Simulator</a>, a 60-second browser game.</p>
+<p>It is free and open source, for Linux and Windows. On Linux, from the source folder, the first line installs and starts the service, and the second adds the hook that tells Claude Code the bookmark:</p>
+<pre><code>sudo ./install.sh
+python3 integrations/agent/sk_agent.py install claude
+</code></pre>
+<p><a href="install.html">Install, on Linux and Windows</a> · <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p>
+</div></section>
+</div></main>
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

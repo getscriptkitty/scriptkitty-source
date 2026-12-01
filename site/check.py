@@ -14,6 +14,30 @@ import html.parser, os, posixpath, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The one outside address allowed: the public source repo, exactly, as an <a href>.
 PUBLIC_REPO = "https://github.com/getscriptkitty/scriptkitty-source"
+# Outside links one page may carry: the sources the recovery page cites, each exactly, as <a href="..."> only. A link
+# is followed only when the reader clicks it; nothing is loaded from these addresses.
+CITED = {"agent-deleted-my-files.html": {
+    "https://code.claude.com/docs/en/checkpointing",
+    "https://code.claude.com/docs/en/data-usage",
+    "https://git-scm.com/docs/git-restore",
+    "https://git-scm.com/docs/git-reflog",
+    "https://git-scm.com/docs/git-fsck",
+    "https://git-scm.com/book/en/v2/Git-Internals-Git-Objects",
+    "https://code.visualstudio.com/updates/v1_66",
+    "https://www.jetbrains.com/help/idea/local-history.html",
+    "https://support.apple.com/guide/mac-help/mh11422/mac",
+    "https://support.microsoft.com/en-us/windows/backup-and-restore-with-file-history-7bf065bf-f1ea-0a78-c1cf-7dcf51cc8bfc",
+    "https://openzfs.github.io/openzfs-docs/man/master/7/zfsconcepts.7.html",
+    "https://support.microsoft.com/en-us/office/restore-deleted-files-or-folders-in-onedrive-949ada80-0026-4db3-a953-c99083e6a84f",
+    "https://help.dropbox.com/delete-restore/recover-deleted-files-folders",
+    "https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html",
+    "https://www.cgsecurity.org/wiki/PhotoRec",
+    "https://github.com/anthropics/claude-code/issues/112961",
+    "https://github.com/anthropics/claude-code/issues/10077",
+    "https://github.com/anthropics/claude-code/issues/29082",
+    "https://www.makerchecker.ai/incidents/aid-2025-0010/",
+    "https://airisk.mit.edu/ai-incidents/1719-anthropic-s-claude-code-ai-agent-reportedly-deleted",
+}}
 OUTSIDE = re.compile(r"(?i)\b(https?:|ftp:|mailto:|data:|javascript:)|(?<![:\w])//[\w.-]")
 # The one script allowed: the game's own file, loaded once by the game's own page.
 SCRIPT_OK = {"play/index.html": "game.js"}
@@ -103,6 +127,8 @@ def fence(have, text):
         if name == "fonts.css":          # the one place data: is allowed: the fonts, inline, written by fonts/embed.py
             body = re.sub(r"url\(data:font/woff2;base64,[A-Za-z0-9+/=]+\)", "url(img/inline-font)", body)
         body = body.replace('<a href="%s">' % PUBLIC_REPO, "<a href=\"#public-repo\">")
+        for url in sorted(CITED.get(name, ())):
+            body = body.replace('<a href="%s">' % url, "<a href=\"#cited\">")
         for m in OUTSIDE.finditer(body):
             bad.append("%s:%d: outside address %r" % (name, at(body, m), body[m.start():m.start() + 40]))
         if re.search(r"(?i)@import|url\(\s*['\"]?(?!img/)", body):
@@ -114,6 +140,7 @@ def fence(have, text):
 
 
 GAME_PAGE = '<!doctype html><title>t</title><link rel="stylesheet" href="play.css"><script src="game.js"></script>\n'
+CITED_PAGE = '<!doctype html><title>t</title><a href="https://github.com/anthropics/claude-code/issues/10077">x</a>\n'
 # Made-up changes laid over the real site: (row, files changed, passes). Each one that should fail must be
 # caught on the file it changed.
 ROWS = [
@@ -130,6 +157,11 @@ ROWS = [
     ("r_game_fetch", {"play/game.js": 'fetch("x");\n'}, False),
     ("r_game_outside_address", {"play/game.js": 'var u = "https://example.com/";\n'}, False),
     ("r_game_storage", {"play/game.js": 'localStorage.setItem("a", "1");\n'}, False),
+    ("r_cited_on_its_page_passes", {"agent-deleted-my-files.html": CITED_PAGE}, True),
+    ("r_cited_on_other_page", {"index.html": CITED_PAGE}, False),
+    ("r_uncited_on_recovery_page", {"agent-deleted-my-files.html": CITED_PAGE.replace("issues/10077", "issues/10078")}, False),
+    ("r_cited_as_src", {"agent-deleted-my-files.html": CITED_PAGE.replace("<a href=", "<img src=")}, False),
+    ("r_cited_with_more_attrs", {"agent-deleted-my-files.html": CITED_PAGE.replace('">x', '" ping="https://example.com/">x')}, False),
 ]
 
 
