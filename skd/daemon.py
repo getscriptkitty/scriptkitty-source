@@ -6623,6 +6623,26 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
     # (VM 119, 23 Nov: out.txt, made and written by the agent, was written back to empty and counted in "Put back 4
     # files" while the preview said only "taken away: out.txt")
     made_here = {(x.get("fs"), x["h"]) for x in ents if x["op"] == "create" and x.get("h") and not x.get("link")}
+    # A file a go-back made (its create line is ScriptKitty's own, a name given to a file it already holds) and changed
+    # since is taken away by that create line when this go-back reaches it.  When an older delete line here puts the
+    # same place back, writing the change back first is a second full copy of a file about to go, and it was counted
+    # as a second file put back (VM 115, 1 Dec: rm, go-back, dd in place, go-back said "Put back 2 files (41.9 MB)"
+    # for the one data.bin while its preview planned one path).  A file given another name since keeps its changes.
+    own_made, names_of = {}, {}
+    for x in ents:
+        if x["op"] == "create" and x.get("h"):
+            k_ = (x.get("fs"), x["h"])
+            names_of.setdefault(k_, set()).add(x.get("path"))
+            if x.get("link") and x.get("w") == SELF_ID:
+                own_made.setdefault(k_, []).append(x)
+    swap = {}                                  # such a create line's number -> its place
+    for k_, lst in own_made.items():
+        if len(names_of[k_]) != 1:
+            continue
+        for x in lst:
+            if any(y["op"] == "delete" and y.get("path") == x.get("path") and y["n"] < x["n"] for y in ents):
+                swap[x["n"]] = x.get("path")
+    swapped = {(x.get("fs"), x["h"]) for x in ents if x["n"] in swap}
     # A file changed many times is put back ONCE, from the oldest before-picture that is still kept, not once
     # per change (thirty saves of a big log would otherwise be thirty full copies there and thirty back).
     skip, short, done, per = set(), {}, set(), {}
@@ -6927,6 +6947,8 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                 continue                       # an older picture of the same file is put back further down
             if op == "change" and e.get("h") and (e.get("fs"), e["h"]) in made_here:
                 continue                       # made after the time asked for: its create line takes it away
+            if op == "change" and e.get("h") and (e.get("fs"), e["h"]) in swapped:
+                continue                       # a go-back's own file whose place an older line puts back (see swap)
             if e["n"] in short:
                 if short[e["n"]] in done:
                     why = ("it came back as the oldest version still kept, which is newer than the one you asked "
@@ -7018,6 +7040,10 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                         hidden += 1
             except (Refuse, OSError) as ex:
                 fail_row(e, str(ex) if isinstance(ex, Notice) else why)
+        # Taking a go-back's own file away to put its place back from an older line is one put-back, not a removal too.
+        for n_, p_ in swap.items():
+            if n_ in done and okpath.get(p_, n_) < n_ and rep.get("removed"):
+                rep["removed"] -= 1
         U.finish()
         U.close()
         drain()
