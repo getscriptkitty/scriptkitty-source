@@ -4798,6 +4798,7 @@ class Undoer:
         self.alive = {}      # (disk, a deleted file's identity) -> the file this undo put back for it
         self.gone = {}       # diary line -> the line that says its kept copy was let go, and why
         self.moved = {}      # where a thing this go-back moved is now -> where it was when the go-back began
+        self.settled = set() # disks this go-back wrote out before its first room count there (settle)
 
     def gone_msg(self, e):
         r = self.gone.get(e.get("n"))
@@ -4812,6 +4813,26 @@ class Undoer:
     def note(self, path, pm):
         if pm:
             self.dmt[os.path.dirname(path) or "/"] = pm
+
+    def settle(self, fs):
+        """Write the disk out once, before this go-back's first room count on it (Undoer.change) and the preview's
+        (DryUndoer._change_room), so both count against the same room free.  A file a program has just written takes
+        some of its room only when the disk writes it out (an ext4 file's extent tree): before that the room free does
+        not show it, and the write-out right after the go-back's copy took it from under the count (gate 30 Nov: a
+        file with data in every 3rd block, just written, no sync, 4 KB blocks: the preview said it fits at a free room
+        where the go-back then left it as it was).  Written out first, both read the room free with it taken.  The
+        preview writes nothing of its own here: syncfs writes out only what programs wrote already.
+        Only on ext4: it is the one disk counted here that puts off choosing a file's blocks until it writes it out
+        (delayed allocation); ext2, ext3 and vfat take them as the file is written, tmpfs has nothing to write out,
+        and a disk that clones counts no room.  So a preview or go-back on those disks does not wait for a write-out
+        (gate 30 Nov: it ran on every disk that cannot clone).  Its cost on ext4, measured there on the Pi's nvme:
+        about 0.06 s on a quiet disk, up to about 1 s with 60 to 120 MB not yet written out; more where more waits.
+        Not with no store open."""
+        sfd = getattr(fs, "sfd", None)
+        if fs.cow or sfd is None or getattr(fs, "type", None) != "ext4" or fs in self.settled:
+            return
+        self.settled.add(fs)
+        X.syncfs(sfd)
 
     def check_written(self, e, wfd, want_size, want_mt=None, src_fd=None, data=None):
         """THE RULE (16 Nov): a put-back says "back" only for what it wrote is the copy it chose.  wfd is the file
@@ -5270,6 +5291,7 @@ class Undoer:
         else:
             raise Refuse("it is busy right now. Try again in a moment")
         try:
+            self.settle(fs)                    # the disk written out before its room is read (settle)
             st = os.fstat(fd)
             if not stat.S_ISREG(st.st_mode):
                 raise Refuse("a different thing is there now")
@@ -5671,6 +5693,7 @@ class DryUndoer(Undoer):
         run, how much it lets go of is not known here, so this file and a later one on that disk that would not fit
         are said as "may not fit" (CHANGE_ROOM_UNSURE_WHY, ROOM_UNSURE_WHY); so are they where a change before it
         writes a file smaller, whose room is not counted either (CHANGE_ROOM_MAYBE_WHY, ROOM_MAYBE_WHY)."""
+        self.settle(fs)                        # the room free as the go-back reads it: the disk written out first
         free = fs.free() + self.freed.get(fs.mnt, 0) - self.need.get(fs.mnt, 0)
         real = not isinstance(st, _VSt)
         cur = X.need_bytes(st) if real else (st.st_size or 0)
@@ -5687,6 +5710,7 @@ class DryUndoer(Undoer):
                     self.unsure.add(fs.mnt)    # relieve() runs first: the room it lets go of is not counted
                 if free - cur >= fs.floor // 4:
                     spend += max((self._copy_room(path, fs.type) if real else None) or 0, cur)   # the copy is kept: its room on the disk
+                    spend += X.sync_slack(fs.sfd, fs.type)   # and what writing that copy out may take (sysx.sync_slack)
         need = self._write_room(fs, st, obj, n, path) if real else None
         if need is None:                       # only in this picture (or not to be opened): what a bigger version adds
             new = n

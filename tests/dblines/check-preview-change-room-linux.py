@@ -8,9 +8,10 @@ on fits that the go-back then named "the disk is full"; then it counted only how
 it said a changed file fits that the go-back then left as it was (gate 29 Nov).  Now both are counted, in the
 go-back's order, the write with the go-back's own count.
 
-c1  the copy's room and 2000 bytes free, a changed 6000-byte file the go-back reaches first, then a deleted
-    6000-byte file: the copy takes its 6000 bytes in whole blocks (sysx.copy_room: 6 KB on 1 KB blocks, one page on
-    a 16 KB tmpfs), so the deleted file is named "the disk is full", with 2.0 KB free, and the preview is not ok
+c1  the copy's room, the block writing it out may take on ext4 (sysx.sync_slack) and 2000 bytes free, a changed
+    6000-byte file the go-back reaches first, then a deleted 6000-byte file: the copy takes its 6000 bytes in whole
+    blocks (sysx.copy_room: 6 KB on 1 KB blocks, one page on a 16 KB tmpfs), so the deleted file is named "the disk
+    is full", with 2.0 KB free, and the preview is not ok
 c2  no false alarm: room for all: no row, ok (passes before and after)
 c3  a block and 4000 bytes free, a 1000-byte file (no copy: up to 4 KB goes in a pack) written back to a block and
     3000 bytes first: the room it takes is counted, so the deleted 6000-byte file is named "the disk is full".  Sized
@@ -184,10 +185,12 @@ def scene(tag, free, now, then, kept=False):
 
 
 # c1: the copy of how the changed file is now takes the room
-pc, p, rep = scene("c1", CP + 2000, 6000, 6000)
+SL = getattr(X, "sync_slack", lambda fd, kind=None: 0)(FS.sfd, FS.type)   # the block writing the copy out may take
+pc, p, rep = scene("c1", CP + SL + 2000, 6000, 6000)
 w = rows(rep, p)
-check("c1_copy_counted: %d free, a changed 6000-byte file first (its copy takes %d in %d-byte blocks): the deleted "
-      "6000-byte file is named \"the disk is full\" and the preview is not ok" % (CP + 2000, CP, BS),
+check("c1_copy_counted: %d free, a changed 6000-byte file first (its copy takes %d in %d-byte blocks, and %d for "
+      "writing it out): the deleted 6000-byte file is named \"the disk is full\" and the preview is not ok"
+      % (CP + SL + 2000, CP, BS, SL),
       len(w) == 1 and "the disk is full" in (w[0] or "") and "6.0 KB" in w[0] and "2.0 KB" in w[0]
       and not rows(rep, pc) and rep.get("ok") is False,
       "rows %s ok %s" % (rep.get("not_restored"), rep.get("ok")))

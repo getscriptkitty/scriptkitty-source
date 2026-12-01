@@ -1128,6 +1128,24 @@ def copy_room(fd, kind=None):
     return need
 
 
+def sync_slack(fd, kind=None):
+    """The room writing the disk out (syncfs) right after the go-back's copy of how a file is now can take beyond
+    what copy_room counts for that copy: one block of fd's disk, on ext4 only (kind: the disk's type).  The go-back
+    and its preview both write the disk out before their first room count (daemon Undoer.settle), so what a
+    program wrote before is in the room free already; this is the copy's own write-out.  Measured on ext4 loop
+    disks (gate 30 Nov): with the disk written out first, the go-back needed one block more than counted at one
+    value of free room in 1 of 960 go-backs; with that block counted, in none of 2,880.  The cost: where the
+    write-out takes nothing, the preview names a file one block of free room early (one block, never a miss).
+    Not counted where it was not seen: ext2 and ext3 (no delayed writes: a copy takes its block numbers as it is
+    written, and copy_room counts them), vfat, tmpfs (nothing to write out)."""
+    if kind != "ext4":
+        return 0
+    try:
+        return os.fstatvfs(fd).f_bsize or 4096
+    except OSError:
+        return 4096
+
+
 def write_spans(size, src_fd=None):
     """The stretches of a file that writing `size` bytes into it writes, as reserve counts them: all of it, or with
     src_fd only the stretches that hold data in that copy.  The preview (daemon.DryUndoer._change_room) counts with
