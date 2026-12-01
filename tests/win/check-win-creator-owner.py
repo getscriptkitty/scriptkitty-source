@@ -137,9 +137,33 @@ def c_owner_first():
     need(res.get('ok') and not res.get('not_restored'), 'a clean put-back was not clean: %s' % res)
 
 
+class no_regain:
+    """The go-back as before the row rg follow-up: a lost access is only named, never given back (win.regain_dacl off)."""
+
+    def __enter__(self):
+        self.was = getattr(win, 'regain_dacl', None)
+        win.regain_dacl = lambda *a, **kw: None
+
+    def __exit__(self, *a):
+        if self.was is None:
+            del win.regain_dacl
+        else:
+            win.regain_dacl = self.was
+
+
+def c_lost_given():
+    """The put-back's rules give her nothing: the access the version put back gave her comes back on the file itself."""
+    plat, k, v, pa, f, n, r = world('co-lost-given', bind_to=BA)
+    res = undo(v, pa, n, r, plat)
+    need(cw.rd(f) == b'D-ORIGINAL-' * 20, 'bytes not back: %r' % cw.rd(f)[:30])
+    need(her_rights(r, f) == {'read', 'write'}, 'she cannot open or change it: rules %s' % r.look(f)['dacl'])
+    need(res.get('ok') and not res.get('not_restored'), 'access given back, yet not clean: %s' % res)
+
+
 def c_lost_named():
     plat, k, v, pa, f, n, r = world('co-lost-named', bind_to=BA)
-    res = undo(v, pa, n, r, plat)
+    with no_regain():
+        res = undo(v, pa, n, r, plat)
     need(cw.rd(f) == b'D-ORIGINAL-' * 20, 'bytes not back: %r' % cw.rd(f)[:30])
     w = says(res, f)
     need(not res.get('ok') and 'can no longer open or change' in w, 'her lost access was not named: %s' % res)
@@ -159,14 +183,40 @@ def c_words():
 SID_G = 'S-1-5-21-1111111111-2222222222-3333333333-1010'      # a local group she is in, like skgrp on VM 121
 
 
-def c_group_named():
-    """Row rg: her only access to the version put back was through her local group; the put-back's rules give it to the
-    administrators only. The go-back ends with an error that names it (on 6775c0d: rc 0, nothing named)."""
-    plat, k, v, pa, f, n, r = world('co-group-named', bind_to=BA, shadow_who=SID_G, groups=(SID_G,))
+def c_group_given():
+    """Row rg follow-up: her only access to the version put back was through her local group's folder rule, removed
+    since (VM 121: skgrp's rule). The go-back gives that rule back on the file itself: she can open and change it, clean
+    (on 845fa9a: named, rc 1, she stays shut out)."""
+    plat, k, v, pa, f, n, r = world('co-group-given', bind_to=BA, shadow_who=SID_G, groups=(SID_G,))
     res = undo(v, pa, n, r, plat)
+    need(cw.rd(f) == b'D-ORIGINAL-' * 20, 'bytes not back: %r' % cw.rd(f)[:30])
+    d = r.look(f)['dacl']
+    need(win.sddl_rights(d, win.person_sids(SID_A, (SID_G,))) == {'read', 'write'}, 'her group got nothing back: %s' % d)
+    need('(A;;FA;;;%s)' % SID_G in d, 'not set on the file itself: %s' % d)
+    need(res.get('ok') and not res.get('not_restored'), 'access given back, yet not clean: %s' % res)
+
+
+def c_group_named():
+    """Row rg with the giving back off: the go-back ends with an error that names it (on 6775c0d: rc 0, nothing named)."""
+    plat, k, v, pa, f, n, r = world('co-group-named', bind_to=BA, shadow_who=SID_G, groups=(SID_G,))
+    with no_regain():
+        res = undo(v, pa, n, r, plat)
     need(cw.rd(f) == b'D-ORIGINAL-' * 20, 'bytes not back: %r' % cw.rd(f)[:30])
     w = says(res, f)
     need(not res.get('ok') and 'can no longer open or change' in w, 'her access through her group was not named: %s' % res)
+
+
+def c_regain_words():
+    R = win.regain_dacl
+    old, now = {'dacl': 'D:AI(A;ID;FA;;;%s)(A;ID;FA;;;SY)' % SID_G}, {'dacl': 'D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)'}
+    need(R(old, now, SID_A, (SID_G,)) == 'D:AI(A;;FA;;;%s)' % SID_G, 'group rule not given on the file: %s' % (
+        R(old, now, SID_A, (SID_G,)),))
+    need(R(old, now, SID_A) is None, 'no groups known: given anyway')
+    need(R(old, {'dacl': 'D:AI(A;ID;FA;;;%s)' % SID_G}, SID_A, (SID_G,)) is None, 'nothing lost: given anyway')
+    need(R({'dacl': 'D:AI(A;OICIIO;FA;;;%s)' % SID_G}, now, SID_A, (SID_G,)) is None, 'an IO rule given')
+    need(R({'dacl': 'D:AI(A;ID;FA;;;BA)'}, {'dacl': 'D:AI(A;ID;FA;;;SY)'}, SID_A, (BA,)) is None, 'Administrators given')
+    p = R({'dacl': 'D:AI(A;ID;FA;;;%s)' % SID_A}, {'dacl': 'D:PAI(D;;FW;;;BG)(A;;FA;;;SY)'}, SID_A)
+    need(p == 'D:P(D;;FW;;;BG)(A;;FA;;;SY)(A;;FA;;;%s)' % SID_A, 'protected file: own rules, deny first, kept: %s' % p)
 
 
 def c_group_kept():
@@ -194,18 +244,22 @@ def c_group_control():
 
 def c_control():
     plat, k, v, pa, f, n, r = world('co-control', owner_off=True)
-    res = undo(v, pa, n, r, plat)
+    with no_regain():
+        res = undo(v, pa, n, r, plat)
     need(her_rights(r, f) != {'read', 'write'}, 'CONTROL: with set_owner off she can still open it, the check proves nothing')
     need(not res.get('ok') and 'can no longer' in says(res, f), 'CONTROL: her lost access was not named: %s' % res)
 
 
 check('d1 owner_first: her file in a CREATOR OWNER-only folder, edited in place, put back: hers, and she can open and change it', c_owner_first)
-check('d2 lost_named: an access she had through the folder\'s rules and has no more is named, error end, bytes back', c_lost_named)
+check('d2 lost_named: with the giving back off, an access she had through the folder\'s rules and has no more is named, error end, bytes back', c_lost_named)
+check('d4 lost_given: that access is given back on the file itself: she can open and change it, clean, bytes back', c_lost_given)
 check('d3 words: sddl_rights (order, deny first, IO, groups, hex) and lost_access', c_words)
-check('CONTROL: set_owner off: she is shut out, d1\'s test fails on it, and the go-back names it', c_control)
-check('rg1 group_named: her only access was through her local group and did not come back: named, error end, bytes back', c_group_named)
+check('CONTROL: set_owner off, giving back off: she is shut out, d1\'s test fails on it, and the go-back names it', c_control)
+check('rg1 group_named: with the giving back off, her only access was through her local group and did not come back: named, error end', c_group_named)
+check('rg4 group_given: her group\'s removed folder rule comes back on the file itself: she can open and change it, clean', c_group_given)
 check('rg2 group_kept: the put-back still gives her group access: clean', c_group_kept)
 check('rg3 words: lost_access with her groups (SID and built-in SDDL letters), never the Administrators', c_group_words)
+check('rg5 words: regain_dacl (own rules first, group and own SID, never IO or the Administrators, protected kept)', c_regain_words)
 check('CONTROL rg: with her groups unknown (as on 6775c0d) the same loss is not named, rg1\'s check fails', c_group_control)
 print('%d ok, %d FAIL' % (ok_n[0], fail_n[0]))
 sys.exit(1 if fail_n[0] else 0)

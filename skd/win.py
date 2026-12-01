@@ -545,6 +545,29 @@ def lost_access(old, now, sid, groups=()):
         sid, ' or '.join(w for r, w in (('read', 'open'), ('write', 'change')) if r in gone)))
 
 
+def regain_dacl(old, now, sid, groups=()):
+    """The access rules to give the file so `sid` has back what lost_access names, or None: the file's own rules as they
+    are now, then each rule of the version put back that came from its folder (ID) and allowed `sid` or one of their
+    groups, now set on the file itself; the folder's present rules still follow (row rg follow-up: the go-back named
+    the access a removed folder rule gave and left the file shut to its owner; the folder itself is never changed)."""
+    od, nd = (old or {}).get('dacl'), (now or {}).get('dacl')
+    if not od or not nd or not sid or not lost_access(old, now, sid, groups):
+        return None
+    who, mine = person_sids(sid, groups), own_aces(nd)
+    d = re.search(r'D:[A-Z]*((?:\([^)]*\))*)', od)
+    back = []
+    for ace in re.findall(r'\(([^)]*)\)', d.group(1)) if d else []:
+        f = (ace.split(';') + [''] * 6)[:6]
+        if f[0] == 'A' and 'ID' in f[1] and 'IO' not in f[1] and f[5] in who:
+            f[1] = ''                   # set on the file itself: not from its folder, nothing to pass on
+            a = ';'.join(f)
+            if a not in mine and a not in back:
+                back.append(a)
+    if not back:
+        return None
+    return ('D:P' if dacl_protected(nd) else 'D:AI') + ''.join('(%s)' % a for a in mine + back)
+
+
 def is_reparse(st):
     """A symlink, junction or any other reparse point (from an lstat result)."""
     return bool(getattr(st, 'st_file_attributes', 0) & REPARSE) or statmod.S_ISLNK(st.st_mode)
@@ -7135,10 +7158,22 @@ class Cli:
             now = plat.look(path) if ok_l else None
             miss = why_l if not ok_l else look_words(look, now) if now else 'its flags could not be read again'
             # look_words leaves out the rules a file takes from its folder (ID): an access its owner had only through
-            # them, or through one of their groups, and has no more, is named here
+            # them, or through one of their groups, and has no more, is given back on the file itself (regain_dacl),
+            # and named here only when that did not take
             if not miss and own:
                 gof = getattr(plat, 'groups_of', None)
-                miss = lost_access(look, now, own, gof(own) if gof else ())
+                grp = gof(own) if gof else ()
+                miss = lost_access(look, now, own, grp)
+                fix = regain_dacl(look, now, own, grp) if miss else None
+                if fix:
+                    ok_r, why_r = plat.put_look(path, dict(look, dacl=fix))
+                    again = plat.look(path) if ok_r else None
+                    if again is not None and not lost_access(look, again, own, grp):
+                        trace('access-given-on-file', path=path)
+                        miss = ''
+                    else:
+                        miss += ' (giving it back on the file itself did not take%s)' % (
+                            '' if ok_r else ': ' + why_r)
             if miss:
                 problems.append((path, 'its bytes came back, but not how it looked: ' + miss))
         bad = self._verify(path, src, kind, chosen, by_rename)
