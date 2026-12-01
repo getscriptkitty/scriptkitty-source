@@ -7,7 +7,7 @@ PY="$R/tests/dblines/check-ext4-extent-room-linux.py"
 if [ "$(id -u)" != 0 ] || ! command -v mkfs.ext4 >/dev/null 2>&1; then
     exec python3 "$PY"
 fi
-T=$(mktemp -d "${TMPDIR:-/tmp}/sk-ext4room.XXXXXX") || exit 1
+T=$(mktemp -d "$(python3 "$R/tests/dblines/sk_scratch.py")/sk-ext4room.XXXXXX") || exit 1
 done_() { for b in 1024 4096; do mountpoint -q "$T/m$b" 2>/dev/null && umount "$T/m$b"; done; rm -rf "$T"; }
 trap done_ EXIT
 rc=0

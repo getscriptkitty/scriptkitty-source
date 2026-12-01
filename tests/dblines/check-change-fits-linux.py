@@ -89,7 +89,9 @@ def given_disk(path):
 import tempfile, time, shutil, json, subprocess  # noqa: E402  (after nothing that starts a thread)
 
 PAGE = os.sysconf("SC_PAGE_SIZE")
-W = tempfile.mkdtemp(prefix="cfits.")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sk_scratch  # noqa: E402  (loop images never go to the boot flash: tests/dblines/sk_scratch.py)
+W = tempfile.mkdtemp(prefix="cfits.", dir=sk_scratch.scratch_base())
 TMNT = W + "/tmpfs"
 os.makedirs(TMNT)
 why = own_disk(TMNT, 40 * max(PAGE, 4096))

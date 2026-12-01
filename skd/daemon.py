@@ -1678,24 +1678,32 @@ def settle_open():
 
 
 def writers_remain(fs, hk):
+    """Has some program a kept file open for writing?  True only when the read lease is refused with EAGAIN (the
+    kernel's own answer, held_for_writing).  False: nobody, or cannot tell (no leases on this filesystem: EINVAL,
+    EACCES, ENOLCK).  Cannot tell was True before, so on a filesystem without leases every big kept file looked
+    held: a making wait was kept open on it (making_recheck, up to every 30 s for good) and each change made a whole
+    picture.  Now it is counted (writers_cannot_tell) and handled as a file nobody holds (row-70 fault 1, 30 Nov)."""
     fd = oread(fs, hk)
     if fd is None:
         return False
     try:
-        if X.no_writers_lease(fd):
-            X.drop_lease(fd)
+        w = held_for_writing(fd)
+        if w is None:
+            S.stats["writers_cannot_tell"] += 1
             return False
-        return True
+        return w
     finally:
         os.close(fd)
 
 
 def held_for_writing(fd):
-    """Does some program still have this file open for writing?  (A read lease is refused while it does.)"""
-    if X.no_writers_lease(fd):
+    """Does some program still have this file open for writing?  (A read lease is refused with EAGAIN while it
+    does.)  True / False, or None: cannot tell, the lease is refused for another reason (a filesystem without
+    leases).  None is not a writer: picture_held makes no whole copy for it (row-70 fault 1, 30 Nov)."""
+    w = X.writer_state(fd)
+    if w is False:
         X.drop_lease(fd)
-        return False
-    return True
+    return w
 
 
 def picture_held(fs, hk, tr, path):
@@ -1713,7 +1721,13 @@ def picture_held(fs, hk, tr, path):
     except OSError:
         return False
     try:
-        if not held_for_writing(fd):
+        h = held_for_writing(fd)
+        if h is None:
+            # no leases here: who holds it cannot be told, so it is handled as a file nobody holds ("c:", and
+            # kept_later names it if it changes later), never with a whole copy on every delete
+            S.stats["held_cannot_tell"] += 1
+            return False
+        if not h:
             return False
         try:
             if not make_shadow(fs, hk, fd, tr, path=path, any_kind=True):

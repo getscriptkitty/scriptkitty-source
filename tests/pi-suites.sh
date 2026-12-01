@@ -88,5 +88,6 @@ run site-install python3 "$R/tests/site/check-install-page.py"
 run site-fence python3 "$R/site/check.py"
 run room-smoke python3 "$R/ui/dev/room_smoke.py"
 run suite-scratch python3 "$R/tests/suite/check-suite-scratch.py" "$R"
+run sk-scratch python3 "$R/tests/dblines/check-sk-scratch.py"
 for extra in "$R"/tests/*/check-*-extra.sh; do [ -e "$extra" ] && run "$(basename "$extra")" bash "$extra"; done
 exit $bad

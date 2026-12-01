@@ -158,6 +158,21 @@ def drop_lease(fd):
         pass
 
 
+def writer_state(fd):
+    """Has some program this file open for writing?  Asked with a read lease, as no_writers_lease, but the answer
+    has three values, because only one refusal means a writer (row-70 fault 1, 30 Nov):
+       True  = somebody has it open for writing (the lease is refused with EAGAIN).
+       False = nobody has it open for writing, and we now hold a read lease until drop_lease(fd).
+       None  = cannot tell here: the lease is refused for another reason (a filesystem without leases, such as
+               FUSE, NFS or overlay: EINVAL; leases turned off: ENOLCK; a file we do not own without CAP_LEASE:
+               EACCES).  Taking that as 'has a writer' made a whole copy on every kept-file delete there."""
+    try:
+        fcntl.fcntl(fd, F_SETLEASE, F_RDLCK)
+        return False
+    except OSError as e:
+        return True if e.errno == errno.EAGAIN else None
+
+
 DIR_NOATIME = getattr(os, "O_NOATIME", 0o1000000)
 
 
