@@ -141,8 +141,8 @@ is built to stay out of a program's way, and there are known cases where it does
   shared blocks, no file carries one.
   logrotate skips such a log unless its rule says `allowhardlink`, a lock made by counting a
   file's names can fail, and `gzip` and `bzip2` refuse such a file ("has 1 other link") unless given
-  `-f`, as does `xz` unless given `-k` or `-f`; `tar` and `rsync -aH` copy it whole. `sk status` says how many files carry one. The way big files are kept
-  on ext4 is being rebuilt so that no file carries a second name there either.
+  `-f`, as does `xz` unless given `-k` or `-f`; `tar` and `rsync -aH` copy it whole. `sk status` says how many files carry one. A new way to keep big files
+  on ext4 is designed but not built yet; with it, no file there carries a second name either.
 - On btrfs and xfs a big file that is deleted while a program is still writing it, or in the
   moment before the service has looked at it again after a change, comes back as it was when
   the service last looked; the undo says so ("it came back as it was when last saved; a later
