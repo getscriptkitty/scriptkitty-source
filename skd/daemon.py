@@ -229,13 +229,16 @@ class StateLog:
     """Every change to the name maps, appended to a small file between two full write-downs (save_state), so
     that after a stop or a crash the service knows what existed and can write down what went missing or changed
     while it was not running (gap_pass).  If the file cannot be kept current it is removed: a restart must never
-    trust an old one."""
+    trust an old one.  While a new write-down is on its way to the disk (its own thread), every change goes to the
+    old log and to the new one (tee): a stop of any kind before the new pair is put in place leaves the old pair
+    whole."""
     def __init__(self):
         self.on, self.buf, self.fd, self.lock = False, [], -1, threading.Lock()
         self.resnap, self.size, self.at = False, 0, 0.0
+        self.tee, self.tsize = -1, 0
 
     def flush(self):
-        if not self.buf or self.fd < 0:
+        if not self.buf or (self.fd < 0 and self.tee < 0):
             return
         with self.lock:
             n = len(self.buf)
@@ -243,13 +246,19 @@ class StateLog:
             del self.buf[:n]
             try:
                 data = marshal.dumps(chunk)
-                S.fss[0].write_all(self.fd, struct.pack("<I", len(data)) + data)
-                self.size += len(data) + 4
+                rec = struct.pack("<I", len(data)) + data
+                if self.fd >= 0:
+                    S.fss[0].write_all(self.fd, rec)
+                    self.size += len(rec)
+                if self.tee >= 0:
+                    S.fss[0].write_all(self.tee, rec)
+                    self.tsize += len(rec)
             except (OSError, ValueError) as e:
                 self.drop(e)
 
     def drop(self, why=None):
         self.on = False
+        self.tee = -1                    # a write-down on its way sees this and is not put in place
         del self.buf[:]
         for n in ("state.snap", "state.log"):
             try:
@@ -3507,13 +3516,28 @@ def handle_event(mask, pid, infos):
 
 
 # ------------------------------------------------------------------ what existed, kept across a stop or a crash
-def save_state():
-    """Write down everything the name maps hold (events thread only); the change log starts empty after it."""
+STATE_IDLE = threading.Event()     # set while no write-down is on its way to the disk
+STATE_IDLE.set()
+STATE_WAIT_MAX = 120.0             # a save with wait=True waits at most this long for one on its way (seconds)
+
+
+def save_state(wait=False):
+    """Write down everything the name maps hold (events thread only); the change log starts empty after it.
+    The maps are read here, on the events thread.  Writing them out and the fsync run on a thread of their own
+    unless wait (1 Dec, test VM, slow disk, a 4 GB file being kept: done here they held every open of a covered
+    file 5 to 22 s).  Until the new pair is renamed into place every change also goes to the old log, so a stop
+    of any kind meanwhile leaves the old write-down and a log that has everything.  A save asked while one is on
+    its way is not started (False; the timer asks again); with wait it waits for that one first."""
     if not KEEP_STATE or not S.fss or S.jfd < 0:
         return False
+    if not STATE_IDLE.is_set():
+        if not wait or not STATE_IDLE.wait(STATE_WAIT_MAX):
+            return False
     fs0, t0 = S.fss[0], time.time()
     lg = -1
     try:
+        if SLOG.buf:
+            SLOG.flush()                 # what the old log is owed reaches it, in case the new pair never lands
         del SLOG.buf[:]
         sid = "%x.%x" % (int(t0 * 1000), SELF)
         maps = {tag: dict(getattr(S, tag)) for tag in STATE_MAPS}
@@ -3521,30 +3545,72 @@ def save_state():
         data = marshal.dumps({"v": STATE_V, "id": sid, "seq": S.seq, "t": t0,
                               "mnts": {fs.idx: fs.mnt for fs in S.fss}, "maps": maps})
         del maps
+        lg = os.open("state.log.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_APPEND, 0o600, dir_fd=fs0.sfd)
+        head = marshal.dumps([("id", sid)])
+        fs0.write_all(lg, struct.pack("<I", len(head)) + head)
+    except (OSError, ValueError) as e:
+        if lg >= 0:
+            os.close(lg)
+        SLOG.drop(e)
+        return False
+    with SLOG.lock:
+        SLOG.tee, SLOG.tsize = lg, 0
+        SLOG.at, SLOG.resnap, SLOG.on = t0, False, True
+    STATE_IDLE.clear()
+    S.stats["state_bytes"] = len(data)
+    if wait:
+        return state_write(fs0, data, lg, t0)
+    try:
+        threading.Thread(target=state_write, args=(fs0, data, lg, t0), name="statesave", daemon=True).start()
+    except RuntimeError as e:
+        return state_write(fs0, data, lg, t0, why_inline=e)
+    return True
+
+
+def state_write(fs0, data, lg, t0, why_inline=None):
+    """The disk part of save_state: state.tmp written and fsynced, then the new pair put in place and the change
+    log switched to it, all only if the log was not dropped meanwhile."""
+    placed = False
+    try:
+        if why_inline is not None:
+            log("the save of what exists runs on the events thread: no thread for it (%s)" % why_inline)
         fd = os.open("state.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600, dir_fd=fs0.sfd)
         try:
             fs0.write_all(fd, data)
             os.fsync(fd)
         finally:
             os.close(fd)
-        lg = os.open("state.log.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_APPEND, 0o600, dir_fd=fs0.sfd)
-        head = marshal.dumps([("id", sid)])
-        fs0.write_all(lg, struct.pack("<I", len(head)) + head)
-        os.rename("state.tmp", "state.snap", src_dir_fd=fs0.sfd, dst_dir_fd=fs0.sfd)
-        os.rename("state.log.tmp", "state.log", src_dir_fd=fs0.sfd, dst_dir_fd=fs0.sfd)
-        old, SLOG.fd = SLOG.fd, lg
-        if old >= 0:
-            os.close(old)
-        SLOG.size, SLOG.at, SLOG.resnap, SLOG.on = 0, t0, False, True
+        with SLOG.lock:
+            if SLOG.tee != lg:
+                raise OSError(errno.ECANCELED, "the change log was dropped while this write-down was on its way")
+            placed = True
+            os.rename("state.tmp", "state.snap", src_dir_fd=fs0.sfd, dst_dir_fd=fs0.sfd)
+            os.rename("state.log.tmp", "state.log", src_dir_fd=fs0.sfd, dst_dir_fd=fs0.sfd)
+            old, SLOG.fd, SLOG.tee = SLOG.fd, lg, -1
+            SLOG.size, SLOG.tsize = SLOG.tsize, 0
+            if old >= 0:
+                os.close(old)
         S.stats["state_saves"] += 1
-        S.stats["state_bytes"] = len(data)
         S.stats["state_ms"] = int((time.time() - t0) * 1000)
         return True
     except (OSError, ValueError) as e:
-        if lg >= 0 and SLOG.fd != lg:
-            os.close(lg)
-        SLOG.drop(e)
+        with SLOG.lock:
+            mine = SLOG.tee == lg
+            if mine:
+                SLOG.tee, SLOG.tsize = -1, 0
+            if SLOG.fd != lg:
+                os.close(lg)
+            if not placed:
+                for n in ("state.tmp", "state.log.tmp"):
+                    try:
+                        os.unlink(n, dir_fd=fs0.sfd)
+                    except OSError:
+                        pass
+            if mine or placed:
+                SLOG.drop(e)             # as before: a log that may not match its write-down is never trusted
         return False
+    finally:
+        STATE_IDLE.set()
 
 
 def load_state(fs0):
@@ -8920,7 +8986,7 @@ def stop_clean():
     try:
         drain()
         fold_close(force=True)
-        save_state()                 # what exists now: the next start compares against it
+        save_state(wait=True)        # what exists now: the next start compares against it
         os.pwrite(S.alive_fd, ("%.3f      " % time.time()).encode(), 0)
         os.fsync(S.jfd)
         os.fsync(S.alive_fd)
@@ -10149,7 +10215,7 @@ def main():
     S.gate_on = True
     S.watching = True
     journal("start", None, None, disks=[fs.mnt for fs in S.fss], version=VERSION)
-    if save_state():
+    if save_state(wait=True):
         log("wrote down what exists (%d names, %.1f MB, %d ms)"
             % (len(S.names), S.stats["state_bytes"] / 1e6, S.stats["state_ms"]))
     log("caught up; watching", ", ".join(fs.mnt for fs in S.fss))

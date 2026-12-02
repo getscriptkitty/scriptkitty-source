@@ -147,8 +147,10 @@ is built to stay out of a program's way, and there are known cases where it does
   room than a big file's size, can take that file out of the folder (it already held the right bytes) and
   say "the disk is full" (8 of 8 on a test VM, 4 GB file). The kept copy stays; after `sudo sk free` makes
   room the same go-back puts it back. `sk back TIME --dry-run` says rightly that it will not fit: run it
-  first. Also found then: while the service writes down its own state, opening a covered file (starting
-  `python3`, or `sk` itself) waited 5 to 22 s on a slow test VM disk with a 4 GB file being kept.
+  first. Also found then: while the service wrote down its own state, opening a covered file (starting
+  `python3`, or `sk` itself) waited 5 to 22 s on a slow test VM disk with a 4 GB file being kept. Since
+  2 Dec the state is written down beside that work: in a save, `python3` started in 0.016 s in the middle;
+  one start in 1,578 took 0.5 s, cause not yet found.
 - Found on 2 Dec, not fixed yet: if the top of a covered disk is also mounted onto a folder inside it when
   the service starts (`mount --bind / /mnt/view`), the service can use more and more memory (1.6 GB within a
   minute on a 2 GB test VM, then stopped). Until this is fixed, do not keep such a mount while it starts.
