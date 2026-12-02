@@ -18,9 +18,11 @@ with --root): all three must FAIL there; the lines it prints begin "OLD-FAIL" on
                                             "Tap the plant to see what fell."
 Run: python3 tests/win/check-win-room-cloud.py       (last line: "N ok, M FAIL")"""
 import argparse
+import atexit
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -38,6 +40,15 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--root', default=REPO)
 ap.add_argument('--old', action='store_true', help='internal: this is the control run, failures are printed as OLD-FAIL')
 A = ap.parse_args()
+OLD_TIMEOUT = float(os.environ.get('SK_ROOMCLOUD_OLD_TIMEOUT') or 300)   # the control run's limit in seconds (the leftovers test forces it short)
+if A.old and os.getpgrp() == os.getpid():
+    # The control run is started in a process group of its own (main() below). Its tree is the OLD ui/, which has no leash, so the
+    # stand-in engine (and Chromium) it starts would outlive it. On SIGTERM / SIGINT / SIGHUP (main() timing it out or being stopped,
+    # or Linux telling it that main() was killed outright) it ends its whole group, itself included.
+    def _end_group(sig, frame):
+        os.killpg(0, signal.SIGKILL)
+    for _s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(_s, _end_group)
 ROOT = os.path.abspath(A.root)
 UI = os.path.join(ROOT, 'ui')
 sys.path.insert(0, UI)
@@ -103,6 +114,9 @@ class World:
         while not os.path.exists(sock):
             need(time.time() < end, 'the stand-in engine did not start')
             time.sleep(0.05)
+        if A.old and os.environ.get('SK_ROOMCLOUD_OLD_HOLD'):    # the leftovers test: hold the control run here, its old engine up
+            while True:
+                time.sleep(3600)
         import server
         self.httpd, self.app, self.url = server.serve(0)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
@@ -297,6 +311,44 @@ def run_all():
     return out
 
 
+_OLD_GROUP = []          # the control run's process group, stopped on every way out of this check
+try:
+    import ctypes
+    _prctl = ctypes.CDLL(None, use_errno=True).prctl
+except Exception:        # not Linux
+    _prctl = None
+
+
+def _told_when_parent_dies():        # runs in the control run before it starts: SIGTERM to it if this check is killed outright
+    if _prctl:
+        _prctl(1, signal.SIGTERM)    # PR_SET_PDEATHSIG; its handler then ends its whole group
+
+
+def _stop_old_group():
+    while _OLD_GROUP:
+        try:
+            os.killpg(_OLD_GROUP.pop(), signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def _guard_old_group():
+    atexit.register(_stop_old_group)
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        prev = signal.getsignal(s)
+        if prev == signal.SIG_IGN:
+            continue
+
+        def on(sig, frame, prev=prev):
+            _stop_old_group()
+            if callable(prev):
+                prev(sig, frame)
+            else:
+                signal.signal(sig, signal.SIG_DFL)
+                os.kill(os.getpid(), sig)
+        signal.signal(s, on)
+
+
 def main():
     res = run_all()
     if A.old:
@@ -311,15 +363,34 @@ def main():
             bad.append('control')
         else:
             subprocess.run(['tar', '-x', '-C', old], input=tar.stdout, check=True)
-            p = subprocess.run([sys.executable, os.path.abspath(__file__), '--root', old, '--old'], capture_output=True, text=True, timeout=300)
+            _guard_old_group()
+            p = subprocess.Popen([sys.executable, os.path.abspath(__file__), '--root', old, '--old'], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                                 preexec_fn=_told_when_parent_dies)
+            _OLD_GROUP.append(p.pid)
+            timed_out = False
+            try:
+                out, _ = p.communicate(timeout=OLD_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                _stop_old_group()
+                try:
+                    out, _ = p.communicate(timeout=30)
+                except subprocess.TimeoutExpired:
+                    out = ''
+            _stop_old_group()          # whatever the old tree left in its group when it ended
             print('control (the room as it was at %s):' % OLD)
-            for ln in p.stdout.splitlines():
+            for ln in out.splitlines():
                 if ln.startswith('OLD-FAIL') or ln.startswith('ok '):
                     print('   ' + ln[:260])
-            for n in NAMES:
-                if ('OLD-FAIL %s' % n) not in p.stdout:
-                    print('FAIL  control: the old room did not fail %s, so the check cannot tell the fix apart' % n)
-                    bad.append('control ' + n)
+            if timed_out:
+                print('FAIL  control: the old room run did not end in %d s; its whole process group was stopped' % OLD_TIMEOUT)
+                bad.append('control timeout')
+            else:
+                for n in NAMES:
+                    if ('OLD-FAIL %s' % n) not in out:
+                        print('FAIL  control: the old room did not fail %s, so the check cannot tell the fix apart' % n)
+                        bad.append('control ' + n)
     finally:
         shutil.rmtree(old, ignore_errors=True)
     print('%d ok, %d FAIL' % (len(CHECKS) - len([n for n in bad if n in dict(CHECKS)]), len(bad)))

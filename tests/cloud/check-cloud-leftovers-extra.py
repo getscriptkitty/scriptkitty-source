@@ -62,9 +62,10 @@ def copy_tree(top, check, anchor, dirs, inject=False):
         open(f, "w").write(s.replace(anchor, "raise RuntimeError('put in by the leftovers test')\n" + anchor))
     return root
 
-def start(root, check, work, top):
+def start(root, check, work, top, extra=None):
     env = dict(os.environ, GIT_DIR=GD) if GD else dict(os.environ)
     env.pop("SK_CHECK_ROOT", None)
+    env.update(extra or {})
     os.makedirs(os.path.join(top, "tmp"), exist_ok=True)
     env["TMPDIR"] = os.path.join(top, "tmp")           # the temp folders the run makes (and Chromium's profile in them) carry the run's own path too
     log = open(os.path.join(top, "run.log"), "w")      # a file, not a pipe: a helper left behind would hold a pipe open and hang this test
@@ -76,23 +77,23 @@ def reap(marker):
         try: os.kill(pid, signal.SIGKILL)
         except OSError: pass
 
-def scenario(check, anchor, dirs, wantsarg, ready, how):
+def scenario(check, anchor, dirs, wantsarg, ready, how, extra=None):
     top = tempfile.mkdtemp(prefix="skleft-")
     try:
         root = copy_tree(top, check, anchor, dirs, inject=(how == "raise"))
         work = os.path.join(top, "work") if wantsarg else None
-        p = start(root, check, work, top)
+        p = start(root, check, work, top, extra)
         up = False
-        if how in ("term", "kill"):
-            end = time.time() + 180
+        if how in ("term", "kill", "timeout"):
+            end = time.time() + (180 if extra is None else 600)
             while time.time() < end and p.poll() is None:
                 cmds = [c for _, _, c in procs_with(top)]
-                if all(any(w in c for c in cmds) for w in ready):
+                if all(any(all(x in c for x in w.split("&")) for c in cmds) for w in ready):     # "a&b": both in one command line
                     up = True; break
                 time.sleep(0.1)
             if up:
                 time.sleep(0.5)
-            if p.poll() is None:
+            if p.poll() is None and how != "timeout":
                 p.send_signal(signal.SIGTERM if how == "term" else signal.SIGKILL)     # the check's own pid only, as a stray kill would
         try:
             p.wait(timeout=600)
@@ -121,5 +122,17 @@ for tag, check, wantsarg, anchor, ready, dirs in CHECKS:
     if wantsarg:
         r = subprocess.run([sys.executable, os.path.join(TREE, check)], capture_output=True, text=True, timeout=60)
         chk("%s: run without its work-dir argument it says how to use it (exit 2, 'usage', no Traceback)" % tag, r.returncode == 2 and "usage" in r.stderr and "Traceback" not in r.stderr + r.stdout, "rc %s: %s" % (r.returncode, (r.stderr + r.stdout)[-150:]))
+# check-win-room-cloud.py runs a control: ITSELF on the old ui/ (git archive), as a child (--old). That old tree has no leash, so its
+# stand-in engine would outlive the control run if the run were timed out or this check stopped or killed. SK_ROOMCLOUD_OLD_HOLD
+# holds the control run once its old engine is up, so each way out below is met with that engine running.
+OLDRUN = "tests/win/check-win-room-cloud.py"
+if os.path.exists(os.path.join(TREE, OLDRUN)):
+    hold = {"SK_ROOMCLOUD_OLD_HOLD": "1"}
+    old_up = ("sk-oldroom-&fake_engine.py",)
+    rc, out, left, info, up = scenario(OLDRUN, None, BROWSER_DIRS, False, old_up, "timeout", dict(hold, SK_ROOMCLOUD_OLD_TIMEOUT="30"))
+    chk("win-room-cloud: its control run is timed out with the old engine up: it says so, and 0 processes of its tree left", up and "did not end in" in out and not left, "old engine seen up: %s; %d left (%s); last: %s" % (up, len(left), info, out.strip().splitlines()[-1:]))
+    for how in ("term", "kill"):
+        rc, out, left, info, up = scenario(OLDRUN, None, BROWSER_DIRS, False, old_up, how, hold)
+        chk("win-room-cloud: it is sent %s while its control run's old engine runs: 0 processes of its tree left" % ("SIGTERM" if how == "term" else "SIGKILL"), up and not left, "old engine seen up: %s; %d left (%s)" % (up, len(left), info))
 print("%d ok, %d FAIL" % (ok, bad))
 sys.exit(1 if bad else 0)
