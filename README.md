@@ -162,6 +162,12 @@ is built to stay out of a program's way, and there are known cases where it does
   them, though they were there all along. Their kept copies stay, so a go-back to a bookmark made after that
   start puts them back. Until this is fixed, after a mount over a covered folder, go back in that folder only
   to a bookmark made after the service's first start since the mount was gone.
+- Found on 2 Dec, not fixed yet: a go-back that has to write a very big file again from its kept copy does that
+  copy on the same part of the service that answers programs opening covered files. On a 2 GB test VM, a go-back
+  putting back a 4 GB file was held up mid-copy by Python's memory clean-up long enough that the service stopped
+  answering and was started again; the go-back answered "ScriptKitty hung up without an answer" and the file was
+  not back (1 of 2 runs on the released code, 1 of 16 on a fix being tested). Until this is fixed, on a machine
+  with little memory, put back files of several GB when nothing else is busy, and check the file is there after.
 - On btrfs and xfs a big file that is deleted while a program is still writing it, or in the
   moment before the service has looked at it again after a change, comes back as it was when
   the service last looked; the undo says so ("it came back as it was when last saved; a later
