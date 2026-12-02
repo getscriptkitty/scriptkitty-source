@@ -149,6 +149,9 @@ is built to stay out of a program's way, and there are known cases where it does
   room the same go-back puts it back. `sk back TIME --dry-run` says rightly that it will not fit: run it
   first. Also found then: while the service writes down its own state, opening a covered file (starting
   `python3`, or `sk` itself) waited 5 to 22 s on a slow test VM disk with a 4 GB file being kept.
+- Found on 2 Dec, not fixed yet: if the top of a covered disk is also mounted onto a folder inside it when
+  the service starts (`mount --bind / /mnt/view`), the service can use more and more memory (1.6 GB within a
+  minute on a 2 GB test VM, then stopped). Until this is fixed, do not keep such a mount while it starts.
 - On btrfs and xfs a big file that is deleted while a program is still writing it, or in the
   moment before the service has looked at it again after a change, comes back as it was when
   the service last looked; the undo says so ("it came back as it was when last saved; a later
