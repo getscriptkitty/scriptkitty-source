@@ -147,7 +147,7 @@ is built to stay out of a program's way, and there are known cases where it does
   room than a big file's size, can take that file out of the folder (it already held the right bytes) and
   say "the disk is full" (8 of 8 on a test VM, 4 GB file). The kept copy stays; after `sudo sk free` makes
   room the same go-back puts it back. `sk back TIME --dry-run` says rightly that it will not fit: run it
-  first. Also found then: while the service writes down its own state, opening a watched file (starting
+  first. Also found then: while the service writes down its own state, opening a covered file (starting
   `python3`, or `sk` itself) waited 5 to 22 s on a slow test VM disk with a 4 GB file being kept.
 - On btrfs and xfs a big file that is deleted while a program is still writing it, or in the
   moment before the service has looked at it again after a change, comes back as it was when
