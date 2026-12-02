@@ -156,10 +156,12 @@ is built to stay out of a program's way, and there are known cases where it does
   more memory (1.6 GB within a minute on a 2 GB test VM, then stopped). Since 2 Dec it does not go into such
   a mount: each file once, 404 MB, the same as without the mount.
 - Found on 2 Dec, not fixed yet: while something is mounted over a covered folder, the service cannot see
-  that folder's files and writes them down as deleted, then as made again once the mount is gone. A go-back
-  to a bookmark made while the folder was covered removes those files, though they were there all along;
-  their kept copies stay, so a go-back to a bookmark from before the mount or after it puts them back. Until
-  this is fixed, do not go back to a bookmark made while a mount covered a folder.
+  that folder's own files. When it starts while the mount is there, or starts again after the mount is gone,
+  it can write those files down as deleted or as made again. A go-back in that folder to a bookmark made
+  before that start, even one from before the mount (seen with a tmpfs over the folder), can then remove
+  them, though they were there all along. Their kept copies stay, so a go-back to a bookmark made after that
+  start puts them back. Until this is fixed, after a mount over a covered folder, go back in that folder only
+  to a bookmark made after the service's first start since the mount was gone.
 - On btrfs and xfs a big file that is deleted while a program is still writing it, or in the
   moment before the service has looked at it again after a change, comes back as it was when
   the service last looked; the undo says so ("it came back as it was when last saved; a later
