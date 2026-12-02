@@ -1482,3 +1482,110 @@ def umount(path, fd=None):
             _err("umount")
     finally:
         os.close(cfd)
+
+
+CLONE_NEWNS, MS_REC, MS_PRIVATE = 0x00020000, 16384, 1 << 18
+
+# covered_dirs' child is forked from a process with other threads (events, statesave) running.  A lock one of them
+# held at the fork is held forever in the child's copy, so a child can hang where it touches one (the allocator,
+# the import lock, a logging or ctypes lock).  The parent never waits on it unbounded: after COVERED_WAIT seconds
+# it kills the child by pid, reaps it, and answers {} (the walk then counts the names in mount_points_unlearned).
+# After a hang it answers {} at once for COVERED_BACKOFF seconds, so a folder-move scan that asks again does not
+# wait again each time.
+COVERED_WAIT = 10.0
+COVERED_BACKOFF = 300.0
+_covered_stuck_until = 0.0
+_covered_child_hook = None          # checks only: runs first in the child (a row makes it hang on a held lock)
+
+
+def covered_dirs(paths):
+    """The folder each mount point in paths covers -> {path: (handle, os.stat_result, {xattr name: value})}, for
+    folders only.  While a mount sits on it, a folder's path and its handle both lead to the mount's top, so it is
+    read in a child process with a mount namespace of its own (made private first, so nothing it does reaches this
+    one), where the mounts are taken off.  This process's mounts are never touched.  {} where no namespace can be
+    made (not root, or not allowed here), or where the child gave no answer in COVERED_WAIT seconds (it is killed):
+    the caller then learns nothing about these folders."""
+    global _covered_stuck_until
+    import pickle
+    import signal
+    import stat as _st
+    import time
+    paths = sorted(set(paths), key=len)          # outer mounts first: taking one off takes off what is inside it
+    if not paths:
+        return {}
+    if time.monotonic() < _covered_stuck_until:
+        return {}
+    hook = _covered_child_hook
+    r, w = os.pipe()
+    try:
+        pid = os.fork()
+    except OSError:
+        os.close(r)
+        os.close(w)
+        return {}
+    if pid == 0:
+        code = 1
+        try:
+            os.close(r)
+            if hook is not None:
+                hook()
+            out = {}
+            if libc.unshare(CLONE_NEWNS) == 0 and libc.mount(b"none", b"/", None, MS_REC | MS_PRIVATE, None) == 0:
+                for p in paths:
+                    bp = os.fsencode(p)
+                    for _ in range(64):                  # mounted there more than once: each comes off in turn
+                        if libc.umount2(bp, MNT_DETACH | UMOUNT_NOFOLLOW) != 0:
+                            break
+                for p in paths:
+                    try:
+                        st = os.lstat(p)
+                        if not _st.S_ISDIR(st.st_mode):
+                            continue
+                        xa = {}
+                        try:
+                            for a in os.listxattr(p, follow_symlinks=False):
+                                xa[a] = os.getxattr(p, a, follow_symlinks=False)
+                        except OSError:
+                            pass
+                        out[p] = (handle_of(path=p), st, xa)
+                    except OSError:
+                        pass
+            data = memoryview(pickle.dumps(out))
+            while data:
+                data = data[os.write(w, data):]
+            code = 0
+        finally:
+            os._exit(code)
+    os.close(w)
+    got, done = [], False
+    end = time.monotonic() + COVERED_WAIT
+    try:
+        pl = select.poll()                       # never select: it fails on descriptor numbers past 1023
+        pl.register(r, select.POLLIN | select.POLLHUP | select.POLLERR)
+        while True:
+            left = end - time.monotonic()
+            if left <= 0 or not pl.poll(max(1, int(left * 1000))):
+                break                            # no answer in time: the child is stuck (or very slow)
+            b = os.read(r, 1 << 16)
+            if not b:
+                done = True
+                break
+            got.append(b)
+    finally:
+        os.close(r)
+        if not done:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        try:
+            os.waitpid(pid, 0)                   # after SIGKILL this returns at once: the child cannot block it
+        except ChildProcessError:
+            pass
+    if not done:
+        _covered_stuck_until = time.monotonic() + COVERED_BACKOFF
+        return {}
+    try:
+        return pickle.loads(b"".join(got)) if got else {}
+    except Exception:
+        return {}

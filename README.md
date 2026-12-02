@@ -151,9 +151,15 @@ is built to stay out of a program's way, and there are known cases where it does
   `python3`, or `sk` itself) waited 5 to 22 s on a slow test VM disk with a 4 GB file being kept. Since
   2 Dec the state is written down beside that work: in a save, `python3` started in 0.016 s in the middle;
   one start in 1,578 took 0.5 s, cause not yet found.
-- Found on 2 Dec, not fixed yet: if the top of a covered disk is also mounted onto a folder inside it when
-  the service starts (`mount --bind / /mnt/view`), the service can use more and more memory (1.6 GB within a
-  minute on a 2 GB test VM, then stopped). Until this is fixed, do not keep such a mount while it starts.
+- Found on 2 Dec, fixed the same day: if the top of a covered disk was also mounted onto a folder inside it
+  when the service started (`mount --bind / /mnt/view`), it went through every file twice and used more and
+  more memory (1.6 GB within a minute on a 2 GB test VM, then stopped). Since 2 Dec it does not go into such
+  a mount: each file once, 404 MB, the same as without the mount.
+- Found on 2 Dec, not fixed yet: while something is mounted over a covered folder, the service cannot see
+  that folder's files and writes them down as deleted, then as made again once the mount is gone. A go-back
+  to a bookmark made while the folder was covered removes those files, though they were there all along;
+  their kept copies stay, so a go-back to a bookmark from before the mount or after it puts them back. Until
+  this is fixed, do not go back to a bookmark made while a mount covered a folder.
 - On btrfs and xfs a big file that is deleted while a program is still writing it, or in the
   moment before the service has looked at it again after a change, comes back as it was when
   the service last looked; the undo says so ("it came back as it was when last saved; a later

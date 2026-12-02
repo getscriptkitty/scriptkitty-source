@@ -885,6 +885,22 @@ def leads_to_keep(path):
     return any(keep and p.startswith(pre) for p, (keep, _) in S.rules)
 
 
+# A Linux path is at most 4096 bytes, so no real folder is more than 2048 folders deep.  A walk up the parents in
+# S.dirs that goes further is going round a circle: the saveoff gate (1 Dec) made one with `mount --bind / /mnt/rootview`
+# (the bind's root has the top's handle, so the top got mnt/ as its parent), and dir_path walked it, a name a step,
+# until the OOM killer came.  Now the walk stops, says so in the log once, counts it, and answers None (place
+# unknown), as for a missing parent; pjoin and every caller already treat None so.
+DIR_DEPTH_MAX = 2048
+DIR_CIRCLES = [0]
+
+
+def dir_circle(hk, cur):
+    DIR_CIRCLES[0] += 1
+    if DIR_CIRCLES[0] == 1:
+        log("dir_path: the parents of folder %s go round in a circle (met at %s); its place is treated as unknown "
+            "(said once; later circles are only counted)" % (hk[1:].hex(), cur[1:].hex()))
+
+
 def dir_path(hk):
     p = S.pcache.get(hk)
     if p is not None:
@@ -897,6 +913,9 @@ def dir_path(hk):
         if d[0] is None:
             base = d[1]
             break
+        if len(parts) >= DIR_DEPTH_MAX:
+            dir_circle(hk, cur)
+            return None
         parts.append(d[1])
         cur = d[0]
     parts.reverse()
@@ -3941,6 +3960,42 @@ def foreign_note(fs, child, st):
     S.foreign[child] = True
 
 
+def mi_path(b):
+    """A mount point as /proc/self/mountinfo writes it (space, tab, newline and backslash as \\ooo) -> the path."""
+    out, i, n = bytearray(), 0, len(b)
+    while i < n:
+        if b[i] == 92 and i + 4 <= n and all(48 <= c <= 55 for c in b[i + 1:i + 4]):
+            out.append(int(b[i + 1:i + 4], 8))
+            i += 4
+        else:
+            out.append(b[i])
+            i += 1
+    return os.fsdecode(bytes(out))
+
+
+def mounts_under(top):
+    """Every mount point strictly inside top, as this process sees them.  The first look does not go into any of
+    them.  A different disk mounted there is passed over by its device number anyway; the same disk mounted again
+    is not (a bind mount of / at /mnt/rootview, a chroot's, a container's or a backup tool's view, the same
+    partition mounted twice): it has the same device number, so the walk went through every file a second time
+    under the other name, wrote the second name over the folder's real place (the bind of / made the top folder a
+    child of /mnt, so dir_path went round in a circle), and walked folders the rules leave alone because their
+    second names match no rule (saveoff gate, 1 Dec: 255,932 files walked for 126,046, 1.6 GB, the OOM killer)."""
+    pre = top.rstrip("/") + "/"
+    out = set()
+    try:
+        with open("/proc/self/mountinfo", "rb") as f:
+            for line in f:
+                a = line.split()
+                if len(a) > 4:
+                    p = mi_path(a[4])
+                    if p.startswith(pre):
+                        out.add(p)
+    except OSError:
+        pass
+    return out
+
+
 # ------------------------------------------------------------------ first look at a folder tree
 def scan_dir(fs, top, top_hk):
     """Learn every name under top and give every file a holder. Writes nothing in the diary: this is the baseline."""
@@ -3949,6 +4004,9 @@ def scan_dir(fs, top, top_hk):
     n = 0
     gap = S.gap_from if S.scanning else None
     old = fs.old if S.scanning else None
+    mpts = mounts_under(top)
+    dseen = {top_hk}              # a folder has one name: the same folder again in one walk is a second view of it
+    covered = None                # mount point -> the folder it covers (X.covered_dirs), read once, when first needed
     while stack:
         path, dhk = stack.pop()
         keep_here = S.dirs[dhk][2]
@@ -3965,7 +4023,24 @@ def scan_dir(fs, top, top_hk):
                     if st.st_dev != fs.dev:
                         foreign_note(fs, child, st)
                         continue                       # something else is mounted here, or a volume of its own
-                    hk = fs.tag + X.handle_of(path=child)
+                    under = None
+                    if child in mpts:
+                        # The same disk mounted here again: its files are walked once, under their real names
+                        # (mounts_under), and the walk does not go in.  The mount point is still a real folder of
+                        # its parent (an rm -r of the parent after an umount must be undoable), but its path and
+                        # its handle both lead to the mount's top, so the folder underneath is read in a namespace
+                        # of a child process with the mounts taken off (X.covered_dirs).  Where that cannot be done,
+                        # its name is not learned (counted), rather than learned under the mount's top.
+                        S.stats["mounts_skipped"] += 1
+                        if covered is None:
+                            covered = X.covered_dirs(mpts)
+                        under = covered.get(child)
+                        if under is None:
+                            S.stats["mount_points_unlearned"] += 1
+                            continue
+                        hk, st = fs.tag + under[0], under[1]
+                    else:
+                        hk = fs.tag + X.handle_of(path=child)
                 except OSError:
                     continue
                 m = st.st_mode
@@ -3973,6 +4048,10 @@ def scan_dir(fs, top, top_hk):
                         and (not stat.S_ISDIR(m) or policy(child)):
                     S.gap_paths.append((child, st.st_uid))
                 if stat.S_ISDIR(m):
+                    if hk in dseen:
+                        S.stats["dir_seen_twice"] += 1
+                        continue                       # a second view mountinfo did not show (another namespace's)
+                    dseen.add(hk)
                     keep = policy(child)
                     if not keep and not leads_to_keep(child):
                         continue
@@ -3981,6 +4060,10 @@ def scan_dir(fs, top, top_hk):
                     S.files[hk] = meta_of(st)
                     if old is not None and keep_here:
                         gap_seen(fs, old, dhk, ent.name, hk)
+                    if under is not None:
+                        if keep and under[2]:
+                            S.xat[hk] = {a: base64.b64encode(v).decode() for a, v in under[2].items()}
+                        continue                       # a mount point: its name is learned, the walk does not go in
                     if keep:
                         try:
                             xs = os.listxattr(child, follow_symlinks=False)
