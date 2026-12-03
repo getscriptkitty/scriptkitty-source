@@ -1,0 +1,28 @@
+{
+  "description": "ScriptKitty bookmark hook: one bookmark when the session first acts, then at most one every 10 minutes. It never blocks: '|| true' keeps even a missing python3 or a missing file from reading as a block.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/sk_agent.py\" hook claude || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/sk_agent.py\" hook claude || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

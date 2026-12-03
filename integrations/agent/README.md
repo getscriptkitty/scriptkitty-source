@@ -18,7 +18,24 @@ does.
 undo yet is listed, in full, with how often, on the limits page: <https://sk.scriptkitty.info/limits>. Where a line there
 says files were lost, they can be lost on your computer too, until it says fixed. Read it before you rely on any of this.
 
-## Install (one line each)
+## Install in Claude Code, as a plugin
+
+First install ScriptKitty itself: <https://sk.scriptkitty.info/install>. The plugin only asks ScriptKitty for
+bookmarks. On its own it keeps nothing, and when a session starts without ScriptKitty it says so, to you and to your
+agent.
+
+Then, in Claude Code:
+
+```
+/plugin marketplace add getscriptkitty/scriptkitty-source
+/plugin install scriptkitty@scriptkitty
+```
+
+Start a new session. The plugin runs the same hook as the `install claude` line below, from the plugin's own folder,
+and changes nothing in `~/.claude/settings.json`. Use one or the other, not both. `/plugin uninstall
+scriptkitty@scriptkitty` takes it out.
+
+## Or install with one line each
 
 From the folder you got ScriptKitty's source in:
 

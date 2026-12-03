@@ -1,0 +1,19 @@
+{
+  "name": "scriptkitty",
+  "owner": {
+    "name": "The ScriptKitty Authors"
+  },
+  "metadata": {
+    "description": "ScriptKitty's bookmark hook for Claude Code: a point to go back to before your agent changes your files."
+  },
+  "plugins": [
+    {
+      "name": "scriptkitty",
+      "source": "./integrations/agent",
+      "description": "Asks ScriptKitty for a bookmark before Claude Code first runs a command or writes a file, and tells you and the agent the line that goes back to it (sk back m1234). Needs ScriptKitty itself installed: https://sk.scriptkitty.info/install",
+      "category": "productivity",
+      "homepage": "https://sk.scriptkitty.info",
+      "license": "Apache-2.0"
+    }
+  ]
+}

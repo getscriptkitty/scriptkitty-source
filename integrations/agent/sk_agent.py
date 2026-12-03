@@ -15,7 +15,7 @@ agent up for SK_AGENT_MARK_WAIT seconds at most (default 3). It fails open: what
 service, a refusal, bad input), the agent's call goes through, and the person is told once per session. It never
 exits 2 and never answers deny.
 """
-import hashlib, json, os, shlex, socket, sys, time
+import hashlib, json, os, shlex, shutil, socket, sys, time
 
 TOOLS = "Bash|Write|Edit|MultiEdit|NotebookEdit"
 CURSOR_TOOLS = "Shell|Write|Delete"                 # Cursor's preToolUse names its tools by type
@@ -41,6 +41,22 @@ def sock_path():
     if os.environ.get("SK_SOCK"):
         return os.environ["SK_SOCK"]
     return "/var/run/scriptkitty.sock" if sys.platform == "darwin" else "/run/scriptkitty.sock"
+
+
+INSTALL_PAGE = "https://sk.scriptkitty.info/install"
+NOT_INSTALLED = ("ScriptKitty is not running here, and it does not look installed: this computer has no sk command. "
+                 "This hook only asks ScriptKitty for bookmarks and keeps no copies of its own, so nothing was saved. "
+                 "Your agent was not held up. To install ScriptKitty: " + INSTALL_PAGE)
+
+
+def sk_found():
+    """Is ScriptKitty's sk command on this computer?  A plugin can be installed before the service is, and then the
+    person must be told plainly that the plugin alone keeps nothing.  SK_AGENT_SK_BIN names the one place to look
+    (for the checks)."""
+    own = os.environ.get("SK_AGENT_SK_BIN")
+    if own:
+        return os.path.exists(own)
+    return bool(shutil.which("sk")) or os.path.exists("/usr/local/bin/sk")
 
 
 def state_dir():
@@ -83,6 +99,8 @@ def ask_mark(limit):
                       "Your agent was not held up; ScriptKitty still keeps a copy before each change, so sk back 10m works.")
     p = sock_path()
     if not os.path.exists(p):
+        if not sk_found():
+            return None, NOT_INSTALLED
         return None, "ScriptKitty is not running here, so no bookmark was saved. Your agent was not held up."
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     buf = b""
