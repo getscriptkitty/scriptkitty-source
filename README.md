@@ -53,11 +53,26 @@ find here.
 
 ## Download
 
-The release page carries these files. Their SHA-256 sums are written here at build time by `tools/fill-downloads.sh`.
+The files are on the newest release: <https://github.com/getscriptkitty/scriptkitty-source/releases/latest>. Their SHA-256 sums are in `SHA256SUMS` there,
+and written here at build time by `tools/fill-downloads.sh`.
+
+- **Linux:** `scriptkitty-<version>.tar.gz`, the source. Unpack it, go into its folder, run `sudo ./install.sh`.
+- **Windows:** `ScriptKitty-Setup-<version>.exe`, unsigned. The install page shows the two Windows screens it meets.
+- **Mac:** `install-mac.sh`, run by one line in Terminal (below).
 
 <!-- downloads:start (filled by tools/fill-downloads.sh at build time; do not edit by hand) -->
-Not built yet.
+| File | For | SHA-256 |
+| --- | --- | --- |
+| `scriptkitty-0.2.1117.tar.gz` | Linux: the source; unpack it and run sudo ./install.sh | `d6f09b17a7f24939ff8e7e93a10e28768e7d4a4729301ca09494e5defc20c1f5` |
+| `ScriptKitty-Setup-0.2.1117.exe` | Windows: Setup, double-click it (unsigned) | `75c4f91e8eb1b5867c427aff919e04ab49624b62e81910ae78c2021b9748097f` |
+| `install-mac.sh` | Mac: the one-line install, in Terminal | `0ebfa0a90344aff24f3b9210f1c12c74cf8cf3df3598f6e80075504b74512e9b` |
+
+To check a file before you run it, compare its sum with the one above:
+`sha256sum FILE` on Linux, `shasum -a 256 FILE` on a Mac, `Get-FileHash FILE` in Windows PowerShell.
 <!-- downloads:end -->
+
+Then, in Claude Code, add the plugin: `/plugin marketplace add getscriptkitty/scriptkitty-source`, then
+`/plugin install scriptkitty@scriptkitty` (`integrations/agent/README.md`).
 
 It does not read commands and does not ask the agent for anything: no approvals, no prompts. It
 is built to stay out of a program's way, and there are known cases where it does not:
@@ -396,10 +411,10 @@ with the kept one and the reply did not say so, and a second `sudo sk cloud undo
 
 ## Install on a Mac: Terminal first
 
-The Mac's first way in is one line in Terminal (nothing is published yet, so `<address>` is not filled in):
+The Mac's first way in is one line in Terminal; it fetches `install-mac.sh` from the newest release:
 
 ```
-curl -fsSL <address>/install-mac.sh | sudo bash        # remove it later: sudo sk uninstall
+curl -fsSL https://github.com/getscriptkitty/scriptkitty-source/releases/latest/download/install-mac.sh | sudo bash        # remove it later: sudo sk uninstall
 ```
 
 The `.pkg` (`packaging/mac-pkg/build.sh`) is unsigned, because a Developer ID is a purchase (open-list row m4), and macOS

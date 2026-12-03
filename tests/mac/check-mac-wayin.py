@@ -30,7 +30,8 @@ import sys
 
 sys.dont_write_bytecode = True
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-LINE = 'curl -fsSL <address>/install-mac.sh | sudo bash'
+RELEASE = 'https://github.com/getscriptkitty/scriptkitty-source/releases/latest/download'
+LINE = 'curl -fsSL %s/install-mac.sh | sudo bash' % RELEASE
 
 
 def read(rel):
@@ -69,7 +70,7 @@ def judge_page(h):
         must(j < 0 or k < j, 'the one-liner comes after %r: the Mac section does not lead with it' % later)
     must('Terminal' in t[:k + 200], 'the line is not introduced as a Terminal step')
     must('curl' in t and 'mark' in t and 'browser' in t, 'it does not say why (a browser puts the mark, curl does not)')
-    must('no address' in t and 'nothing is published yet' in t, 'it does not say there is no address to put in yet')
+    must('newest release' in t and 'SHA256SUMS' in t, 'it does not say where the file comes from (the newest release) and where its SHA-256 is')
     must('If you were given the .pkg' in t and 'Open Anyway' in t and 'not been seen working' in t,
          'the way past "Not Opened" for a .pkg (Open Anyway, unseen) is not kept')
     must("not run on a person's own Mac" in t, "it no longer says the Mac version has not run on a person's own Mac")
@@ -201,7 +202,7 @@ def main():
     cache = os.environ.get('SK_BUILD_CACHE', os.path.expanduser('~/.cache/scriptkitty-build'))
     launcher = os.path.join(ROOT, 'packaging', 'mac-launcher', 'ScriptKitty')
     sec = mac_section(page)
-    old_page = page.replace(sec, re.sub(r'(?s)<p><b>Start with Terminal.*?</pre>\n<p>There is no address.*?</p>\n<p>Why Terminal first.*?</p>\n', '', sec))
+    old_page = page.replace(sec, re.sub(r'(?s)<p><b>Start with Terminal.*?</pre>\n<p>The file comes from.*?</p>\n<p>Why Terminal first.*?</p>\n', '', sec))
     cases = [
         ('install page: the Mac section leads with the exact one-liner and says why', lambda: judge_page(page), True),
         ('CONTROL install page without the one-liner (as before row m4): the same judge fails', lambda: judge_page(old_page), False),

@@ -22,7 +22,7 @@
   </nav>
 </div></header>
 <main><div class="wrap">
-<div class="pagehead"><div><span class="kicker">Install</span><h1>Install</h1><p class="lead">ScriptKitty installs on Windows and on Linux today. <span class="tag t-test">In testing</span> The source is <a href="https://github.com/getscriptkitty/scriptkitty-source">on GitHub</a>; there is no installer download on this page yet. A Mac version has run on Apple's macOS 15 in GitHub's cloud, but not yet on a person's own Mac.</p></div><img class="px" src="img/cat-asleep.png" alt=""></div>
+<div class="pagehead"><div><span class="kicker">Install</span><h1>Install</h1><p class="lead">ScriptKitty installs on Windows and on Linux today. <span class="tag t-test">In testing</span> The source is <a href="https://github.com/getscriptkitty/scriptkitty-source">on GitHub</a>, and the files to install are on the newest <a href="https://github.com/getscriptkitty/scriptkitty-source/releases/latest">release page</a> there. A Mac version has run on Apple's macOS 15 in GitHub's cloud, but not yet on a person's own Mac.</p></div><img class="px" src="img/cat-asleep.png" alt=""></div>
 <section class="row"><div class="rh"></div><div class="rb">
 <div class="note">
 <p>Today it has run only in throwaway test machines. Until it leaves testing, put it on a machine you can lose.</p>
@@ -32,7 +32,7 @@
 <p><span class="tag t-test">In testing</span> The Setup program has been run, as described here, on Windows 11 in a test machine, not yet on a person's own PC. It needs 64-bit Windows. Setup 0.2.728, a test build, has also run without its screens on Windows 10 22H2 in a test machine. There 200 of 200 files came back in a race test, 100 of 100 renames over a file worked, and 60 of 60 writes to a file another program held went through once it let go. The screens below were seen on Windows 11.</p>
 <p>The Setup file is not signed yet, because a signing certificate costs money and we have not bought one. That is why Windows stops it twice before it starts. Both stops are expected. This is what they say and what to click.</p>
 <ol>
-  <li><strong>Download the Setup file.</strong> Its name is <code>ScriptKitty-Setup-</code>, then the version number, then <code>.exe</code>, for example <code>ScriptKitty-Setup-0.2.537.exe</code>. It is about 12 MB (11.5 MB in Explorer). There is no download link on this page yet.</li>
+  <li><strong>Download the Setup file.</strong> Its name is <code>ScriptKitty-Setup-</code>, then the version number, then <code>.exe</code>, for example <code>ScriptKitty-Setup-0.2.537.exe</code>. It is about 12 MB (11.5 MB in Explorer). Get it from the <a href="https://github.com/getscriptkitty/scriptkitty-source/releases/latest">release page</a> on GitHub, under Assets.</li>
   <li><strong>Double-click it in your Downloads folder.</strong> A blue screen says <q>Windows protected your PC</q>. Under it: <q>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</q> The only choices are a link, <q>More info</q>, and a button, <q>Don't run</q>. Click <q>More info</q>.
     <figure><img src="img/win-smartscreen-1.png" width="532" height="498" alt="The blue Windows screen titled Windows protected your PC, with the SmartScreen sentence, a More info link and a Don't run button."></figure></li>
   <li><strong>Check the name, then click <q>Run anyway</q>.</strong> The screen now shows the file's name, for example <q>App: ScriptKitty-Setup-0.2.537.exe</q>, and <q>Publisher: Unknown publisher</q>, and a second button, <q>Run anyway</q>. The numbers are the version. If the name does not start with <code>ScriptKitty-Setup-</code>, click <q>Don't run</q>.
@@ -54,10 +54,9 @@
 <p>The uninstall screen says what stays: <q>The diary and the kept old versions of deleted and replaced files stay where they are (C:\ProgramData\ScriptKitty and the .scriptkitty folder on each drive).</q> It also says that Windows' restore points are not touched. Delete those folders yourself if you want the old versions gone too.</p>
 </div></section>
 <section class="row"><div class="rh"><h2>Windows: check the file</h2></div><div class="rb">
-<p>Before you run Setup you can check that the file is the one we made. Open PowerShell in the folder that holds it and type the line below. Compare the 64 characters it prints with the SHA-256 published next to the download. If they differ in even one character, do not run the file.</p>
+<p>Before you run Setup you can check that the file is the one we made. Open PowerShell in the folder that holds it and type the line below. Compare the 64 characters it prints with the line for that file in <code>SHA256SUMS</code>, a file on the same release page. If they differ in even one character, do not run the file.</p>
 <pre><code>Get-FileHash .\ScriptKitty-Setup-*.exe -Algorithm SHA256
 </code></pre>
-<p>No release has a published SHA-256 yet, because nothing is published yet.</p>
 </div></section>
 <section class="row"><div class="rh"><h2>Linux: requirements</h2></div><div class="rb">
 <p>These are the requirements for the Linux build.</p>
@@ -69,7 +68,12 @@
 </ul>
 </div></section>
 <section class="row"><div class="rh"><h2>Linux: install and check</h2></div><div class="rb">
-<p>Run the installer from the source folder. It installs and starts the service.</p>
+<p>Download <code>scriptkitty-</code>, then the version number, then <code>.tar.gz</code>, from the <a href="https://github.com/getscriptkitty/scriptkitty-source/releases/latest">release page</a>. It is the source, with the installer in it. Check it against <code>SHA256SUMS</code> from the same page, unpack it, go into the folder it makes and run the installer. It installs and starts the service.</p>
+
+<pre><code>sha256sum -c SHA256SUMS --ignore-missing   # in the folder that holds both; it must say OK
+tar -xzf scriptkitty-*.tar.gz
+cd scriptkitty-*/
+</code></pre>
 
 <pre><code>sudo ./install.sh            # from the source folder; installs and starts the service
 sudo env SK_WINDOW=1 ./install.sh   # the same, plus the desktop cat window and tray (Linux; off by default)
@@ -133,11 +137,18 @@ sk status                    # what is covered, what is left out, room held
 <section class="row"><div class="rh"><h2>Mac</h2></div><div class="rb">
 <p><span class="tag t-no">Mac: run in the cloud only</span> The Mac installer has run on real macOS 15 on Apple silicon, rented from GitHub, where it was installed, used and removed. On that Mac, deleted files came back and the safety checks passed. Edits made inside a file did not come back there, because that Mac would not take disk snapshots. ScriptKitty now also keeps a copy of each file for those edits; on that Mac, with no snapshot, it brought edits made inside files back. It has not run on a person's own Mac, so what is below is what was tried on that Mac, not on yours.</p>
 <p><b>Start with Terminal, not with a download.</b> Open Terminal (in Applications, then Utilities), paste this one line and press Return. It asks for your password once.</p>
-<pre><code>curl -fsSL &lt;address&gt;/install-mac.sh | sudo bash
+<pre><code>curl -fsSL https://github.com/getscriptkitty/scriptkitty-source/releases/latest/download/install-mac.sh | sudo bash
 </code></pre>
-<p>There is no address to put in place of <code>&lt;address&gt;</code> yet, because nothing is published yet. When there is, this is the line.</p>
+<p>The file comes from the newest release on the <a href="https://github.com/getscriptkitty/scriptkitty-source/releases/latest">release page</a>, where its SHA-256 is in <code>SHA256SUMS</code>.</p>
 <p>Why Terminal first: the installer package is not signed, because Apple's signing certificate costs money and we have not bought one. macOS only questions a file that carries the mark that says it came from the internet. A browser puts that mark on what it downloads. <code>curl</code> in Terminal does not, so this line never meets the “Not Opened” screen below. Everything it puts on the Mac is checked first (the program and ScriptKitty's launcher by their SHA-256, the Python it brings by its SHA-256), the mark is taken off every file it installs, and it says so if one stayed. To remove it: <code>sudo sk uninstall</code>.</p>
 <p><b>If you were given the .pkg file instead, macOS will first say it was “Not Opened”.</b> The installer is not signed yet, so macOS 15 says <i>“Apple could not verify … is free of malware”</i> and offers only Done and Move to Trash (seen on that Mac). The way past: press <b>Done</b>, open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down to <i>Security</i>, press <b>Open Anyway</b> next to the line about ScriptKitty, then confirm with your password. This is Apple's way past for macOS 15; it has not been seen working yet: on the Mac in GitHub's cloud, the Open Anyway line did not show. Each new version will ask this again until the installer is signed. The Terminal line above avoids all of it.</p>
+</div></section>
+<section class="row"><div class="rh"><h2>After install: Claude Code</h2></div><div class="rb">
+<p>If you use Claude Code, add the ScriptKitty plugin once ScriptKitty is installed. When a session starts it sets a bookmark and tells you and your agent its number, so going back to that moment is one line. On its own it keeps nothing, and if ScriptKitty is not installed it says so when a session starts.</p>
+<pre><code>/plugin marketplace add getscriptkitty/scriptkitty-source
+/plugin install scriptkitty@scriptkitty
+</code></pre>
+<p>Start a new session after that. <code>/plugin uninstall scriptkitty@scriptkitty</code> takes it out.</p>
 </div></section>
 <section class="row"><div class="rh"></div><div class="rb"><p class="next">Next: <a href="limits.html">what it cannot undo</a>, read before you install.</p></div></section>
 </div></main>

@@ -86,7 +86,7 @@ n=$(marks $TMPD/sk-wayin-served.sh)
 [ "$n" = 0 ] && pass "a file curl in Terminal downloaded carries no com.apple.quarantine (the mark a browser sets)" || fail "curl's download carries the quarantine mark ($n)"
 
 # 3. the exact line a person pastes: taken from the install page, with the address filled in
-LINE=$(grep -m1 '^<pre><code>curl -fsSL' "$REPO/site/install.html" | sed 's/^<pre><code>//; s/&lt;address&gt;/ADDR/')
+LINE=$(grep -m1 '^<pre><code>curl -fsSL' "$REPO/site/install.html" | sed 's/^<pre><code>//; s/&lt;address&gt;/ADDR/; s#https://github.com/getscriptkitty/scriptkitty-source/releases/latest/download#ADDR#')
 LINE=${LINE//ADDR/http://127.0.0.1:$PORT}
 echo "the line from site/install.html: $LINE" >> "$R"
 [ "$LINE" = "curl -fsSL http://127.0.0.1:$PORT/install-mac.sh | sudo bash" ] \

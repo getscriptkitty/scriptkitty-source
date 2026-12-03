@@ -64,7 +64,7 @@ install)
   F="$OUT/r27-install.txt"; : > "$F"
   ( cd "$DIST" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 ) > "$OUT/r27-server.txt" 2>&1 & SRV=$!
   up=""; for _ in $(seq 20); do curl -fsS -o /dev/null "http://127.0.0.1:$PORT/install-mac.sh" 2>/dev/null && { up=1; break; }; sleep 1; done
-  LINE=$(grep -m1 '^<pre><code>curl -fsSL' "$REPO/site/install.html" | sed 's/^<pre><code>//; s/&lt;address&gt;/ADDR/')
+  LINE=$(grep -m1 '^<pre><code>curl -fsSL' "$REPO/site/install.html" | sed 's/^<pre><code>//; s/&lt;address&gt;/ADDR/; s#https://github.com/getscriptkitty/scriptkitty-source/releases/latest/download#ADDR#')
   LINE=${LINE//ADDR/http://127.0.0.1:$PORT}
   { echo "== served $DIST on 127.0.0.1:$PORT: ${up:-NOT UP}"; ls -l "$DIST"
     echo "install-mac.sh sha256 $(shasum -a 256 "$DIST/install-mac.sh" | cut -c1-64)"

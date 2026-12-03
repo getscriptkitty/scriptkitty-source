@@ -3,9 +3,11 @@
 #
 #   tools/fill-downloads.sh [--dist DIR] [--readme FILE]      (defaults: dist/ and README.md)
 #
-# Run it after packaging/bundle.sh, packaging/win-installer/build.sh and packaging/mac-pkg/build.sh, on the
-# same files that go up as release assets, so the sums people check are the sums of what they download.
-# It rewrites only the lines between the two "downloads:" markers in the README.
+# Run it after packaging/bundle.sh (install-mac.sh), packaging/win-installer/build.sh and the source archive
+# (git archive --prefix=scriptkitty-VER/ -o dist/scriptkitty-VER.tar.gz HEAD), on the same files that go up as
+# release assets, so the sums people check are the sums of what they download.
+# It rewrites only the lines between the two "downloads:" markers in the README, and writes DIST/SHA256SUMS
+# (the release's own asset, in sha256sum's format) with the same sums.
 # Exit 0 = table written. Exit 2 = an asset is missing or matched twice, or the markers are not there exactly
 # once; the README is then left as it was. It never uploads or publishes anything.
 set -euo pipefail
@@ -31,11 +33,9 @@ def die(msg):
 
 # (file pattern, what it is for). Each must match exactly one file in dist.
 ASSETS = [
+    ("scriptkitty-[0-9]*.tar.gz", "Linux: the source; unpack it and run sudo ./install.sh"),
     ("ScriptKitty-Setup-*.exe", "Windows: Setup, double-click it (unsigned)"),
-    ("ScriptKitty-[0-9]*.pkg",  "Mac: package, double-click it (unsigned)"),
-    ("install-win.ps1",         "Windows: the one-line install, in PowerShell"),
     ("install-mac.sh",          "Mac: the one-line install, in Terminal"),
-    ("install-linux.sh",        "Linux: the one-line install, in a terminal"),
 ]
 
 def sha256(path):
@@ -45,7 +45,7 @@ def sha256(path):
             h.update(block)
     return h.hexdigest()
 
-rows = []
+rows, sums = [], []
 for pat, what in ASSETS:
     hits = sorted(glob.glob(os.path.join(dist, pat)))
     if len(hits) != 1:
@@ -53,7 +53,9 @@ for pat, what in ASSETS:
     name = os.path.basename(hits[0])
     if "|" in name or "`" in name:
         die("%s: the file name holds | or `" % name)
-    rows.append("| `%s` | %s | `%s` |" % (name, what, sha256(hits[0])))
+    s = sha256(hits[0])
+    rows.append("| `%s` | %s | `%s` |" % (name, what, s))
+    sums.append("%s  %s\n" % (s, name))
 
 START = re.compile(r"^<!-- downloads:start\b.*-->$")
 END = re.compile(r"^<!-- downloads:end -->$")
@@ -79,5 +81,8 @@ tmp = readme + ".fill-downloads.tmp"
 with open(tmp, "w", encoding="utf-8", newline="") as f:
     f.write("\n".join(new))
 os.replace(tmp, readme)
+with open(os.path.join(dist, "SHA256SUMS"), "w", encoding="ascii", newline="") as f:
+    f.write("".join(sums))
 print("fill-downloads: %d assets written to %s" % (len(rows), readme))
+print("fill-downloads: %s written" % os.path.join(dist, "SHA256SUMS"))
 PY

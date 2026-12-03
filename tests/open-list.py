@@ -285,7 +285,7 @@ def wayin_runs():
 def m4_pi_ok():
     """What the Pi can show without a Mac: the page and README lead with the Terminal line, the welcome page names it, the installer
     strips the mark, the Mac script and its workflow exist (checks with controls: tests/mac/check-mac-wayin*.{py,sh}, tests/install)."""
-    return ('Terminal first' in text('README.md') and 'curl -fsSL &lt;address&gt;/install-mac.sh | sudo bash' in text('site/install.html')
+    return ('Terminal first' in text('README.md') and 'curl -fsSL https://github.com/getscriptkitty/scriptkitty-source/releases/latest/download/install-mac.sh | sudo bash' in text('site/install.html')
             and 'xattr -dr com.apple.quarantine' in text('packaging/install-mac.sh')
             and 'install-mac.sh | sudo bash' in text('packaging/mac-pkg/build.sh')
             and exists('tests/mac/real/real-wayin.sh') and exists('.github/workflows/mac-wayin.yml'))

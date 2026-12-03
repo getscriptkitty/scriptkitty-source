@@ -14,6 +14,10 @@ import html.parser, os, posixpath, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The one outside address allowed: the public source repo, exactly, as an <a href>.
 PUBLIC_REPO = "https://github.com/getscriptkitty/scriptkitty-source"
+# The install page alone may also link to the newest release, as an <a href> exactly, and show the one release file its
+# Mac line fetches, exactly. Nothing is loaded from either; a person clicks the link or pastes the line.
+RELEASES = PUBLIC_REPO + "/releases/latest"
+RELEASE_FILES = {"install.html": (PUBLIC_REPO + "/releases/latest/download/install-mac.sh",)}
 # Outside links one page may carry: the sources the recovery page cites, each exactly, as <a href="..."> only. A link
 # is followed only when the reader clicks it; nothing is loaded from these addresses.
 CITED = {"agent-deleted-my-files.html": {
@@ -127,6 +131,10 @@ def fence(have, text):
         if name == "fonts.css":          # the one place data: is allowed: the fonts, inline, written by fonts/embed.py
             body = re.sub(r"url\(data:font/woff2;base64,[A-Za-z0-9+/=]+\)", "url(img/inline-font)", body)
         body = body.replace('<a href="%s">' % PUBLIC_REPO, "<a href=\"#public-repo\">")
+        if name in RELEASE_FILES:
+            body = body.replace('<a href="%s">' % RELEASES, "<a href=\"#releases\">")
+            for url in RELEASE_FILES[name]:
+                body = body.replace(url, "release-file")
         for url in sorted(CITED.get(name, ())):
             body = body.replace('<a href="%s">' % url, "<a href=\"#cited\">")
         for m in OUTSIDE.finditer(body):
@@ -162,6 +170,8 @@ ROWS = [
     ("r_uncited_on_recovery_page", {"agent-deleted-my-files.html": CITED_PAGE.replace("issues/10077", "issues/10078")}, False),
     ("r_cited_as_src", {"agent-deleted-my-files.html": CITED_PAGE.replace("<a href=", "<img src=")}, False),
     ("r_cited_with_more_attrs", {"agent-deleted-my-files.html": CITED_PAGE.replace('">x', '" ping="https://example.com/">x')}, False),
+    ("r_release_link_on_other_page", {"index.html": '<!doctype html><title>t</title><a href="%s">x</a>\n' % RELEASES}, False),
+    ("r_release_other_file_on_install", {"install.html": '<!doctype html><title>t</title><pre><code>curl -fsSL %s/releases/latest/download/other.sh</code></pre>\n' % PUBLIC_REPO}, False),
 ]
 
 
