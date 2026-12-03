@@ -122,6 +122,7 @@ a1 = change(A, hA, "0000a101", T - 300)
 a2 = change(A, hA, "0000a102", T - 200)
 FS.short = {"obj/02/0000a102"}
 n = daemon.relieve(FS, NEED, coming=hA)
+daemon.drop_wait(FS, 15)               # the unlink lands on the "drop" thread, a moment after relieve() returns
 check("thin_said E6 shape: relieve lets the newest in-between copy go for the file's own next copy, the first stays",
       n == 1 and not there("0000a102") and there("0000a101"), "n=%s" % n)
 rel = [e for e in read_j() if e["op"] == "released" and e.get("ref") == a2["n"]]
@@ -159,6 +160,7 @@ b2 = change(B, hB, "0000b202", T - 150)
 b3 = change(B, hB, "0000b203", T - 50)
 FS.short = {"obj/02/0000b202"}
 n = daemon.relieve(FS, NEED)
+daemon.drop_wait(FS, 15)               # the unlink lands on the "drop" thread, a moment after relieve() returns
 rw = rows_for(B)
 check("thin_said: an in-between copy let go by the first pass is named too, from its change before to its own",
       n == 1 and not there("0000b202") and there("0000b201") and there("0000b203") and len(rw) == 1
@@ -176,6 +178,7 @@ try:
     n = daemon.relieve(FS, NEED, coming=hC)
 finally:
     daemon.thin_note = keep_note
+daemon.drop_wait(FS, 15)               # the unlink lands on the "drop" thread, a moment after relieve() returns
 check("thin_said control: the note cut out, the copy still goes and status says nothing of it (the old silence)",
       n == 1 and not there("0000c302") and rows_for(C) == [], "n=%s rows=%s" % (n, rows_for(C)))
 S.thin = None

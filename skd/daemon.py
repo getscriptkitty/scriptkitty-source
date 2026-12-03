@@ -16,7 +16,9 @@ The diary (journal.jsonl) is a pure log; undo replays it backwards, and is itsel
 
 Threads: "perm" answers the kernel and NEVER opens a file or takes a lock another thread holds while
 opening one. "events" (the main thread) owns the name maps, the diary order and every undo. A small pool
-takes the pictures. Two tiny forked processes outside kill the service if it stops answering.
+takes the pictures. "syncfs" writes a disk out after relieve() lets copies go, so the events thread never
+waits on a slow disk for it. "drop" unlinks the copies relieve() let go of, on its own, never behind a syncfs.
+Two tiny forked processes outside kill the service if it stops answering.
 """
 import subprocess
 subprocess._USE_VFORK = False          # Python would otherwise start programs while holding its global lock,
@@ -151,8 +153,9 @@ FOLD_WHY = ("its names were changed %s between %s and %s, faster than they could
             "so the names in it were left as they are now")
 # Gate R1 (27 Nov): the fold record used to live only in memory until the flood stopped, so a crash, kill -9 or power
 # cut while it was open lost it, and a go-back into that stretch answered "ok" with nothing named.  Now the diary
-# gets a "fold-open" line (fsync'd) BEFORE the first move that is not written one by one; the closing line names it
-# ("open"); a start that finds an open one with no close writes the close itself, running to that start.
+# gets a "fold-open" line BEFORE the first move that is not written one by one, and no change to the name maps made
+# after it reaches the disk before that line does (JSYNC); the closing line names it ("open"); a start that finds an
+# open one with no close writes the close itself, running to that start.
 FOLD_CUT = ("ScriptKitty stopped while this was going on (it did not get to count the moves), so this stretch runs "
             "until it started again")
 SELF_ID = "sk"
@@ -224,6 +227,22 @@ KEEP_STATE = True            # remember what existed across a stop or a crash (s
 STATE_V = 1
 STATE_MAPS = ("names", "dirs", "files", "small", "shadow", "tsig", "xat", "sym", "rdev", "wopen")
 
+# Gate R1 without a wait on the events thread (2 Dec).  fold_move used to fsync the diary itself, on the events thread.
+# On ext4 data=ordered that fsync commits the whole running transaction, every file's dirty data in it: with a big file
+# being written it took 5 to 80 s (the same cause as the state.tmp fsync, f43c gate), and every open of a covered file
+# waited behind it.  Now the "syncfs" thread writes the diary out (jsync_later), and what R1 needs is kept here
+# instead: [the newest fold-open line that must be on the disk before any map change made after it, the newest line
+# known to be on it].  While the second is behind the first, StateLog holds every map change in memory, and
+# save_state waits for the line (jsync_now) before it puts a new write-down in place, so the maps can reach the disk
+# only after the line that says the stretch is open.
+# Every diary line counts, not only a fold-open one: state.log is written without an fsync, so kernel writeback could
+# land a map change ahead of the ordinary diary line it follows, and a power cut then leaves maps that know a change
+# the diary never says.  journal() moves the first number on with each line; flush_loop (every 2 s) and the "syncfs"
+# thread write the diary out and move the second; StateLog holds each change with the number of the newest line at the
+# time (held, newest change of each entry only), and writes it once that line is known to be on the disk.
+JSYNC = [0, 0]
+JSYNC_LOCK = threading.Lock()                  # the second number only moves forward, whichever thread moves it
+
 
 class StateLog:
     """Every change to the name maps, appended to a small file between two full write-downs (save_state), so
@@ -231,19 +250,42 @@ class StateLog:
     while it was not running (gap_pass).  If the file cannot be kept current it is removed: a restart must never
     trust an old one.  While a new write-down is on its way to the disk (its own thread), every change goes to the
     old log and to the new one (tee): a stop of any kind before the new pair is put in place leaves the old pair
-    whole."""
+    whole.  While a diary line is not yet known to be on the disk (JSYNC), changes are held in memory instead
+    (held: the newest change of each map entry only, so a flood that moves the same few names again and again
+    keeps it as small as the maps), and written after it, to both logs while a write-down is on its way."""
     def __init__(self):
         self.on, self.buf, self.fd, self.lock = False, [], -1, threading.Lock()
         self.resnap, self.size, self.at = False, 0, 0.0
         self.tee, self.tsize = -1, 0
+        self.held = {}                             # (map, key) -> (the newest diary line at the time, the change)
+        self.seen = -1                             # JSYNC[1] when held was last gone through
 
-    def flush(self):
-        if not self.buf or (self.fd < 0 and self.tee < 0):
+    def flush(self, held_only=False):
+        """Write the noted changes whose diary line is on the disk; hold the rest.  held_only: the "syncfs" thread and
+        flush_loop, which never take a change from buf: the events thread makes a change before it writes its line, so
+        a change in buf may have no line written yet at all."""
+        if (self.fd < 0 and self.tee < 0) or not (self.held or (self.buf and not held_only)):
             return
         with self.lock:
-            n = len(self.buf)
-            chunk = self.buf[:n]
-            del self.buf[:n]
+            chunk = []
+            if not held_only:
+                n = len(self.buf)
+                chunk = self.buf[:n]
+                del self.buf[:n]
+            done = JSYNC[1]
+            if chunk and done < JSYNC[0]:
+                line = S.seq                       # the newest line written: every change in chunk is covered by it
+                for rec in chunk:
+                    self.held[rec[:2]] = (line, rec)   # (map, key): a later change of the same entry replaces it
+                chunk = []
+            if self.held and done != self.seen:
+                # A change is held with a line newer than JSYNC[1] at that moment, so it can only come due when
+                # JSYNC[1] moves: held is gone through once per move, not once per diary line (a flood writes many).
+                self.seen = done
+                due = [k for k, v in self.held.items() if v[0] <= done]
+                chunk = [self.held.pop(k)[1] for k in due] + chunk
+            if not chunk:
+                return
             try:
                 data = marshal.dumps(chunk)
                 rec = struct.pack("<I", len(data)) + data
@@ -260,6 +302,7 @@ class StateLog:
         self.on = False
         self.tee = -1                    # a write-down on its way sees this and is not put in place
         del self.buf[:]
+        self.held.clear()
         for n in ("state.snap", "state.log"):
             try:
                 os.unlink(n, dir_fd=S.fss[0].sfd)
@@ -529,11 +572,7 @@ class FS:
         for d in ("obj", "cur", "shd"):
             for i in range(256):
                 self._mk("%s/%02x" % (d, i))
-        for n in os.listdir(self.root + "/tmp"):
-            try:
-                os.unlink("tmp/" + n, dir_fd=self.sfd)
-            except OSError:
-                pass
+        self.tmp_clear()
         self.cow = self._probe_clone()
         self.pack_n, self.pack_fd, self.pack_off = None, None, 0
         self.pack_lock = threading.Lock()
@@ -671,6 +710,15 @@ class FS:
     def tmp(self):
         self.tmpn += 1
         return "tmp/%d.%d.%d" % (SELF, threading.get_ident() & 0xffff, self.tmpn)
+
+    def tmp_clear(self):
+        """At a start: what is in tmp/ is a let-go copy whose unlink a power cut or a kill cut short (relieve's
+        drop_later), or a half-made copy.  None of it is anyone's.  Its own method so a row can run the real one."""
+        for n in os.listdir(self.root + "/tmp"):
+            try:
+                os.unlink("tmp/" + n, dir_fd=self.sfd)
+            except OSError:
+                pass
 
     def pack_put(self, data):
         with self.pack_lock:
@@ -1024,6 +1072,7 @@ def journal(op, path, who=None, t=None, **kw):
         except BaseException:
             S.jtorn = True                      # how much of it reached the file is not known
             raise
+        JSYNC[0] = S.seq                        # no map change after it reaches the disk before it does (see JSYNC)
         if SLOG.buf:
             SLOG.flush()                        # what the maps now hold follows the diary line, never leads it
     return e
@@ -3398,15 +3447,14 @@ def fold_move(fs, D1, N1, D2, N2, hk, now=None):
     for D in ((D1,) if D1 == D2 else (D1, D2)):
         if D not in S.folds:
             # The diary says the stretch is open before the maps hold the first move it leaves out (gate R1): a stop
-            # of any kind from here on still leaves a line a go-back finds.  One line (and one fsync) per folder per
-            # fold, so the diary stays bounded however long the flood goes on.
+            # of any kind from here on still leaves a line a go-back finds.  One line per folder per fold, so the diary
+            # stays bounded however long the flood goes on.  The line goes to the disk on the "syncfs" thread, not
+            # here (see JSYNC): until it has, no map change made from here on reaches the disk either.
             p = dir_path(D)
             e = journal("gap", p, None, t=now, kind="fold-open", frm=round(now, 3), exact=False, fs=fs.mnt,
                         h=D[1:].hex())
-            try:
-                os.fsync(S.jfd)
-            except OSError:
-                pass
+            JSYNC[0] = max(JSYNC[0], e["n"])
+            jsync_later()
             S.folds[D] = {"fs": fs, "path": p, "frm": now, "to": now, "n": 0, "open": e["n"]}
     if S.names.get((D1, N1)) == hk:
         S.names.pop((D1, N1), None)
@@ -3634,9 +3682,14 @@ def save_state(wait=False):
     fs0, t0 = S.fss[0], time.time()
     lg = -1
     try:
-        if SLOG.buf:
-            SLOG.flush()                 # what the old log is owed reaches it, in case the new pair never lands
-        del SLOG.buf[:]
+        if SLOG.buf or SLOG.held:
+            SLOG.flush()                 # what the old log is owed and may have reaches it, in case the new pair never lands
+        with SLOG.lock:
+            del SLOG.buf[:]
+            # held is NOT cleared here (merge of save-off-thread and relieve-off-thread, ScriptKitty session): the
+            # write-down holds these changes, but if it never lands the old pair must still get them, so they go to
+            # the old log and the new one (tee) once their diary line is on the disk.  Written twice is harmless:
+            # each is the newest change of its entry, replayed in order.
         sid = "%x.%x" % (int(t0 * 1000), SELF)
         maps = {tag: dict(getattr(S, tag)) for tag in STATE_MAPS}
         maps["wopen"] = dict.fromkeys(maps["wopen"], 1)
@@ -3678,6 +3731,10 @@ def state_write(fs0, data, lg, t0, why_inline=None):
             os.fsync(fd)
         finally:
             os.close(fd)
+        jsync_now()                      # gate R1: the maps in it never reach the disk ahead of a diary line
+        # The changes held for those lines go out now, to the old log and the new one (tee), so a stop before the
+        # renames below leaves them in the old pair even if no flush_loop pass came between (save-held row h2).
+        SLOG.flush(held_only=True)
         with SLOG.lock:
             if SLOG.tee != lg:
                 raise OSError(errno.ECANCELED, "the change log was dropped while this write-down was on its way")
@@ -5820,6 +5877,10 @@ class Undoer:
             raise Refuse(NO_BEFORE_OFF if e.get("off") else LOST_WHY)
         fs = fs_by_mnt(e["fs"])
         hk = fs.tag + bytes.fromhex(hx)
+        # The disk written out before its room is read (settle). It sits here, before the lease is dropped, so the
+        # window with no lease stays short; between it and the room count only lease_drop and our own O_RDWR open
+        # happen, and neither writes, so the room still reads a written-out disk.
+        self.settle(fs)
         for _try in range(40):
             lease_drop(hk)                     # our own write would otherwise be turned away by our own lease
             try:
@@ -5830,7 +5891,6 @@ class Undoer:
         else:
             raise Refuse("it is busy right now. Try again in a moment")
         try:
-            self.settle(fs)                    # the disk written out before its room is read (settle)
             st = os.fstat(fd)
             if not stat.S_ISREG(st.st_mode):
                 raise Refuse("a different thing is there now")
@@ -5842,6 +5902,7 @@ class Undoer:
                     or X.handle_of(fd=fd).hex() != hx):
                 raise Refuse("a different file is there now")
             # keep what is there now first, so this undo can itself be undone
+            copied = False                     # a copy was made on a disk that does not clone: written out below
             with S.ilock(hk):
                 if st.st_size <= SMALL:
                     r = S.small.get(hk)
@@ -5858,6 +5919,8 @@ class Undoer:
                     if not fs.cow and fs.free() - X.need_bytes(st) < fs.floor:
                         relieve(fs, X.need_bytes(st), hx)  # only in-between versions may make the room (this file's
                         #                                    newest counts: what is kept next becomes its latest)
+                        drop_wait(fs, 30.0)            # what it let go of is unlinked on the "drop" thread (never
+                        #                                behind a syncfs): this go-back reads the room just below
                         room = fs.free() - X.need_bytes(st) >= fs.floor // 4
                     old = S.shadow.get(hk)
                     if old is not None:
@@ -5871,15 +5934,7 @@ class Undoer:
                                 raise
                             room = False
                         else:
-                            if not fs.cow:
-                                # The copy's own records on the disk (an ext4 copy's extent tree) are taken only when
-                                # the disk writes it out.  Before that the room free does not show them, so the hold
-                                # below found them free or not by timing (gate 29 Nov: on 4 KB blocks, 200 extents,
-                                # the preview counted the copy's leaf and refused at a free room the go-back then
-                                # managed; the edge moved 0 to 3 blocks between runs).  Written out now, the room free
-                                # holds them as the preview counts them (copy_room), and the copy is on the disk
-                                # before a byte of the file changes.
-                                X.syncfs(fs.sfd)
+                            copied = not fs.cow
                     if not room:
                         # No room to keep how it is now (G9C).  The person asked for this go-back: it goes on, and
                         # the reply names the file as one this go-back cannot take back.  Nothing of the file as
@@ -5887,6 +5942,16 @@ class Undoer:
                         S.shadow.pop(hk, None)
                         S.pseq.pop(hk, None)
                         self.no_takeback(e["path"])
+            if copied:
+                # The copy's own records on the disk (an ext4 copy's extent tree) are taken only when the disk writes
+                # it out.  Before that the room free does not show them, so the hold below found them free or not by
+                # timing (gate 29 Nov: on 4 KB blocks, 200 extents, the preview counted the copy's leaf and refused at
+                # a free room the go-back then managed; the edge moved 0 to 3 blocks between runs).  Written out now,
+                # the room free holds them as the preview counts them (copy_room), and the copy is on the disk before
+                # a byte of the file changes.  Out from under the file's lock: that lock is one of 256 shared by
+                # every file whose handle ends in the same byte, and a write-out takes up to about 1 s with 60 to
+                # 120 MB not yet written; under it, every open of those other files waited for its picture.
+                X.syncfs(fs.sfd)
             held = False
             if obj.startswith("P"):
                 data = fs.pack_get(obj)
@@ -8510,57 +8575,165 @@ def sweep_store(fs):
     return n
 
 
-def expire(cutoff=None):
-    cutoff = cutoff if cutoff is not None else time.time() - float(CFG["keep_hours"]) * 3600
-    # Gone through once, never held whole (every 5 minutes: a whole-diary list cost 637 MB for 118 MB, finding 7).
-    # The lines kept are copied byte for byte into journal.new while the diary goes on growing; only the lines
-    # written since this began are copied under the lock (they are all newer than the cutoff).
+EXP_CAP = [None]                     # while expire writes the diary again: the newest line known to be on the disk in the new one
+FSYNC_HOOK = [None]                  # tests only: hook(event, tag, gen, n) around each fsync of the diary and each JSYNC move
+_EXP = {"run": None}                 # the expire on its way, if any
+_EXP_LOCK = threading.Lock()
+
+
+def _fsync(fd, tag, gen=None):
+    hook = FSYNC_HOOK[0]
+    gen = JGEN[0] if gen is None else gen
+    if hook:
+        hook("fsync", tag, gen, None)
+    os.fsync(fd)
+    if hook:
+        hook("fsynced", tag, gen, None)
+
+
+def jsync_done(want, tag, gen=None):
+    """Move JSYNC's second number on to want: every line up to it is on the disk.  While expire writes the diary again
+    (EXP_CAP) a line is on the disk only once it is in the new file and that file was fsynced: an fsync of the old file
+    no longer counts past what the new one already holds, because the rename puts the new one in its place.  gen: the
+    diary the fsync went through; -> False when expire has swapped it since (the caller goes round again)."""
+    with JSYNC_LOCK:
+        if gen is not None and gen != JGEN[0]:
+            return False                       # written out through a diary expire has put aside: go round again
+        cap = EXP_CAP[0]
+        if cap is not None:
+            want = min(want, cap)
+        if want > JSYNC[1]:
+            JSYNC[1] = want
+            hook = FSYNC_HOOK[0]
+            if hook:
+                hook("done", tag, JGEN[0] if gen is None else gen, want)
+    return True
+
+
+def expire_cutoff(cutoff=None):
+    return cutoff if cutoff is not None else time.time() - float(CFG["keep_hours"]) * 3600
+
+
+def expire_rewrite(cutoff, live_open):
+    """The diary written again without the lines older than cutoff, off the events thread.  The lines kept are copied
+    byte for byte into journal.new while the diary goes on growing, and fsynced with no lock held; the lines written
+    meanwhile are copied under the diary lock and fsynced after it is let go, until few are left; the last few are
+    copied, journal.new is renamed into place and the diary's fd swapped under the lock, with no fsync under it; the
+    new file and the store folder are fsynced after.  JSYNC never counts a line as on the disk that the rename could
+    lose: from the start EXP_CAP holds it to what the new file is known to hold, and the last lines count only after
+    the new file's own fsync (a power cut between the rename and that fsync must not leave a map change in state.log
+    whose line is gone).  Touches no map: what the dropped lines pointed at is let go by expire_finish, on the
+    events thread.  -> None when nothing is dropped, else what expire_finish needs."""
     fs0 = S.fss[0]
     n_all = n_keep = 0
     old_refs, still = set(), set()
-    live_open = {f.get("open") for f in list(S.folds.values())}   # gate R1: a still-open fold's line outlives the cutoff
+    with S.jlock:
+        s0 = S.seq
+    with JSYNC_LOCK:
+        EXP_CAP[0] = s0                        # every line up to here goes into journal.new before the rename
+    swapped = False
     try:
-        src = open(fs0.root + "/journal.jsonl", "rb")
-    except OSError:
-        return {"ok": True, "dropped": 0}
-    with src:
-        out = open(fs0.root + "/journal.new", "wb")
-        with out:
-            for raw in src:
-                if not raw.endswith(b"\n"):
-                    src.seek(-len(raw), 1)     # a line still being written: it goes with the tail, under the lock
-                    break
-                try:
-                    e = json.loads(raw)
-                except ValueError:
-                    continue
-                n_all += 1
-                if e["t"] >= cutoff or (e["op"] == "gap" and e.get("kind") == "fold-open" and e["n"] in live_open):
-                    n_keep += 1
-                    out.write(raw)
-                    still |= refs_of((e,))
-                else:
-                    old_refs |= refs_of((e,))
-            if n_keep == n_all:
-                out.close()
-                try:
-                    os.unlink("journal.new", dir_fd=fs0.sfd)
-                except OSError:
-                    pass
-                return {"ok": True, "dropped": 0}
-            with S.jlock:
-                tail = src.read()
-                out.write(tail)
-                out.flush()
-                os.rename("journal.new", "journal.jsonl", src_dir_fd=fs0.sfd, dst_dir_fd=fs0.sfd)
-                os.close(S.jfd)
-                S.jfd = os.open("journal.jsonl", os.O_WRONLY | os.O_APPEND, dir_fd=fs0.sfd)
-                JGEN[0] += 1
-    for raw in tail.splitlines():              # what the lines written meanwhile still need
         try:
-            still |= refs_of((json.loads(raw),))
-        except ValueError:
-            pass
+            src = open(fs0.root + "/journal.jsonl", "rb")
+        except OSError:
+            return None
+        with src:
+            out = open(fs0.root + "/journal.new", "wb")
+            with out:
+                for raw in src:
+                    if not raw.endswith(b"\n"):
+                        src.seek(-len(raw), 1)     # a line still being written: it goes with the tail, under the lock
+                        break
+                    try:
+                        e = json.loads(raw)
+                    except ValueError:
+                        continue
+                    n_all += 1
+                    if e["t"] >= cutoff or (e["op"] == "gap" and e.get("kind") == "fold-open" and e["n"] in live_open):
+                        n_keep += 1
+                        out.write(raw)
+                        still |= refs_of((e,))
+                    else:
+                        old_refs |= refs_of((e,))
+                if n_keep == n_all:
+                    out.close()
+                    try:
+                        os.unlink("journal.new", dir_fd=fs0.sfd)
+                    except OSError:
+                        pass
+                    return None
+                out.flush()
+                _fsync(out.fileno(), "expire-bulk")
+                for _ in range(8):                  # the lines written meanwhile, until few are left
+                    with S.jlock:
+                        chunk = src.read()
+                        seq = S.seq
+                    out.write(chunk)
+                    out.flush()
+                    _fsync(out.fileno(), "expire-tail")
+                    with JSYNC_LOCK:
+                        EXP_CAP[0] = max(EXP_CAP[0], seq)
+                    for raw in chunk.splitlines():
+                        try:
+                            still |= refs_of((json.loads(raw),))
+                        except ValueError:
+                            pass
+                    if len(chunk) < (64 << 10):
+                        break
+                hook = FSYNC_HOOK[0]
+                if hook:
+                    hook("final", "expire", JGEN[0], None)
+                with S.jlock:
+                    chunk = src.read()
+                    final_to = S.seq
+                    out.write(chunk)
+                    out.flush()
+                    end = out.tell()
+                    os.rename("journal.new", "journal.jsonl", src_dir_fd=fs0.sfd, dst_dir_fd=fs0.sfd)
+                    swapped = True
+                    nfd = os.open("journal.jsonl", os.O_WRONLY | os.O_APPEND, dir_fd=fs0.sfd)
+                    os.close(S.jfd)
+                    S.jfd = nfd
+                    JGEN[0] += 1
+                    gen = JGEN[0]
+                final_from = EXP_CAP[0] + 1
+                for raw in chunk.splitlines():
+                    try:
+                        still |= refs_of((json.loads(raw),))
+                    except ValueError:
+                        pass
+                _fsync(out.fileno(), "expire-new", gen)     # the new file itself, after the rename
+                _fsync(fs0.sfd, "expire-dir", gen)           # and its name
+        with JSYNC_LOCK:
+            EXP_CAP[0] = None
+        jsync_done(final_to, "expire-new", gen)
+        return {"n_all": n_all, "n_keep": n_keep, "old_refs": old_refs, "still": still, "end": end,
+                "final_from": final_from, "final_to": final_to}
+    finally:
+        with JSYNC_LOCK:
+            EXP_CAP[0] = None
+        if not swapped:
+            try:
+                os.unlink("journal.new", dir_fd=fs0.sfd)
+            except OSError:
+                pass
+
+
+def expire_finish(r, cutoff):
+    """(events thread) What the dropped lines pointed at is let go, unless a line kept or written since still needs
+    it, and the old hourly packs go."""
+    fs0 = S.fss[0]
+    old_refs, still = r["old_refs"], set(r["still"])
+    try:
+        with open(fs0.root + "/journal.jsonl", "rb") as f:   # the lines written since the rename
+            f.seek(r["end"])
+            for raw in f:
+                try:
+                    still |= refs_of((json.loads(raw),))
+                except ValueError:
+                    pass
+    except OSError:
+        return {"ok": True, "dropped": r["n_all"] - r["n_keep"], "kept_objs": True}
     for mnt, obj in old_refs - still:
         try:
             drop_obj(fs_by_mnt(mnt), obj)
@@ -8576,12 +8749,12 @@ def expire(cutoff=None):
         if not olds:
             continue
         need = {int(o[1:].split(".")[0]) for m, o in still if m == fs.mnt and o.startswith("P")}
-        for hk, r in list(S.small.items()):
-            if hk[0] == fs.idx and int(r[0][1:].split(".")[0]) in olds:
+        for hk, rr in list(S.small.items()):
+            if hk[0] == fs.idx and int(rr[0][1:].split(".")[0]) in olds:
                 try:
-                    S.small[hk] = (fs.pack_put(fs.pack_get(r[0])),) + r[1:]
+                    S.small[hk] = (fs.pack_put(fs.pack_get(rr[0])),) + rr[1:]
                 except OSError:
-                    need.add(int(r[0][1:].split(".")[0]))
+                    need.add(int(rr[0][1:].split(".")[0]))
         SLOG.flush()
         for n in olds:
             if n not in need:
@@ -8589,7 +8762,248 @@ def expire(cutoff=None):
                     os.unlink("packs/%d.pack" % n, dir_fd=fs.sfd)
                 except OSError:
                     pass
-    return {"ok": True, "dropped": n_all - n_keep}
+    return {"ok": True, "dropped": r["n_all"] - r["n_keep"], "final_from": r["final_from"], "final_to": r["final_to"]}
+
+
+def expire(cutoff=None):
+    """The whole of expire on the calling thread (tests, and a caller that already is the events thread's only
+    user).  The service itself runs it through expire_start."""
+    cutoff = expire_cutoff(cutoff)
+    live_open = {f.get("open") for f in list(S.folds.values())}   # gate R1: a still-open fold's line outlives the cutoff
+    r = expire_rewrite(cutoff, live_open)
+    if r is None:
+        return {"ok": True, "dropped": 0}
+    return expire_finish(r, cutoff)
+
+
+def expire_start(cutoff=None, done=None):
+    """(events thread) Start expire on a thread of its own and come back at once: it ran here before, and the bulk
+    copy and fsync of a big diary held every open of a covered file behind it.  Only the letting go of what the
+    dropped lines pointed at comes back here (expire_finish).  One at a time; done(result) is called at the end."""
+    cutoff = expire_cutoff(cutoff)
+    with _EXP_LOCK:
+        th = _EXP["run"]
+        if th is not None and th.is_alive():
+            return {"ok": True, "dropped": 0, "busy": True}
+        live_open = {f.get("open") for f in list(S.folds.values())}   # gate R1, read here on the events thread
+        th = threading.Thread(target=_expire_bg, args=(cutoff, live_open, done), name="expire", daemon=True)
+        _EXP["run"] = th
+        th.start()
+    return {"ok": True, "started": True}
+
+
+def _expire_bg(cutoff, live_open, done):
+    try:
+        r = expire_rewrite(cutoff, live_open)
+        res = {"ok": True, "dropped": 0} if r is None else ctl("expire_finish", r, cutoff, timeout=3600)
+    except Exception:
+        log("expire error:", traceback.format_exc())
+        res = {"ok": False, "say": "That did not work. The details are in the service log (journalctl -u scriptkitty)."}
+    if done:
+        try:
+            done(res)
+        except Exception:
+            pass
+
+
+def expire_wait(timeout=3600):
+    """`sk expire`: start it and wait for its result."""
+    ev, box = threading.Event(), {}
+
+    def done(res):
+        box["r"] = res
+        ev.set()
+    r = ctl("expire", None, done)
+    if not r or not r.get("started"):
+        return r
+    if not ev.wait(timeout):
+        return {"ok": False, "say": "ScriptKitty is busy and did not get to this in time. Try again in a moment."}
+    return box.get("r")
+
+
+# ------------------------------------------------------------------ a disk written out on a thread of its own
+_SYNC_LOCK = threading.Lock()
+_SYNC_WANT = {}                      # the disks waiting to be written out, by store folder fd
+_SYNC_EV = threading.Event()         # set when one is asked for
+_SYNC_IDLE = threading.Event()       # set when none is waiting or on its way
+_SYNC_IDLE.set()
+_SYNC_THREAD = [None]
+_SYNC_J = [False]                    # the diary asked to be written out too (jsync_later)
+_DROP_LOCK = threading.Lock()
+_DROP_Q = collections.deque()        # (fs, name, bytes): copies relieve() let go of, unlinked on the "drop" thread
+_DROP_ON = set()                     # (store fd, name) asked for and not yet unlinked: never asked twice
+_DROP_EV = threading.Event()
+_DROP_THREAD = [None]
+
+
+def _sync_wake():
+    """(_SYNC_LOCK held) The "syncfs" thread has something to do."""
+    _SYNC_IDLE.clear()
+    if _SYNC_THREAD[0] is None or not _SYNC_THREAD[0].is_alive():
+        _SYNC_THREAD[0] = threading.Thread(target=_sync_loop, name="syncfs", daemon=True)
+        _SYNC_THREAD[0].start()
+    _SYNC_EV.set()
+
+
+def jsync_later():
+    """Have the diary written out (fsync) on the "syncfs" thread, and come back at once: fold_move's fold-open line
+    (gate R1).  The map changes made meanwhile wait in StateLog until it has landed, then go out (see JSYNC)."""
+    with _SYNC_LOCK:
+        _SYNC_J[0] = True
+        _sync_wake()
+
+
+def jsync_now():
+    """Write the diary out here and now, if a line is not yet known to be on the disk (JSYNC): for a write-down of
+    the maps just before it is put in place, on the "syncfs" thread for a fold-open line, and every 2 s (flush_loop).
+    The fd is a dup taken under the diary lock, so a diary written again meanwhile (expire) is never fsynced through a
+    closed or reused number; if it was, the new one is written out too.  A dup or an fsync that fails counts as done,
+    as a failed fsync did in fold_move: it is logged, and nothing is dropped for it (save_state would otherwise lose
+    the change log over an fd it could not copy).  -> True when it had to."""
+    if JSYNC[1] >= JSYNC[0]:
+        return False
+    want = JSYNC[0]
+    while True:
+        fd, why = -1, None
+        with S.jlock:
+            if S.jfd < 0:
+                return False
+            gen = JGEN[0]
+            try:
+                fd = os.dup(S.jfd)
+            except OSError as ex:
+                why = ex
+        if fd >= 0:
+            try:
+                _fsync(fd, "diary", gen)
+            except OSError as ex:
+                why = ex
+            finally:
+                os.close(fd)
+        if JGEN[0] == gen:
+            if why is not None:
+                log("the diary could not be written out:", repr(why))
+            if jsync_done(want, "diary", gen):
+                break
+    return True
+
+
+def diary_flush():
+    """flush_loop's write-out of the diary: the lines first, then the map changes that were held for them."""
+    jsync_now()
+    SLOG.flush(held_only=True)
+
+
+def sync_later(fs):
+    """Have this disk written out (syncfs) on the "syncfs" thread, and come back at once.  relieve() ran syncfs on
+    the events thread, so on a slow disk with a big file being written every open of a covered file waited behind
+    it (the same stall the state write-down had, 1 Dec).  Nothing relieve() or its callers do next needs the write
+    to have landed: the room a let-go copy gives back is counted by the disk at the unlink (statfs on ext4 and xfs;
+    relieve's own loop already read fs.free() between unlinks with no syncfs), and journal() writes the diary line
+    itself.  syncfs only makes the unlinks safe against a power cut a little sooner.  Asks made while one is on its
+    way are folded into one more pass."""
+    with _SYNC_LOCK:
+        _SYNC_WANT[fs.sfd] = fs
+        _sync_wake()
+
+
+def sync_wait(timeout=None):
+    """Wait until every disk asked of sync_later() has been written out.  -> False if timeout came first."""
+    return _SYNC_IDLE.wait(timeout)
+
+
+def drop_later(fs, name, nbytes):
+    """Have a let-go copy (its store name, still in obj/) unlinked on the "drop" thread, and come back at once.
+    Not on the events thread: the inline unlink of a 256 MB copy sat in D state up to 13 s behind writeback (relieve
+    gate 2 Dec), and the rename into tmp/ that came before it did too, once for 3.87 s (re-gate 3 Dec, behind dd
+    writeback and two syncfs in jbd2).  Not on the "syncfs" thread either: there a drop waited out a whole syncfs,
+    23 to 31 s (same re-gate), and a go-back's drop_wait with it.  Until the unlink lands its bytes count in
+    room_soon().  A stop before it lands leaves the copy in obj/ with its "released" line: relieve() asks for it
+    again the next time it runs (left_over).  -> False if it was already asked for."""
+    with _DROP_LOCK:
+        key = (fs.sfd, name)
+        if key in _DROP_ON:
+            return False
+        _DROP_ON.add(key)
+        _DROP_Q.append((fs, name, nbytes))
+        fs.dropping = getattr(fs, "dropping", 0) + nbytes
+        fs.drop_n = getattr(fs, "drop_n", 0) + 1
+        if _DROP_THREAD[0] is None or not _DROP_THREAD[0].is_alive():
+            _DROP_THREAD[0] = threading.Thread(target=_drop_loop, name="drop", daemon=True)
+            _DROP_THREAD[0].start()
+        _DROP_EV.set()
+    return True
+
+
+def room_soon(fs):
+    """The room on this disk once the unlinks drop_later() was asked for have landed.  They wait behind nothing
+    but each other now, so the bytes counted here are on their way, not parked behind a syncfs."""
+    return fs.free() + getattr(fs, "dropping", 0)
+
+
+def drop_wait(fs, timeout=30.0):
+    """Wait until the copies let go of on this disk are unlinked.  -> False if timeout came first."""
+    end = time.monotonic() + timeout
+    while getattr(fs, "drop_n", 0) > 0:
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def _drop_loop():
+    while True:
+        with _DROP_LOCK:
+            item = _DROP_Q.popleft() if _DROP_Q else None
+            if item is None:
+                _DROP_EV.clear()
+        if item is None:
+            _DROP_EV.wait()
+            continue
+        fs, name, nb = item
+        try:
+            os.unlink(name, dir_fd=fs.sfd)
+        except OSError as ex:
+            if ex.errno != errno.ENOENT:
+                log("drop thread: could not let go of", getattr(fs, "mnt", "?"), name, repr(ex))
+        with _DROP_LOCK:
+            last = getattr(fs, "drop_n", 0) <= 1
+        if last:                                 # one syncfs once this disk's queue is through, not one per copy: a
+            sync_later(fs)                       # syncfs slows the next unlink in jbd2.  Asked before drop_n falls,
+        with _DROP_LOCK:                         # so a drop_wait then a sync_wait always sees it
+            _DROP_ON.discard((fs.sfd, name))
+            fs.dropping = max(0, getattr(fs, "dropping", 0) - nb)
+            fs.drop_n = max(0, getattr(fs, "drop_n", 0) - 1)
+        if S.held:
+            try:
+                retry_held()                     # an open held back for this room need not wait for the timer
+            except Exception as ex:
+                log("drop thread: could not retry held opens", repr(ex))
+
+
+def _sync_loop():
+    while True:
+        with _SYNC_LOCK:
+            todo = list(_SYNC_WANT.values())
+            _SYNC_WANT.clear()
+            j, _SYNC_J[0] = _SYNC_J[0], False
+            if not todo and not j:
+                _SYNC_EV.clear()
+                _SYNC_IDLE.set()
+        if not todo and not j:
+            _SYNC_EV.wait()
+            continue
+        if j:                                    # the diary first: the map changes held for it go out after it
+            try:
+                jsync_now()
+                SLOG.flush(held_only=True)
+            except Exception as ex:
+                log("syncfs thread: could not write out the diary", repr(ex))
+        for fs in todo:
+            try:
+                X.syncfs(fs.sfd)
+            except Exception as ex:
+                log("syncfs thread: could not write out", getattr(fs, "mnt", "?"), repr(ex))
 
 
 def relieve(fs, need=0, coming=None):
@@ -8609,7 +9023,8 @@ def relieve(fs, need=0, coming=None):
     began = time.monotonic()
     ents = read_journal()
     gone = {e.get("ref") for e in ents if e["op"] == "released"}
-    per = {}
+    thinned = {e.get("ref") for e in ents if e["op"] == "released" and e.get("thin") and e.get("fs") == fs.mnt}
+    per, left_over = {}, []
     # A picture a bookmark points at never gives way: the state at a bookmark (sk mark, or the one an undo hands
     # back) is the before-picture of the file's first change after it.  exam/REVIEW.md R30.
     marks = sorted(e["n"] for e in ents if e["op"] in ("mark", "undo"))
@@ -8622,13 +9037,21 @@ def relieve(fs, need=0, coming=None):
             last_n[e["h"]] = e["n"]
             if isinstance(e.get("before"), str) and e["before"] and e["n"] not in gone:
                 per.setdefault(e["h"], []).append(e)
+            elif e["n"] in thinned and isinstance(e.get("before"), str) and e["before"].startswith("o:"):
+                left_over.append(obj_path(e["before"]))
+    for name in left_over:                     # let go of before a stop, its unlink never landed: asked for again
+        try:
+            drop_later(fs, name, os.stat(name, dir_fd=fs.sfd, follow_symlinks=False).st_blocks * 512)
+        except OSError:
+            pass                               # gone already, as almost always
 
     def let_go(e, frm=None):
         name = obj_path(e["before"])
         try:
             st = os.stat(name, dir_fd=fs.sfd, follow_symlinks=False)
-            os.unlink(name, dir_fd=fs.sfd)
         except OSError:
+            return False
+        if not drop_later(fs, name, st.st_blocks * 512):     # no rename, no unlink here: both on the "drop" thread
             return False
         journal("released", e.get("path"), None, ref=e["n"], bytes=st.st_size, fs=fs.mnt, thin=True,
                 why="the disk was nearly full", frm=frm, upto=e.get("t"))
@@ -8645,7 +9068,7 @@ def relieve(fs, need=0, coming=None):
             if lst[k]["before"].startswith("o:") and lst[k]["n"] not in S.spare and lst[k]["n"] not in pin:
                 heapq.heappush(heap, (lst[k + 1]["t"] - lst[k - 1]["t"], lst[k]["n"], h))
     n = 0
-    while heap and fs.free() < target:
+    while heap and room_soon(fs) < target:
         gap, num, h = heapq.heappop(heap)
         lst = per[h]
         k = next((x for x, e in enumerate(lst) if e["n"] == num), None)
@@ -8658,8 +9081,6 @@ def relieve(fs, need=0, coming=None):
         if let_go(lst[k], lst[k - 1]["t"]):
             n += 1
         lst.pop(k)
-    if n:
-        X.syncfs(fs.sfd)
     # the files whose own next picture waits for room, the caller's first
     wants = [(coming, need)] if coming else []
     for h0 in list(S.held.values()):
@@ -8670,7 +9091,7 @@ def relieve(fs, need=0, coming=None):
             pass
     for h, want in wants:
         lst = per.get(h)
-        if not lst or len(lst) < 2 or fs.free() >= fs.floor + want:
+        if not lst or len(lst) < 2 or room_soon(fs) >= fs.floor + want:
             continue
         e = lst[-1]
         if not e["before"].startswith("o:") or e["n"] in S.spare or e["n"] in pin:
@@ -8679,11 +9100,10 @@ def relieve(fs, need=0, coming=None):
             st = os.stat(obj_path(e["before"]), dir_fd=fs.sfd, follow_symlinks=False)
         except OSError:
             continue
-        if fs.free() + st.st_blocks * 512 < fs.floor + want:
+        if room_soon(fs) + st.st_blocks * 512 < fs.floor + want:
             continue                           # even without it there would be no room: it stays
         if let_go(e, lst[-2]["t"]):
             n += 1
-            X.syncfs(fs.sfd)
         lst.pop()
     if not n:
         fs.dry_until, fs.dry_from = time.monotonic() + 30.0, began
@@ -8701,6 +9121,7 @@ def free_kept(path, disk=False, limit=None, dry=False):
     n = freed = dels = 0
     first = last = None
     objs = set()
+    touched = []
     for e in ents:
         if limit is not None and freed >= limit:
             break
@@ -8728,6 +9149,8 @@ def free_kept(path, disk=False, limit=None, dry=False):
         except (OSError, Refuse):
             continue
         objs.add(o)
+        if not dry and fs not in touched:
+            touched.append(fs)
         if not dry:
             journal("released", p, None, ref=e["n"], bytes=st.st_size, fs=fs.mnt, why="let go with sk free")
         n += 1
@@ -8741,8 +9164,12 @@ def free_kept(path, disk=False, limit=None, dry=False):
     if dry:
         return {"ok": True, "dry": True, "count": n, "deleted": dels, "bytes": freed, "first": first, "last": last,
                 "path": path}
+    # Written out on the "syncfs" thread (sync_later), and only the disks something was let go on: this runs on the
+    # events thread, and a syncfs of every disk here held every open of a covered file behind it.  The room is
+    # counted at the unlink (see sync_later), so retry_held and free_bytes below do not need the write to have landed.
+    for fs in touched:
+        sync_later(fs)
     for fs in S.fss:
-        X.syncfs(fs.sfd)
         fs.dry_until = 0.0
     if S.held:
         retry_held()
@@ -9365,7 +9792,9 @@ def handle_ctl(kind, args):
                 "wrote into them since they were opened is looked at only when the go-back runs"})
         return rep
     if kind == "expire":
-        return expire(*args)
+        return expire_start(*args)
+    if kind == "expire_finish":
+        return expire_finish(*args)
     if kind == "relieve":
         n = relieve(*args)
         if S.held:
@@ -9650,7 +10079,7 @@ def notify_loop():
                     release_gate()
                 if ev:
                     ev.set()
-                if kind in ("undo", "expire", "free", "relieve", "snap"):
+                if kind in ("undo", "expire_finish", "free", "relieve", "snap"):
                     trim_heap()
 
 
@@ -10419,7 +10848,7 @@ def request(req, uid, gids, note=None):
         return {"ok": True, "keep_hours": CFG["keep_hours"],
                 "db_keep_hours": adapters.db_keep_hours() if adapters else None}
     if cmd == "expire":
-        return ctl("expire")
+        return expire_wait()
     if cmd == "held":
         hl_, more_ = public_held((uid, gids))
         return {"ok": True, "held": hl_, "held_hidden": more_, "refused": [],     # (nothing is refused for room any more)
@@ -10511,10 +10940,7 @@ def flush_loop():
                 last = S.seq
                 if S.alive_fd >= 0 and S.idle_at:
                     os.pwrite(S.alive_fd, ("%.3f      " % S.idle_at).encode(), 0)
-                try:
-                    os.fsync(S.jfd)
-                except OSError:
-                    pass
+                diary_flush()                   # through a dup and JGEN: expire may swap the diary meanwhile
                 for fs in list(S.fss):
                     X.syncfs(fs.sfd)
                 S.stats["flushes"] += 1
