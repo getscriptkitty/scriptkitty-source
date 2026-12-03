@@ -155,13 +155,12 @@ is built to stay out of a program's way, and there are known cases where it does
   when the service started (`mount --bind / /mnt/view`), it went through every file twice and used more and
   more memory (1.6 GB within a minute on a 2 GB test VM, then stopped). Since 2 Dec it does not go into such
   a mount: each file once, 404 MB, the same as without the mount.
-- Found on 2 Dec, not fixed yet: while something is mounted over a covered folder, the service cannot see
-  that folder's own files. When it starts while the mount is there, or starts again after the mount is gone,
-  it can write those files down as deleted or as made again. A go-back in that folder to a bookmark made
-  before that start, even one from before the mount (seen with a tmpfs over the folder), can then remove
-  them, though they were there all along. Their kept copies stay, so a go-back to a bookmark made after that
-  start puts them back. Until this is fixed, after a mount over a covered folder, go back in that folder only
-  to a bookmark made after the service's first start since the mount was gone.
+- Found on 2 Dec, fixed the same day: while something was mounted over a covered folder, the service could not
+  see that folder's own files and, at a start, wrote them down as deleted or as made again, so a go-back in that
+  folder could remove them though they were there all along (2,000 of 2,000 on a test VM). Since 2 Dec it keeps
+  the names under a mount as they were, and a go-back does not remove files only written down as gone because a
+  mount covered them, even from lines an older version wrote. On the same VM (bind, stacked and tmpfs mounts) every
+  go-back kept the 2,000 files with the right bytes, and real deletes and changes still went back and forth right.
 - Found on 2 Dec, not fixed yet: a go-back that has to write a very big file again from its kept copy does that
   copy on the same part of the service that answers programs opening covered files. On a 2 GB test VM, a go-back
   putting back a 4 GB file was held up mid-copy by Python's memory clean-up long enough that the service stopped

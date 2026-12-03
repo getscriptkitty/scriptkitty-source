@@ -765,6 +765,7 @@ class State:
         self.wsweep_at = 0.0
         self.reborn, self.lin = {}, {}
         self.foreign = {}                     # folder inside a watched disk that is a volume of its own -> True (not watched)
+        self.covered = set()                  # folders a mount of the same disk covered at the first look: learned, not walked
         self.deadrec = {}                     # file whose last name just went -> what its delete line said (see name_gone)
         self.held, self.heldn = {}, 0
         self.noroom = None                     # file -> row: its changes go through with no copy kept, for want of room
@@ -3769,6 +3770,78 @@ def really_gone(fs, D, name, hk):
     return False
 
 
+def carry_covered(fs, old):
+    """At the first look after a start: folders we knew, that a mount covers now.  The look cannot see what is under
+    them (it goes round a mount point of the same disk, and another disk's files answer to another device), so the
+    names under them are not in this run's maps, and gap_pass took them for gone (VM gate, 2 Dec: a bind over a
+    folder of 2,000 files, a restart, a bookmark, an umount; 2,000 delete and 2 rmdir lines while it was covered,
+    2,000 create lines after the next look, and a go-back to the bookmark emptied the folder though nothing on disk
+    had changed).  They are not gone, only not looked at: they stay in the maps as they were, with what we held for
+    them, so no line is written for them while covered and none once the mount goes.
+    Two kinds of covered folder: one the look learned under the mount (the same disk mounted there again,
+    S.covered), and one with another disk on it, whose name the look does not learn (put back here when its path is
+    a mount point now).  A thing really removed under the mount before it came is written down at the first look
+    that sees the folder again.  -> how many names were kept as they were."""
+    roots = [hk for hk in S.covered if hk[:1] == fs.tag and hk in old["dirs"]]
+    for (D, name), hk in old["names"].items():
+        if hk in S.dirs or hk not in old["dirs"] or D not in S.dirs or S.names.get((D, name)) is not None:
+            continue
+        p = pjoin(D, name)
+        if p is None or not os.path.ismount(p):
+            continue
+        S.names[(D, name)] = hk
+        S.dirs[hk] = list(old["dirs"][hk])
+        for tag in ("files", "xat"):
+            v = old[tag].get(hk)
+            if v is not None:
+                getattr(S, tag)[hk] = v
+        roots.append(hk)
+    if not roots:
+        return 0
+    kids = collections.defaultdict(list)
+    for (D, name), hk in old["names"].items():
+        kids[D].append((name, hk))
+    stack, seen, n = list(roots), set(roots), 0
+    while stack:
+        D = stack.pop()
+        for name, hk in kids.get(D, ()):
+            if S.names.get((D, name)) is not None:
+                continue
+            S.names[(D, name)] = hk
+            n += 1
+            if hk in old["dirs"]:
+                if hk not in S.dirs:
+                    S.dirs[hk] = list(old["dirs"][hk])
+                if hk not in seen:
+                    seen.add(hk)
+                    stack.append(hk)
+            if hk in S.files:
+                continue                        # a second name of a thing already in the maps
+            for tag in ("files", "xat", "sym", "rdev"):
+                v = old[tag].get(hk)
+                if v is not None:
+                    getattr(S, tag)[hk] = v
+            ts = old["tsig"].get(hk)
+            if ts is not None and tracker_stat(fs, hk[1:].hex()) is not None:
+                S.tsig[hk] = tuple(ts)          # held by its second name in the store, as adopt carries it
+            rec, sh = old["small"].get(hk), old["shadow"].get(hk)
+            try:
+                if rec is not None and int(rec[0][1:].split(".")[0]) in old["packs"]:
+                    S.small[hk] = tuple(rec)
+            except (ValueError, IndexError):
+                pass
+            if sh is not None:
+                try:
+                    os.stat(shd_name(hk[1:].hex()), dir_fd=fs.sfd, follow_symlinks=False)
+                    S.shadow[hk] = tuple(sh)
+                except OSError:
+                    pass
+            if hk in old["wopen"]:
+                S.stale.add(hk)                 # being written when we stopped: the copy is from before that
+    S.pcache.clear()
+    return n
+
+
 def gap_pass():
     """Once, after the first look that follows a stop or a crash.  Compares what is there now with what was there
     when we were last running and writes down what happened in between, with the copies we were already holding
@@ -3799,6 +3872,11 @@ def gap_pass():
             old = fs.old
             if old is None:
                 continue
+            carried = carry_covered(fs, old)
+            if carried:
+                S.stats["covered_carried"] += carried
+                log("%d names under folders a mount covers on %s kept as they were (not looked at, not gone)"
+                    % (carried, fs.mnt))
             cand = [(D, name, hk) for (D, name), hk in old["names"].items() if S.names.get((D, name)) != hk]
             # folders that are gone go back into the map first (from the top down), so every path under them can
             # still be spelled; a folder that is still there but was not looked at takes everything under it out
@@ -4061,6 +4139,7 @@ def scan_dir(fs, top, top_hk):
                     if old is not None and keep_here:
                         gap_seen(fs, old, dhk, ent.name, hk)
                     if under is not None:
+                        S.covered.add(hk)              # gap_pass: what was under it is not looked at, not gone
                         if keep and under[2]:
                             S.xat[hk] = {a: base64.b64encode(v).decode() for a, v in under[2].items()}
                         continue                       # a mount point: its name is learned, the walk does not go in
@@ -6728,6 +6807,46 @@ def promise_ctl(req, cred, sel, rep, dry, n_press, left_why=None):
         rep["differs"] = d
 
 
+GONE_OF = {"create": "delete", "mkdir": "rmdir"}
+
+
+def never_gone(ents, jall):
+    """The go-back's guard for things that were never really gone (VM gate, 2 Dec: a mount over a folder of 2,000
+    files, a restart while it was covered, a bookmark, an umount; the go-back to that bookmark removed all 2,000,
+    though they were on the disk the whole time).  A first look after a start that could not see under a mount wrote
+    the names there down as deleted, and a later look wrote them down as made again.  carry_covered stops new such
+    lines; this keeps a diary that already holds them from emptying the folder.
+    A create (mkdir) line among ents is left alone when the newest line before it at that place, in the whole diary
+    (jall, before the time asked for too), is a delete (rmdir) line that a gap pass wrote ("off": written while the
+    service was not running) for the very same thing: same disk, same handle.  A thing really removed and made again
+    is another file with another handle, and a delete seen as it happened is no gap pass's, so both are still
+    taken away as before.  The create must be a gap pass's line too ("off"): the names a covered folder lost come
+    back at a later start's first look, never live.  A live create with the same handle is a go-back's own put-back
+    of a file really deleted while the service was stopped (VM gate, 2 Dec, realoff: go back to before the delete,
+    then to after it; the guard kept the 3 put-back files, rc 0 with a tree that was not the bookmark's), so undoing
+    that put-back still takes them away.  -> the numbers of the create and mkdir lines to leave alone."""
+    want = {x["n"] for x in ents if x.get("op") in GONE_OF and x.get("off") and x.get("h")
+            and isinstance(x.get("path"), str)}
+    out = set()
+    if not want:
+        return out
+    last = {}
+    for x in sorted((x for x in jall if isinstance(x.get("n"), int)), key=lambda x: x["n"]):
+        if x.get("op") not in DATA_OPS:
+            continue
+        p = x.get("path")
+        if x["n"] in want:
+            y = last.get(p)
+            if (y is not None and y.get("op") == GONE_OF[x["op"]] and y.get("off") and y.get("h")
+                    and y.get("fs") == x.get("fs")
+                    and root_of(x.get("fs"), y["h"]) == root_of(x.get("fs"), x["h"])):
+                out.add(x["n"])
+        for q in (p, x.get("to")):
+            if isinstance(q, str):
+                last[q] = x
+    return out
+
+
 def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=None, before=None, dry=False):
     """dry: the same go-back with nothing written (DryUndoer): the reply carries `plan`, what each place holds when
     the go-back ends, and `unplanned`, what this preview did not walk (databases, services); no diary line.
@@ -6766,12 +6885,18 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
     left_o, left_db, chg0 = [], [], None       # others' changes left alone; others' database changes; the list asked early
     db_side, first, nr_db = None, None, 0      # how root's database side ended; the reply's first line; its lines so far
     soft, okpath = [], {}                      # put-backs that failed on the first try; place -> diary line that set it right
-    U.gone = {x.get("ref"): x for x in read_journal() if x["op"] == "released"}
-    made = {(x.get("fs"), x["h"]) for x in entries if x["op"] == "create" and x.get("h") and not x.get("link")}
+    jall = read_journal()
+    U.gone = {x.get("ref"): x for x in jall if x["op"] == "released"}
+    # things a gap pass wrote down as gone and then as made again, though they never left the disk: not taken away,
+    # and not "made after the time asked for" either (their own changes are put back as any file's)
+    kept_there = never_gone(ents, jall)
+    made = {(x.get("fs"), x["h"]) for x in entries if x["op"] == "create" and x.get("h") and not x.get("link")
+            and x["n"] not in kept_there}
     # a file made inside this stretch and taken away by its own create line: its changes are not put back first
     # (VM 119, 23 Nov: out.txt, made and written by the agent, was written back to empty and counted in "Put back 4
     # files" while the preview said only "taken away: out.txt")
-    made_here = {(x.get("fs"), x["h"]) for x in ents if x["op"] == "create" and x.get("h") and not x.get("link")}
+    made_here = {(x.get("fs"), x["h"]) for x in ents if x["op"] == "create" and x.get("h") and not x.get("link")
+                 and x["n"] not in kept_there}
     # A file a go-back made (its create line is ScriptKitty's own, a name given to a file it already holds) and changed
     # since is taken away by that create line when this go-back reaches it.  When an older delete line here puts the
     # same place back, writing the change back first is a second full copy of a file about to go, and it was counted
@@ -7094,6 +7219,9 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                 continue
             if e["n"] in skip:
                 continue                       # an older picture of the same file is put back further down
+            if e["n"] in kept_there:
+                rep["kept_there"] = rep.get("kept_there", 0) + 1
+                continue                       # on the disk all along: a gap pass only took it for gone (never_gone)
             if op == "change" and e.get("h") and (e.get("fs"), e["h"]) in made_here:
                 continue                       # made after the time asked for: its create line takes it away
             if op == "change" and e.get("h") and (e.get("fs"), e["h"]) in swapped:
