@@ -161,13 +161,13 @@ is built to stay out of a program's way, and there are known cases where it does
   answering and was started again; the go-back answered "ScriptKitty hung up without an answer" and the file was
   not back (1 of 2 runs on the released code, 1 of 16 on a fix being tested). Until this is fixed, on a machine
   with little memory, put back files of several GB when nothing else is busy, and check the file is there after.
-- Found on 2 Dec, not fixed yet: if the computer loses power while ScriptKitty is saving its own record of file
-  names, a go-back made after it starts again can come back wrong. On an ext4 test VM the power was cut right after
-  a file was made, one changed and one deleted, while that record was being written. In 1 of 4 runs on the released
-  code, the go-back to a bookmark made before those changes kept the new file, did not bring the deleted file back,
-  and gave the changed file the wrong bytes; in the other 3 all three came back right. A build being worked on gave
-  the changed file the wrong bytes in 1 of 12 runs, and that go-back said it worked. After a power cut, check the
-  files you put back.
+- Found on 2 Dec, not fixed yet: if the computer loses power suddenly, a go-back made after it starts again can
+  come back wrong and still say it worked. Files changed in the last seconds before the power went are the ones at
+  risk. On 3 Dec, on an ext4 test VM, 63 files were changed after a bookmark and the power was cut 0.04 to 16 s after
+  the last change: on the released code the go-back said it worked but left files wrong in 9 of 14 runs (3 to 62
+  files each, none named); in 4 more it named some of the wrong files but not all; 1 came back right. A first fix did
+  not stop it. Until it is fixed: after a power cut, do not trust a go-back to a bookmark from just before it; check
+  the files it put back.
 - On btrfs and xfs a big file that is deleted while a program is still writing it, or in the
   moment before the service has looked at it again after a change, comes back as it was when
   the service last looked; the undo says so ("it came back as it was when last saved; a later
