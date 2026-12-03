@@ -2973,12 +2973,82 @@ def pjoin(D, name):
     return None if dp is None else os.path.join(dp, name)
 
 
+def nameback_debug():
+    """SK_DEBUG_NAMEBACK=1: one line to the service's log wherever a create event for a name is let go without a
+    create line, and wherever a go-back writes a name-back's create line itself (see Undoer._named_back)."""
+    return os.environ.get("SK_DEBUG_NAMEBACK") == "1"
+
+
+def nameback_dropped(dfid, name, fid, why):
+    try:
+        path = pjoin(dfid, name) if dfid is not None and dfid in S.dirs else None
+    except Exception:
+        path = None
+    log("nameback: create event let go (%s): path %s folder %s name %s h %s go-back %s"
+        % (why, path, dfid[1:].hex() if dfid else None, name, fid[1:].hex() if fid else None, S.cur_undo))
+
+
+NB_PENDING = {}     # (folder, name) -> (disk, file id, path, the line's fields): a name-back's create line not yet written
+
+
+def nameback_flush():
+    """Write the create lines of the names a go-back gave back to files it already holds (Undoer._named_back), AFTER
+    the lines its own deletes and renames get.  Those come from their events, which reach the diary only when the
+    go-back drains them; a name-back's line written at once came before them, so the diary's last word on the place
+    was the go-back's own move away (VM 115 gate on 65b7a40, 2 Dec, fix-C-rename-1 go-back 2: n385 create big.bin,
+    then n386 delete big.bin, n387/n388 renames; go-back 3 refused "something else is at the old place now").
+    Called at the end of every drain and by run_undo after its last one.  A place that no longer holds the file it
+    was given back to gets no line here: whatever came after it wrote its own."""
+    if not NB_PENDING:
+        return
+    items = list(NB_PENDING.items())
+    NB_PENDING.clear()
+    me = getattr(WHO, "me", None) or {"id": SELF_ID}
+    for (D, name), (fs, hk, path, kw) in items:
+        try:
+            fd = os.open(path, X.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC)
+        except OSError:
+            fd = None
+        same = False
+        if fd is not None:
+            try:
+                same = X.handle_of(fd=fd) == hk[1:]
+            except OSError:
+                same = False
+            finally:
+                os.close(fd)
+        if not same:
+            if nameback_debug():
+                log("nameback: no create line, the place no longer holds the file given back: path %s h %s go-back %s"
+                    % (path, hk[1:].hex(), S.cur_undo))
+            continue
+        journal("create", path, me, **kw)
+        if D in S.dirs:
+            S.names[(D, name)] = hk
+        if nameback_debug():
+            log("nameback: create line written by the go-back itself, after its own lines: path %s h %s go-back %s"
+                % (path, hk[1:].hex(), S.cur_undo))
+
+
 def on_create(fs, D, name, hk, who, moved_in=False):
+    p_ = NB_PENDING.get((D, name))
+    if p_ is not None and p_[1] == hk:
+        # a go-back gave this name back to a file it holds: that go-back writes the line, after its own (nameback_flush)
+        if nameback_debug():
+            log("nameback: create event let go, the go-back writes its line after its own (on_create, pending): "
+                "path %s h %s go-back %s" % (p_[2], hk[1:].hex(), S.cur_undo))
+        return
     old = S.names.get((D, name))
     if old == hk:
+        if nameback_debug():
+            log("nameback: create event let go, the place already holds this file (on_create, names): path %s h %s "
+                "go-back %s" % (pjoin(D, name), hk[1:].hex(), S.cur_undo))
         return
     path = pjoin(D, name)
     if path is None:
+        if nameback_debug():
+            log("nameback: create event let go, its folder has no path (on_create, no path): name %s h %s go-back %s"
+                % (name, hk[1:].hex(), S.cur_undo))
         return
     if old is not None:
         name_gone(fs, D, name, old, who, how="replaced")
@@ -3488,6 +3558,8 @@ def handle_event(mask, pid, infos):
         on_rename(fs, old, new, fid, WHO.get(pid))
         return
     if dfid is None or dfid in fs.skip:
+        if mask & (X.FAN_CREATE | X.FAN_MOVED_TO) and nameback_debug():
+            nameback_dropped(dfid, name, fid, "no folder or a folder not covered")
         return
     if dfid not in S.dirs:
         # A folder we never saw: nearly always one made and gone before we got to it (S.ghosts), whose own "missed"
@@ -3503,8 +3575,12 @@ def handle_event(mask, pid, infos):
                 ghost_put(fid, os.path.join(g[0] or "", name), g[1])
         if dfid not in S.ghosts and S.stats["events_unknown_folder"] <= 20:
             log("an event in a folder the service does not know (%s): not written down" % (name,))
+        if mask & (X.FAN_CREATE | X.FAN_MOVED_TO) and nameback_debug():
+            nameback_dropped(dfid, name, fid, "a folder the service does not know")
         return
     if not kept_dir(dfid):
+        if mask & (X.FAN_CREATE | X.FAN_MOVED_TO) and nameback_debug():
+            nameback_dropped(dfid, name, fid, "a folder not kept")
         return
     if name == ".":                                # about the folder itself (measured: no child record comes)
         if mask & X.FAN_ATTRIB:
@@ -3512,6 +3588,8 @@ def handle_event(mask, pid, infos):
             on_attrib(fs, dfid, name, dfid, WHO.get(pid))
         return
     if fid is None or name is None:
+        if mask & (X.FAN_CREATE | X.FAN_MOVED_TO) and nameback_debug():
+            nameback_dropped(dfid, name, fid, "no file id or no name")
         return
     S.stats["events"] += 1
     who = WHO.get(pid)
@@ -4932,6 +5010,9 @@ def root_of(mnt, hx):
 
 
 STALE_WHY = "it came back as it was when last saved; a later change was not caught in time"
+HELD_LEFT = "; it was left as it is now"
+HELD_STUCK_WHY = ("this go-back set it aside to put its place back and could not give it its name back: ScriptKitty "
+                  "still holds it")
 DRIFT_WHY = ("it came back different from the last copy the diary has%s: the kept file was changed in place after "
              "that, and no older copy of it is kept")
 KEPT_ITSELF_WHY = ("it is the kept file itself, put back by a go-back made before 28 Nov, and it was changed in place "
@@ -4973,6 +5054,11 @@ ROOM_MAYBE_WHY = ("it may not fit: putting it back needs %s and %s is free there
 CHANGE_ROOM_WHY = ("the disk is full: putting it back needs %s more and %s is free there. It was left exactly as it "
                    "is now and the kept copy stays: once there is room (sudo sk free lets go of older copies), the "
                    "same go-back puts it back")
+# ...and a deleted file whose place holds a file this same go-back set aside (_set_aside; VM 115, 1 Dec, a second
+# go-back to the same bookmark after the file was written in place): that file keeps its place, said once, whole.
+HELD_ROOM_WHY = ("the disk is full: putting it back needs %s and %s is free there. The file is left as it is now and "
+                 "the kept copy stays: once there is room (sudo sk free lets go of older copies), the same go-back "
+                 "puts it back")
 # ...and when it would not fit only where the go-back, keeping a copy of a changed file before it, may let go of
 # in-between versions to find the room for that copy (relieve): how much that gives is not known here.
 ROOM_UNSURE_WHY = ("it may not fit: putting it back needs %s and %s is free there, not counting older copies the "
@@ -5041,6 +5127,9 @@ class Undoer:
         self.gone = {}       # diary line -> the line that says its kept copy was let go, and why
         self.moved = {}      # where a thing this go-back moved is now -> where it was when the go-back began
         self.settled = set() # disks this go-back wrote out before its first room count there (settle)
+        self.hold = set()    # create lines whose file is set aside, never lost, until an older line puts the place back
+        self.held = {}       # place -> (disk, its name in the store's tmp, its identity): a file set aside now (_set_aside)
+        self.tb = {}         # place -> the bytes counted when this go-back gave a file set aside its name back
 
     def gone_msg(self, e):
         r = self.gone.get(e.get("n"))
@@ -5240,10 +5329,128 @@ class Undoer:
         self.may(pfd, e.get("uid"), st.st_uid)
         if stat.S_ISDIR(st.st_mode) or not self.same(e, hx):
             raise Refuse("a different thing is there now")
+        self._set_aside(e, pfd, name, st, hx)
         os.unlink(name, dir_fd=pfd)
+        self._uncount(e["path"])
         self.rep["removed"] += 1
         self.cleared.add(e["path"])
         self.moved.pop(e["path"], None)     # a thing moved here and then taken away did not end elsewhere
+
+    def _set_aside(self, e, pfd, name, st, hx):
+        """A file a go-back made, whose place an older delete line of this same go-back puts back (run_undo's swap),
+        is given a second name in the store's tmp before its own name is taken away (VM 115, 1 Dec, gate report
+        f43c-gate-20261201 finding 3: a second go-back to the same bookmark took away a 4 GiB file that already
+        held the bookmark's bytes, then ran out of room writing a new copy of those same bytes, and said only \"the
+        disk is full\" while the folder was left without the file; 8 of 8 runs, main and fix alike).  When the older
+        line comes, a file that already holds that line's state is given its name back: nothing is copied, no room
+        is taken (_take_back_held).  Otherwise the put-back is written as before, and the file set aside is let go
+        only once its place holds something (unhold); if the put-back fails, the file gets its name back and the
+        place is left as it is now.  Its room stays taken while it is set aside: the preview counts it that way
+        (DryUndoer.create gives no room back for it).  Where the store cannot be reached on its disk nothing is set
+        aside and the file is taken away as before."""
+        if e.get("n") not in self.hold or not stat.S_ISREG(st.st_mode):
+            return
+        fs = S.by_dev.get(st.st_dev)
+        if fs is None or getattr(fs, "sfd", None) is None:
+            return
+        tmp = fs.tmp()
+        try:
+            os.link(name, tmp, src_dir_fd=pfd, dst_dir_fd=fs.sfd, follow_symlinks=False)
+        except OSError:
+            return
+        self.held[e["path"]] = (fs, tmp, hx)
+
+    @staticmethod
+    def _holds_line(e, st):
+        """Does the file st already hold this delete line's state (its kept copy's length and modified time, as
+        kept_moved judges a place that holds the line's own file)?  A line that says its copy drifted or is stale
+        is never judged so: it goes the usual way and is named as before."""
+        return (bool(e.get("obj")) and e.get("k", "f") == "f" and not e.get("drift") and not e.get("stale")
+                and e.get("size") is not None and not isinstance(st, _VSt) and stat.S_ISREG(st.st_mode)
+                and st.st_size == e["size"] and (not e.get("mt") or mt_equal(st.st_mtime_ns, e["mt"])))
+
+    def _take_back_held(self, e, pfd, name):
+        """A delete line whose place is empty because this go-back set its file aside (_set_aside): when that file
+        is the line's own file and already holds the line's state, it is given its name back and counted as put
+        back.  True when done; False, and the put-back goes on as for any delete line, otherwise."""
+        h = self.held.get(e["path"])
+        if h is None or not self.same(e, h[2]):
+            return False
+        fs, tmp, hx = h
+        try:
+            st = os.stat(tmp, dir_fd=fs.sfd, follow_symlinks=False)
+        except OSError:
+            return False
+        if not self._holds_line(e, st):
+            return False
+        before = self._names_now(fs, pfd, name)
+        os.link(tmp, name, src_dir_fd=fs.sfd, dst_dir_fd=pfd, follow_symlinks=False)
+        del self.held[e["path"]]
+        try:
+            os.unlink(tmp, dir_fd=fs.sfd)
+        except OSError:
+            pass
+        # The file given its name back is the line's file again, as the copy route says of the file it makes: its
+        # handle maps to the line's (S.reborn / S.lin), a later name of the same file goes to it (alive), and its
+        # owner and permissions are known.  Without this the diary held the place as a different file, and a further
+        # go-back to the same bookmark refused "something else is at the old place now" (VM 115 gate on 86c134c).
+        self._reborn(fs, pfd, name, e)
+        self._named_back(fs, pfd, name, e, before)
+        try:
+            fd = os.open(name, X.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=pfd)
+            try:
+                hk2 = fs.tag + X.handle_of(fd=fd)
+                self.alive[(e["fs"], root_of(e["fs"], e["h"]))] = hk2
+                S.files[hk2] = meta_of(os.fstat(fd))
+            finally:
+                os.close(fd)
+        except OSError:
+            pass
+        self.rep["restored"] += 1
+        self.rep["bytes"] += e.get("size") or 0
+        self.touched.add(e["path"])
+        self.tb[e["path"]] = e.get("size") or 0
+        return True
+
+    def _uncount(self, path):
+        """A place this go-back gave a file set aside its name back (_take_back_held), taken away again by an older
+        line of the same go-back: that put-back is not how the go-back ends, so it is not counted.  Case C on VM 115
+        (gate nameback2, 2 Dec): go-back 3 gave big.bin its name back twice, from go-back 2's delete line and from
+        the bookmark's, and said \"restored 2, 8.6 GB\" for one 4.3 GB file, the preview too."""
+        b = self.tb.pop(path, None)
+        if b is not None:
+            self.rep["restored"] -= 1
+            self.rep["bytes"] -= b
+
+    def unhold(self):
+        """At the end of the go-back, every file still set aside (_set_aside): where its place is empty, its older
+        line did not put the place back, and the file is given its name back (left as it is now); where the place
+        holds something, the file set aside is let go.  Returns the places given back."""
+        back = []
+        for path, (fs, tmp, hx) in list(self.held.items()):
+            done = False
+            try:
+                pfd, name = self.parent(path)
+                try:
+                    os.stat(name, dir_fd=pfd, follow_symlinks=False)
+                except FileNotFoundError:
+                    before = self._names_now(fs, pfd, name)
+                    os.link(tmp, name, src_dir_fd=fs.sfd, dst_dir_fd=pfd, follow_symlinks=False)
+                    back.append(path)
+                    # Left as it is now (a put-back refused for room, or no older line put the place back): a name given
+                    # back like any other, so its create line too.  Without it the diary ended the place with the
+                    # go-back's own move away (VM 115 gate on 65b7a40, 2 Dec: written-after go-back 2, twice go-back 3).
+                    self._named_back(fs, pfd, name, {"path": path, "h": S.lin.get((fs.mnt, hx), hx)}, before)
+                done = True
+            except (OSError, Refuse):
+                self.rep["not_restored"].append({"path": path, "why": HELD_STUCK_WHY})
+            if done:
+                try:
+                    os.unlink(tmp, dir_fd=fs.sfd)
+                except OSError:
+                    pass
+        self.held = {}
+        return back
 
     def mkdir(self, e):
         try:
@@ -5308,6 +5515,8 @@ class Undoer:
                     self.change(fix)
                 return
             raise Refuse("something else is there now")
+        if self._take_back_held(e, pfd, name):
+            return
         fs = fs_by_mnt(e["fs"])
         k = e.get("k", "f")
         if k == "l":
@@ -5340,6 +5549,7 @@ class Undoer:
             # bookmark's bytes whatever is written to the put-back file afterwards.
             done = False
             later = None
+            before = self._names_now(fs, pfd, name)
             if e.get("linked"):
                 fd = opath(fs, fs.tag + bytes.fromhex(e["h"]))
                 if fd is not None:
@@ -5357,6 +5567,8 @@ class Undoer:
                 except FileNotFoundError:
                     raise Refuse(self.gone_msg(e))
             if done:
+                # a name given to a file already held: its create line, as the copy route's event writes one
+                self._named_back(fs, pfd, name, e, before)
                 if e.get("drift"):
                     # The file held for this name is the very file that was deleted, and it was written in place
                     # after the last state the diary has for it (size / modified-time moved, no line was written and
@@ -5384,7 +5596,8 @@ class Undoer:
         if twin is not None:
             # another name of this same file was put back a moment ago: this name goes to that very file
             fd = opath(fs, twin)
-            if fd is not None:
+            if fd is not None and not self._twin_moved_on(e, fd):
+                done = False
                 try:
                     X.linkat_fd(fd, pfd, name)
                     done = True
@@ -5398,6 +5611,8 @@ class Undoer:
                     if e.get("stale"):
                         raise Notice(STALE_WHY)
                     return
+            elif fd is not None:
+                os.close(fd)
         tmp = fs.tmp()
         fd = os.open(tmp, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=fs.sfd)
         try:
@@ -5422,7 +5637,19 @@ class Undoer:
                     except OSError:
                         pass
                 if not ok:
-                    X.copy_file(src, fd, sst.st_size)
+                    held = e["path"] in self.held      # its place holds a file set aside: it gets its name back
+                    if held:
+                        need, free = X.need_bytes(sst), fs.free()
+                        if need > free:                # said before a byte is written, with the preview's numbers
+                            os.close(src)
+                            raise Refuse(HELD_ROOM_WHY % room_pair(need, free))
+                    try:
+                        X.copy_file(src, fd, sst.st_size)
+                    except OSError as ex:
+                        if not held or ex.errno not in (errno.ENOSPC, errno.EDQUOT):
+                            raise
+                        os.close(src)
+                        raise Refuse(HELD_ROOM_WHY % room_pair(X.need_bytes(sst), fs.free()))
             p = "/proc/self/fd/%d" % fd
             set_meta(fd, meta, e.get("x"), p)
             if e.get("mt"):
@@ -5474,10 +5701,80 @@ class Undoer:
     def _reborn(self, fs, pfd, name, e):
         try:
             nh = X.handle_of(path=name, dirfd=pfd)
+            if nh.hex() == e["h"]:
+                # The line's own file (go-back 2's delete line of the file it set aside, met again by go-back 3): it is
+                # not its own ancestor.  Mapped to itself, root_of lost the bookmark's file behind it, the older line
+                # of the same go-back found "a different file" set aside, and a new 4 GB copy was written for a file
+                # already right (gate nameback2, 2 Dec: every case C go-back 3, 26 to 50 s on the events thread).
+                return
             S.reborn[fs.tag + nh] = e["h"]
             S.lin[(fs.mnt, nh.hex())] = e["h"]
         except OSError:
             pass
+
+    @staticmethod
+    def _twin_moved_on(e, fd):
+        """The file this go-back already gave the line's file a name (alive) is the same file by lineage, but its bytes
+        moved on after the line: a write came between (VM 115 gate nameback3 on d339575, 2 Dec, written-after: go-back
+        3 gave go-back 2's file its name back from go-back 2's delete line, took it away again for an older create
+        line, and the bookmark's delete line then linked big.bin to that same file, 4,296,015,872 bytes with the
+        appended MiB, \"restored 1, 0 bytes\" in 0.08 s, while the preview counted the 4 GiB copy).  Such a file is no
+        twin of this line: the line's kept bytes are written as for any delete line, as the preview counts them."""
+        if e.get("k", "f") != "f" or e.get("size") is None:
+            return False
+        try:
+            st = os.fstat(fd)
+        except OSError:
+            return False
+        if not stat.S_ISREG(st.st_mode):
+            return False
+        return st.st_size != e["size"] or bool(e.get("mt") and not mt_equal(st.st_mtime_ns, e["mt"]))
+
+    @staticmethod
+    def _names_now(fs, pfd, name):
+        """What S.names holds for this place before a name is given back to a file already held (_named_back)."""
+        try:
+            return S.names.get((fs.tag + X.handle_of(fd=pfd), name))
+        except OSError:
+            return None
+
+    def _named_back(self, fs, pfd, name, e, before):
+        """A name given back to a file this go-back already holds (the file set aside, the same file alive under
+        another name, the store's kept file, a file left as it is now by unhold): the create line the copy route gets
+        from its event (ScriptKitty's own, link true, this go-back's id).  On VM 115 (1 Dec, run2-aae.txt) go-back 2
+        gave big.bin its name back and no create line came after it, so go-back 3 to the same bookmark refused
+        "something else is at the old place now".  The line is queued here and written by nameback_flush once the
+        go-back's own deletes and renames are in the diary, so it is the place's last word (gate on 65b7a40, 2 Dec:
+        written at once, it came before them).  Its create event is let go while the line waits (on_create), so it is
+        written once.  When the event came first and wrote the line (S.names changed to this file since `before`),
+        nothing is queued."""
+        try:
+            nh = X.handle_of(path=name, dirfd=pfd)
+            D = fs.tag + X.handle_of(fd=pfd)
+            st = os.stat(name, dir_fd=pfd, follow_symlinks=False)
+        except OSError:
+            return
+        hk = fs.tag + nh
+        if before != hk and S.names.get((D, name)) == hk:
+            return                                       # its own event came first and wrote the line
+        hx = nh.hex()
+        re = S.reborn.pop(hk, None)
+        if re == hx:
+            re = None
+        if re is None and hx != e["h"]:
+            re = e["h"]
+        if re is None:
+            re = S.lin.get((fs.mnt, hx))     # the line's own file: what it came from stays as it is (_reborn)
+            if re == hx:
+                re = None
+        if re:
+            S.lin[(fs.mnt, hx)] = re
+        S.files[hk] = meta_of(st)
+        NB_PENDING[(D, name)] = (fs, hk, e["path"], dict(fs=fs.mnt, h=hx, re=re, link=True, uid=st.st_uid,
+                                                         pm=dir_seen(fs, D)))
+        if nameback_debug():
+            log("nameback: create line queued by the go-back: path %s h %s go-back %s (the place held %s)"
+                % (e["path"], hx, S.cur_undo, "this file" if before == hk else (before[1:].hex() if before else None)))
 
     def no_takeback(self, path):
         """Put back with no copy of how it was just before (no room): this go-back cannot be taken back for it."""
@@ -5826,6 +6123,30 @@ class DryUndoer(Undoer):
             return None, None
         return Undoer.look(self, pfd, rn)
 
+    def _take_back_held(self, e, d, name):
+        """As Undoer._take_back_held, in the picture: the file set aside is the line's own and holds its state, so
+        the place holds it again, as it is on the disk now; no room is counted for it."""
+        h = self.held.get(e["path"])
+        if h is None or not self.same(e, h[2]) or not self._holds_line(e, h[1]):
+            return False
+        del self.held[e["path"]]
+        self.v[e["path"]] = {"k": "real", "at": h[0]}
+        self.rep["restored"] += 1
+        self.rep["bytes"] += e.get("size") or 0
+        self.touched.add(e["path"])
+        self.tb[e["path"]] = e.get("size") or 0
+        return True
+
+    def unhold(self):
+        """As Undoer.unhold, in the picture: a file still set aside whose place ends empty is there again."""
+        back = []
+        for path, (at, st, hx) in list(self.held.items()):
+            if self.state(path)[0] == "gone":
+                self.v[path] = {"k": "real", "at": at}
+                back.append(path)
+        self.held = {}
+        return back
+
     def may(self, d, then, now=None):
         uid, gids = self.cred
         if uid == 0:
@@ -5892,7 +6213,7 @@ class DryUndoer(Undoer):
         finally:
             os.close(fd)
 
-    def _room(self, fs, obj, n):
+    def _room(self, fs, obj, n, held=False):
         """Would the go-back have room to write this deleted file back?  On a disk that cannot clone (ext4 for one) a
         put-back of a deleted file is a new file written from the kept copy, so it needs room; on a full disk the
         go-back puts nothing back for it and names it, "the disk is full".  The room each such file takes is counted
@@ -5915,7 +6236,8 @@ class DryUndoer(Undoer):
         free = fs.free() + self.freed.get(fs.mnt, 0)
         had = self.need.get(fs.mnt, 0)
         if had + need > free:
-            why = (ROOM_MAYBE_WHY if fs.mnt in self.shrunk else ROOM_UNSURE_WHY if fs.mnt in self.unsure else ROOM_WHY)
+            why = (ROOM_MAYBE_WHY if fs.mnt in self.shrunk else ROOM_UNSURE_WHY if fs.mnt in self.unsure
+                   else HELD_ROOM_WHY if held else ROOM_WHY)
             raise Refuse(why % room_pair(need, free - had))
         self.need[fs.mnt] = had + need
 
@@ -6049,7 +6371,11 @@ class DryUndoer(Undoer):
             raise Refuse("a different thing is there now")
         s = self.state(e["path"])
         if s[0] == "real":
-            self._gave_back(st)                # the go-back unlinks it: its room is free for the put-backs after it
+            if e.get("n") in self.hold and stat.S_ISREG(st.st_mode):
+                self.held[e["path"]] = (s[1], st, hx)   # set aside, not unlinked: its room stays taken (_set_aside)
+            else:
+                self._gave_back(st)            # the go-back unlinks it: its room is free for the put-backs after it
+        self._uncount(e["path"])
         self.took[e["path"]] = s[1] if s[0] == "real" else None
         self.v[e["path"]] = None
         self.rep["removed"] += 1
@@ -6103,6 +6429,8 @@ class DryUndoer(Undoer):
                     self.change(fix)
                 return
             raise Refuse("something else is there now")
+        if self._take_back_held(e, d, name):
+            return
         fs = fs_by_mnt(e["fs"])
         k = e.get("k", "f")
         if k in ("l", "o"):
@@ -6154,7 +6482,7 @@ class DryUndoer(Undoer):
             except OSError:
                 pass
         sha, n = self._sha_obj(fs, obj, e)
-        self._room(fs, obj, n)                 # a new file is written: is there room for it on this disk?
+        self._room(fs, obj, n, e["path"] in self.held)     # a new file is written: is there room on this disk?
         self._put(e, "file", meta, sha, n)
         self.alive[root] = True
         self.shas[root] = (sha, n)
@@ -6921,13 +7249,20 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
             if x.get("link") and x.get("w") == SELF_ID:
                 own_made.setdefault(k_, []).append(x)
     swap = {}                                  # such a create line's number -> its place
+    # Set aside (Undoer._set_aside) is wider than swap: a go-back's own file is held whenever an older delete line here
+    # puts its place back, even when the same file had another name in this stretch.  Case C relink (Pi check,
+    # 1 Dec): keep.bin and big.bin one file, go-back 1 gave big.bin its name back from keep.bin and took
+    # keep.bin away; go-back 2 to the same moment took big.bin away unheld (two names, so no swap), the file was gone,
+    # and the put-back wrote a new copy and named big.bin "the disk is full".  Held, it is given its name back.
+    aside = {}                                 # create line's number -> its place, for every file set aside
     for k_, lst in own_made.items():
-        if len(names_of[k_]) != 1:
-            continue
         for x in lst:
             if any(y["op"] == "delete" and y.get("path") == x.get("path") and y["n"] < x["n"] for y in ents):
-                swap[x["n"]] = x.get("path")
+                aside[x["n"]] = x.get("path")
+                if len(names_of[k_]) == 1:
+                    swap[x["n"]] = x.get("path")
     swapped = {(x.get("fs"), x["h"]) for x in ents if x["n"] in swap}
+    U.hold = set(aside)                        # their files are set aside, never lost (Undoer._set_aside)
     # A file changed many times is put back ONCE, from the oldest before-picture that is still kept, not once
     # per change (thirty saves of a big log would otherwise be thirty full copies there and thirty back).
     skip, short, done, per = set(), {}, set(), {}
@@ -7329,12 +7664,20 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
             except (Refuse, OSError) as ex:
                 fail_row(e, str(ex) if isinstance(ex, Notice) else why)
         # Taking a go-back's own file away to put its place back from an older line is one put-back, not a removal too.
-        for n_, p_ in swap.items():
+        for n_, p_ in aside.items():
             if n_ in done and okpath.get(p_, n_) < n_ and rep.get("removed"):
                 rep["removed"] -= 1
+        for p_ in U.unhold():                  # set aside and its place not put back: left as it is now
+            if rep.get("removed"):
+                rep["removed"] -= 1
+            for x in rep["not_restored"]:
+                if (x.get("path") == p_ and isinstance(x.get("why"), str) and not x["why"].endswith(HELD_LEFT)
+                        and "as it is now" not in x["why"]):
+                    x["why"] += HELD_LEFT
         U.finish()
         U.close()
         drain()
+        nameback_flush()                       # a name given back: its create line after the go-back's own lines
         files_done = S.seq
         if dry:
             # The databases and the services are not walked by the preview: said, never passed over as nothing.
@@ -7495,6 +7838,8 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
             S.spare = set()
             S.undoing = False
             drain()
+            nameback_flush()
+            NB_PENDING.clear()
             S.cur_undo = None
     if hidden:
         rep["not_restored"].append({"path": "(%d more in folders you cannot open)" % hidden if hidden > 1
@@ -8807,6 +9152,8 @@ def drain(bounded=False):
                 pump()
         if S.modhot:
             mod_sweep(force=True)
+    if NB_PENDING:
+        nameback_flush()                       # after the go-back's own lines, never before them
     release_gate()
 
 

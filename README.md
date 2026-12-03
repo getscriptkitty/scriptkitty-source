@@ -137,11 +137,11 @@ is built to stay out of a program's way, and there are known cases where it does
   file's names can fail, and `gzip` and `bzip2` refuse such a file ("has 1 other link") unless given
   `-f`, as does `xz` unless given `-k` or `-f`; `tar` and `rsync -aH` copy it whole. `sk status` says how many files carry one. A new way to keep big files
   on ext4 is designed but not built yet; with it, no file there carries a second name either.
-- Found on 1 Dec, not fixed yet: on ext4, a second go-back to the same time, on a disk with less free
-  room than a big file's size, can take that file out of the folder (it already held the right bytes) and
-  say "the disk is full" (8 of 8 on a test VM, 4 GB file). The kept copy stays; after `sudo sk free` makes
-  room the same go-back puts it back. `sk back TIME --dry-run` says rightly that it will not fit: run it
-  first. Also found then: while the service wrote down its own state, opening a covered file (starting
+- Fixed 3 Dec: on ext4, a second go-back to the same time, on a disk with less free room than a big
+  file's size, could take that file out of the folder (it already held the right bytes) and say "the disk
+  is full" (8 of 8 on a test VM, 4 GB file, 1 Dec). Now it gives the file its name back without a copy
+  (11 of 11 on a test VM, under 0.4 s); a file changed after the first go-back gets the bookmark's bytes
+  from the kept copy (3 of 3). Also found on 1 Dec: while the service wrote down its own state, opening a covered file (starting
   `python3`, or `sk` itself) waited 5 to 22 s on a slow test VM disk with a 4 GB file being kept. Since
   2 Dec the state is written down beside that work: in a save, `python3` started in 0.016 s in the middle;
   one start in 1,578 took 0.5 s, cause not yet found.
