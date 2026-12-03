@@ -23,7 +23,7 @@ Two tiny forked processes outside kill the service if it stops answering.
 import subprocess
 subprocess._USE_VFORK = False          # Python would otherwise start programs while holding its global lock,
 subprocess._USE_POSIX_SPAWN = False    # and the child's first open would wait for us forever (measured: probe run 1)
-import base64, bisect, collections, errno, fcntl, hashlib, heapq, itertools, json, marshal, os, queue, re, shlex, select, shutil, signal, socket, stat, struct, sys, threading, time, traceback
+import base64, bisect, collections, errno, fcntl, gc, hashlib, heapq, itertools, json, marshal, os, queue, re, shlex, select, shutil, signal, socket, stat, struct, sys, threading, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 try:
     import tomllib
@@ -4830,12 +4830,7 @@ def sync_mounts():
             except Exception:
                 log("could not read what was remembered about %s:" % mnt, traceback.format_exc())
         if S.jfd >= 0:
-            try:
-                swept = sweep_store(fs)
-                if swept:
-                    log("cleared %d leftover store files on %s" % (swept, mnt))
-            except Exception:          # tidying is optional; starting is not
-                log("could not tidy the store on %s:" % mnt, traceback.format_exc())
+            tidy_store(fs, mnt)
         S.by_dev[fs.dev] = fs
         S.by_fsid[fs.fsid] = fs
         X.fanotify_mark(PERM_FD, X.FAN_MARK_ADD | X.FAN_MARK_FILESYSTEM, X.FAN_OPEN_PERM | X.FAN_ONDIR, mnt)
@@ -8548,8 +8543,10 @@ def untrack(fs):
             % (fs.mnt, n, "" if not left else "; %d stay (no clone could be made of those files)" % left))
 
 
-def sweep_store(fs):
-    """Runs before this disk is watched, so nothing else is touching its store yet."""
+def sweep_store(fs, gone=None):
+    """Runs before this disk is watched, so nothing else is touching its store yet.
+
+    gone: a list to add each removed store name to (kind/xx/name), for the SK_DEBUG_NAMEBACK log line."""
     refs = {o for m, o in refs_of(read_journal()) if m == fs.mnt}
     # copies of things we knew when we were last running stay until gap_pass has compared: a thing removed while
     # we were not running has no diary line yet, and its copy here is the only way back
@@ -8570,9 +8567,26 @@ def sweep_store(fs):
                         continue               # the file it tracks is alive
                     os.unlink(d + "/" + nm, dir_fd=fs.sfd)
                     n += 1
+                    if gone is not None:
+                        gone.append(d + "/" + nm)
                 except OSError:
                     pass
     return n
+
+
+def tidy_store(fs, mnt):
+    """At start, before this disk is watched: clears store files nothing refers to any more, and says so."""
+    try:
+        gone = [] if nameback_debug() else None
+        swept = sweep_store(fs, gone)
+        if swept:
+            log("cleared %d leftover store files on %s" % (swept, mnt))
+        if gone:
+            # SK_DEBUG_NAMEBACK=1: which store files those were, so a VM run can say what the sweep took
+            log("nameback: sweep on %s removed: %s" % (mnt, " ".join(gone)))
+    except Exception:          # tidying is optional; starting is not
+        log("could not tidy the store on %s:" % mnt, traceback.format_exc())
+    return None
 
 
 EXP_CAP = [None]                     # while expire writes the diary again: the newest line known to be on the disk in the new one
@@ -11199,6 +11213,15 @@ def main():
     for fs in S.fss:
         fs.old = None
     S.oldstate = None
+    # The startup walk built the name maps (millions of objects on a big disk) and they live as long as we do.
+    # Left to the cyclic collector, each full pass walks all of them while holding the global lock: measured as a
+    # pause on the events thread during a go-back's big copy, long enough for the watchdog.  One collect now drops
+    # what the walk and the remembered state left behind; freeze moves the rest out of the collector's sight.
+    # Disks taken up later (mount_watch) are not frozen; their objects are collected as usual.
+    t0 = time.time()
+    gc.collect()
+    gc.freeze()
+    log("startup objects set aside from the collector: %d (%.1f s)" % (gc.get_freeze_count(), time.time() - t0))
     if adapters:
         try:
             adapters.KEEP_HOURS = lambda: CFG["keep_hours"]
