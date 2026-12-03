@@ -166,11 +166,13 @@ is built to stay out of a program's way, and there are known cases where it does
   risk. On 3 Dec, on an ext4 test VM, 63 files were changed after a bookmark and the power was cut 0.04 to 16 s after
   the last change: on the code as it was that morning the go-back said it worked but left files wrong in 9 of 14 runs (3 to 62
   files each, none named); in 4 more it named some of the wrong files but not all; 1 came back right. A first fix did
-  not stop it. Later on 3 Dec, 14 more runs on the current code (which now writes its note of each change to the
-  disk before it acts on it; power cut 0.4 to 6.5 s after the last change): better, not fixed. The go-back said it
+  not stop it. Later on 3 Dec, 14 more runs on a build that writes its note of each change to the
+  disk before it acts on it (power cut 0.4 to 6.5 s after the last change): better, not fixed. The go-back said it
   worked but left files wrong in 4 of 14 (5 to 7 files each, none named); it named every wrong file in 2, some in 5;
-  3 came back right. Until it is fixed: after a power cut, do not trust a go-back to a bookmark from just before it; check
-  the files it put back.
+  3 came back right. A further fix that day checks each kept copy before a go-back puts it back and names one
+  that did not survive the power cut: in 14 more runs it said it worked but left 5 files wrong in 1 (none named); it
+  named every wrong file in 3, some in 4; 6 came back right. Until it is fixed: after a power cut, do not trust a
+  go-back to a bookmark from just before it; check the files it put back.
 - On btrfs and xfs a big file that is deleted while a program is still writing it, or in the
   moment before the service has looked at it again after a change, comes back as it was when
   the service last looked; the undo says so ("it came back as it was when last saved; a later

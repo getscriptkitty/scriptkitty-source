@@ -257,7 +257,7 @@ class StateLog:
         self.on, self.buf, self.fd, self.lock = False, [], -1, threading.Lock()
         self.resnap, self.size, self.at = False, 0, 0.0
         self.tee, self.tsize = -1, 0
-        self.held = {}                             # (map, key) -> (the newest diary line at the time, the change)
+        self.held = {}                             # (map, key) -> (the newest diary line at the time, the change, when held)
         self.seen = -1                             # JSYNC[1] when held was last gone through
 
     def flush(self, held_only=False):
@@ -267,25 +267,37 @@ class StateLog:
         if (self.fd < 0 and self.tee < 0) or not (self.held or (self.buf and not held_only)):
             return
         with self.lock:
-            chunk = []
+            chunk, now = [], round(time.time(), 3)
             if not held_only:
                 n = len(self.buf)
                 chunk = self.buf[:n]
                 del self.buf[:n]
             done = JSYNC[1]
+            line = S.seq                           # the newest line written: every change in buf is covered by it
+            cover, at = (line, now) if chunk else (-1, None)
             if chunk and done < JSYNC[0]:
-                line = S.seq                       # the newest line written: every change in chunk is covered by it
                 for rec in chunk:
-                    self.held[rec[:2]] = (line, rec)   # (map, key): a later change of the same entry replaces it
-                chunk = []
+                    self.held[rec[:2]] = (line, rec, now)   # (map, key): a later change of the same entry replaces it
+                chunk, cover, at = [], -1, None
             if self.held and done != self.seen:
                 # A change is held with a line newer than JSYNC[1] at that moment, so it can only come due when
                 # JSYNC[1] moves: held is gone through once per move, not once per diary line (a flood writes many).
                 self.seen = done
                 due = [k for k, v in self.held.items() if v[0] <= done]
-                chunk = [self.held.pop(k)[1] for k in due] + chunk
+                out = [self.held.pop(k) for k in due]
+                if out:
+                    cover = max(cover, max(v[0] for v in out))
+                    at = max([v[2] for v in out] + ([at] if at is not None else []))
+                chunk = [v[1] for v in out] + chunk
             if not chunk:
                 return
+            # The chunk opens with the diary number its records are covered by (each record's own line, never S.seq
+            # at this moment: a held change came due for an older line) and when the newest of them was taken from
+            # buf.  A start after a power cut applies no chunk past the diary's own durable end (load_state), so what
+            # is remembered never leads the diary (power-cut gate, 3 Dec), and the time tells a remembered picture
+            # made after the last record applied (pic_vouched).  A reader that does not know the record passes over
+            # it (no map has that name).
+            chunk = [("@n", cover, at)] + chunk
             try:
                 data = marshal.dumps(chunk)
                 rec = struct.pack("<I", len(data)) + data
@@ -575,7 +587,11 @@ class FS:
         self.tmp_clear()
         self.cow = self._probe_clone()
         self.pack_n, self.pack_fd, self.pack_off = None, None, 0
+        self.pack_old = None             # the pack closed at the turn of the hour, until packs_sync has written it out
         self.pack_lock = threading.Lock()
+        self.pack_w = 0                  # records appended in this run (pack_put), and how many of them are known to be
+        self.pack_done = 0               # written out: packs_sync skips its fdatasync when the two agree (packs_written)
+        self.pack_cuts = self._load_cuts()  # hour -> [(was, to)]: stretches of a pack lost in a power cut (_pack_reopen)
         self.tmpn = 0
         v = os.statvfs(mnt)
         self.size = v.f_blocks * v.f_frsize
@@ -721,31 +737,105 @@ class FS:
                 pass
 
     def pack_put(self, data):
+        # the record's check is taken from the bytes in hand, before they go anywhere (pack_rec, kept_vouch)
+        h = pack_hash(data) if data else None
         with self.pack_lock:
             n = int(time.time()) // 3600
             if n != self.pack_n:
-                if self.pack_fd is not None:
-                    os.close(self.pack_fd)
+                if getattr(self, "pack_old", None) is not None:
+                    os.close(self.pack_old)   # an hour on and never asked for: the 2 s flush's syncfs wrote it out
+                self.pack_old = self.pack_fd  # written out by packs_sync before the next diary fsync, then closed
                 self.pack_n = n
                 self.pack_fd = os.open("packs/%d.pack" % n, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600, dir_fd=self.sfd)
                 self.pack_off = os.fstat(self.pack_fd).st_size
+                if hasattr(self, "_pack_reopen"):   # the checks' made-up disks borrow pack_put alone
+                    self._pack_reopen(n)
             if data:
                 self.pack_off = off = os.fstat(self.pack_fd).st_size     # a short write on a full disk moved the end
                 self.write_all(self.pack_fd, data)
+                self.pack_w = getattr(self, "pack_w", 0) + 1
             else:
                 off = self.pack_off
             self.pack_off = off + len(data)
-            return "P%d.%d.%d" % (n, off, len(data))
+            if h is None:
+                return "P%d.%d.%d" % (n, off, len(data))
+            return "P%d.%d.%d.%s" % (n, off, len(data), h)
 
     def pack_get(self, pid):
-        n, off, ln = pid[1:].split(".")
-        if int(ln) == 0:
+        n, off, ln, _h = pack_rec(pid)
+        if ln == 0:
             return b""
         fd = os.open("packs/%s.pack" % n, os.O_RDONLY, dir_fd=self.sfd)
         try:
-            return os.pread(fd, int(ln), int(off))
+            return os.pread(fd, ln, off)
         finally:
             os.close(fd)
+
+    def pack_end(self, n):
+        """Bytes in hour n's pack file as the disk holds it now (FileNotFoundError when it is gone).  A stat only."""
+        return os.stat("packs/%s.pack" % n, dir_fd=self.sfd).st_size
+
+    def _load_cuts(self):
+        """packs/<hour>.cut, one "was to" line per stretch _pack_reopen found lost: hour (as text) -> [(was, to)]."""
+        out = {}
+        try:
+            names = os.listdir(self.root + "/packs")
+        except OSError:
+            return out
+        for x in names:
+            if not x.endswith(".cut"):
+                continue
+            try:
+                with open(self.root + "/packs/" + x, "rb") as f:
+                    for line in f:
+                        try:
+                            a, b = line.split()
+                            out.setdefault(x[:-4], []).append((int(a), int(b)))
+                        except ValueError:
+                            pass
+            except OSError:
+                pass
+        return out
+
+    def _pack_reopen(self, n):
+        """Hour n's pack is opened for the first time in this run.  When a line of the diary, or the remembered maps,
+        name records in it ending past where the file ends now (a power cut took the pack's tail and the lines that
+        point there survived), no new record may be written over that stretch: an old line would then point at another
+        file's bytes, and kept_vouch, which only compares ends, would vouch for them (pcbase control on main 659ca46,
+        3 Dec: 4 of the wrong files, the A-reused shape).  The stretch is written down for good first (packs/<n>.cut,
+        fsync'd), then the file is grown over it (a hole: no room taken), so new records start past every old one, and
+        kept_vouch names any record that overlaps it.  Once per pack per start, and only after a stop that lost bytes."""
+        v = PACK_V.pop((self.mnt, n), 0)
+        was = self.pack_off
+        if v <= was:
+            return
+        self._cut_write(n, was, v)
+        os.ftruncate(self.pack_fd, v)
+        os.fsync(self.pack_fd)
+        self.pack_off = v
+        log("pack %d ended at byte %d where the diary names records up to byte %d (lost when the system stopped): "
+            "that stretch is written down as lost, and new records start after it" % (n, was, v))
+
+    def _cut_write(self, n, was, to):
+        fd = os.open("packs/%d.cut" % n, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600, dir_fd=self.sfd)
+        try:
+            self.write_all(fd, b"%d %d\n" % (was, to))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        dfd = os.open("packs", os.O_RDONLY | os.O_DIRECTORY, dir_fd=self.sfd)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+        self.pack_cuts.setdefault(str(n), []).append((was, to))
+
+    def pack_cut_hit(self, pk, off, ln):
+        """(was, to) of a stretch lost in a power cut that the record P<pk>.<off>.<ln> overlaps, else None."""
+        for was, to in getattr(self, "pack_cuts", {}).get(str(pk), ()):
+            if off < to and off + ln > was:
+                return (was, to)
+        return None
 
 
 def cur_name(hx):
@@ -771,6 +861,213 @@ def obj_path(obj):
     return None
 
 
+def pack_rec(pid):
+    """A pack record, "P<hour>.<offset>.<length>" or, written since 3 Dec, "P<hour>.<offset>.<length>.<check>" ->
+    (hour as text, offset, length, check or None).  ValueError for anything else."""
+    parts = pid[1:].split(".")
+    if len(parts) not in (3, 4):
+        raise ValueError("not a pack record: %r" % pid)
+    return parts[0], int(parts[1]), int(parts[2]), (parts[3] if len(parts) == 4 else None)
+
+
+def pack_hash(data):
+    """The check a pack record carries: 8 bytes of blake2b over the record's bytes, as 16 hex letters."""
+    return hashlib.blake2b(data, digest_size=8).hexdigest()
+
+
+def pack_bytes_why(data, h):
+    """The bytes read back for a record (already its full length) against the check it carries.  None when they can
+    be vouched for, else the words for the file's row.  A record from before records carried a check (an older diary
+    or remembered map, until expire carries it forward or drops it) is vouched for by its length alone, unless every
+    byte reads as zero: that is the shape a power cut leaves (vouch gate 3 Dec, fix-pw2-1 chg.txt), and a small file
+    of nothing but zeros is rare enough to be named rather than put back on a guess."""
+    zeros = bool(data) and not data.strip(b"\0")
+    if h is not None:
+        if pack_hash(data) == h:
+            return None
+        return SHORT_WHY % ("its bytes are not the ones that were kept%s" % (": they read as zeros" if zeros else ""))
+    if zeros:
+        return SHORT_WHY % "its bytes read as zeros, and its record is from before kept copies carried a check"
+    return None
+
+# What the diary and the remembered maps name of each pack at this start: (disk, hour) -> the end of the furthest
+# record any of them points at.  FS._pack_reopen grows a pack that ends short of it, so that no new record lands on
+# bytes an old line still names (see there).  Filled by open_diary before any pack is opened.
+PACK_V = {}
+PACK_V_SKIP = ("path", "to", "who", "why", "op", "fs", "h")
+
+
+def pack_v_note(mnt, v):
+    """Fold every pack record ("P<hour>.<offset>.<length>") in v (a string, or lists of them) into PACK_V."""
+    if isinstance(v, str):
+        if v[:1] == "P":
+            try:
+                pk, off, ln, _h = pack_rec(v)
+                k, end = (mnt, int(pk)), off + ln
+            except ValueError:
+                return
+            if end > PACK_V.get(k, 0):
+                PACK_V[k] = end
+    elif isinstance(v, (list, tuple)):
+        for x in v:
+            pack_v_note(mnt, x)
+
+
+def pack_v_state(O):
+    """The remembered maps' small-file records (state.snap and state.log), each under the disk it was kept on."""
+    try:
+        mnts = O.get("mnts") or {}
+        for k, rr in (O["maps"].get("small") or {}).items():
+            m = mnts.get(k[0])
+            if m and rr:
+                pack_v_note(m, rr[0])
+    except (KeyError, TypeError, AttributeError, IndexError):
+        pass
+
+
+# A go-back says it put a file back only from a kept thing it can vouch for (power-cut gate on VM 116, 3 Dec: a change
+# line in the diary reached the disk while the pack bytes it points at did not; the record ended past the pack's end,
+# the go-back wrote what it could read, 0 to 3840 bytes, and ended with 0).  Such a file is named and left as it is.
+SHORT_WHY = ("its kept copy did not survive whole (%s): the system stopped before that copy was on the disk, so "
+             "this go-back cannot vouch for it and leaves the file as it is now")
+
+
+def kept_vouch(fs, obj, want=None):
+    """None when the kept thing obj can be read whole, else the words for the file's row (SHORT_WHY).  A pack record
+    ("P<pack>.<offset>.<length>") must lie inside its pack file, and want, the size the diary line wrote down for it (a
+    change line's bs), must be the record's length: an empty record where the line says the file held bytes is named
+    too.  Then the record's bytes (at most SMALL) are read and held against the check it carries (pack_bytes_why): a
+    record inside its pack whose bytes never reached the disk (vouch gate 3 Dec, fix-pw2-1: the pack's length did, the
+    stretch read as zeros, no .cut) is named too.  A picture ("o:", "s:") must not be shorter than want.  A tracker
+    ("c:") is the live file itself, so its size says nothing here.  A picture that is not there at all is left to the
+    caller (gone_msg says why it went).  Cost: a stat and one read of at most 4 KB per pack record, a stat per
+    picture; the go-back reads the same record again a moment later, from the page cache."""
+    if obj.startswith("P"):
+        try:
+            pk, off, ln, h = pack_rec(obj)
+        except ValueError:
+            return SHORT_WHY % "its record cannot be read"
+        if want is not None and want != ln:
+            return SHORT_WHY % ("the diary says %d bytes and the copy holds %d" % (want, ln))
+        if ln == 0:
+            return None
+        hit = fs.pack_cut_hit(pk, off, ln) if hasattr(fs, "pack_cut_hit") else None
+        if hit:
+            return SHORT_WHY % ("the file that held it lost the stretch from byte %d to byte %d when the system stopped" % hit)
+        end = getattr(fs, "pack_end", None)
+        if end is None and hasattr(fs, "pack_get"):
+            # a disk that keeps its packs some other way than files under packs/ (the checks' made-up disks keep them
+            # in memory): its own pack_get is the only way to the record, so the record is read and its length counted
+            # (Pi run 3 Dec: a stat of packs/ on such a disk named every kept copy as gone)
+            try:
+                data = fs.pack_get(obj)
+            except (OSError, KeyError):
+                return SHORT_WHY % "the file that held it is gone"
+            if len(data) != ln:
+                return SHORT_WHY % ("the copy is %d bytes where its record says %d" % (len(data), ln))
+            return pack_bytes_why(data, h)
+        try:
+            if end is not None:
+                size = end(pk)
+            else:
+                size = os.stat("packs/%s.pack" % pk, dir_fd=fs.sfd).st_size
+        except FileNotFoundError:
+            return SHORT_WHY % "the file that held it is gone"
+        if off + ln > size:
+            return SHORT_WHY % ("it ends at byte %d of a file %d bytes long" % (off + ln, size))
+        try:
+            data = fs.pack_get(obj)
+        except OSError:
+            return SHORT_WHY % "the file that held it is gone"
+        if len(data) != ln:
+            return SHORT_WHY % ("the copy is %d bytes where its record says %d" % (len(data), ln))
+        return pack_bytes_why(data, h)
+    p = obj_path(obj)
+    if p is None or want is None or obj.startswith("c:"):
+        return None
+    try:
+        size = os.stat(p, dir_fd=fs.sfd, follow_symlinks=False).st_size
+    except FileNotFoundError:
+        return None
+    if size < want:
+        return SHORT_WHY % ("the diary says %d bytes and the copy is %d" % (want, size))
+    return None
+
+
+# A picture remembered from before a stop, but made after the last record the start could apply (the record of it was
+# lost with the diary's tail in a power cut): what it holds is not what the remembered record says, so a line written
+# from it is marked nv and a go-back names the file instead of putting those bytes back (power-cut gate, 3 Dec, fix-pw-14:
+# c13/c18 came back with the new bytes and the go-back ended 0).
+NOVOUCH_WHY = ("its kept copy was made after the last thing written down about it before the system stopped, so this "
+               "go-back cannot vouch for it and leaves the file as it is now")
+
+
+def nv_why(e):
+    return NOVOUCH_WHY if e.get("nv") else None
+
+
+def pic_vouched(pst):
+    """Is a remembered picture (its stat) the one the remembered state describes?  Only if it was made no later than
+    the last state record the start applied (S.state_t; None: the log carries no times, nothing is said)."""
+    return S.state_t is None or pst.st_ctime <= S.state_t + 0.05
+
+
+def packs_sync():
+    """The pack records written so far reach the disk (fdatasync of each disk's open pack, and of the one closed at
+    the last turn of the hour).  jsync_now calls it before the diary's fsync, wherever that runs (state_write, the
+    "syncfs" thread, flush_loop): a diary line made durable must not point past its pack's durable end (power-cut gate,
+    3 Dec: fsync'd change lines pointed past their pack's end).  Never on the events thread.  Cheap: only the records
+    appended since the last one are written.  The write-out runs outside pack_lock, through a dup, so pack_put on
+    the events thread never waits behind a slow disk for it.  A disk with no record appended since its packs were last
+    known written out (here, or by a syncfs: packs_written) gets no fdatasync at all: on ext4 data=ordered one can
+    commit the running transaction with every file's dirty data in it, and the gated build paid one per 2 s flush on
+    top of the diary's fsync and the syncfs (vouch gate 3 Dec: 1 MiB opens slower while dd writes)."""
+    st = getattr(S, "stats", None)
+    for f in list(S.fss):
+        lock = getattr(f, "pack_lock", None)
+        if lock is None:
+            continue
+        fds = []
+        with lock:
+            old = getattr(f, "pack_old", None)
+            if old is not None:
+                f.pack_old = None
+                fds.append(old)                # ours now: closed below
+            w = getattr(f, "pack_w", 0)
+            pfd = getattr(f, "pack_fd", None)
+            if pfd is not None and w != getattr(f, "pack_done", 0):
+                try:
+                    fds.append(os.dup(pfd))    # pack_put may close pfd at the hour's turn meanwhile
+                except OSError:
+                    pass
+        if not fds:
+            if st is not None:
+                st["pack_sync_skipped"] += 1
+            continue
+        t0, whole = time.monotonic(), True
+        for fd in fds:
+            try:
+                os.fdatasync(fd)
+            except OSError:
+                whole = False
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if st is not None:
+            st["pack_syncs"] += 1
+            st["pack_sync_ms"] += int((time.monotonic() - t0) * 1000)
+        if whole:
+            packs_written(f, w)
+
+
+def packs_written(f, w):
+    """The first w records appended to this disk's packs are on the disk (packs_sync, or a syncfs begun after they
+    were written: w is read before the syncfs starts)."""
+    if w > getattr(f, "pack_done", 0):
+        f.pack_done = w
+
+
 class State:
     def __init__(self):
         self.fss, self.by_dev, self.by_fsid = [], {}, {}
@@ -783,6 +1080,10 @@ class State:
         self.xat, self.sym, self.rdev = kept("xat"), kept("sym"), kept("rdev")
         self.oldstate, self.old_done = None, None        # what the maps held when we were last running (start-up only)
         self.gap_new, self.gap_moved, self.gap_changed = [], [], []
+        self.gap_nobefore = []                # (disk, path, id, stat): changed while off, nothing of before held
+        self.dlast, self.dlast_t = 0, 0.0      # the diary's last whole line at the start: its number and time
+        self.state_t = None                   # the time of the last state record the start applied (pic_vouched)
+        self.novouch = set()                  # remembered pictures made after that record: their lines say nv
         self.gapclamp = None                  # (from, to) while gap_pass writes its lines: their times stay inside
         self.born, self.young, self.stale, self.nohold = set(), {}, set(), set()
         self.swapf = {}                       # files carrying a swap header where copies are clones: never pictured (2.14)
@@ -1952,7 +2253,10 @@ def _settle(fs, path, hk, fd, st, who, fresh=False, since=None, mid=False):
             if srec is not None:
                 S.small.pop(hk, None)           # big, with a big picture: a small one is of no use from here on
                 srec = None
-            if sh[0] == size and (files_equal(fs, hk, shd_name(hx), size) if size <= CMP_MAX else sh == cur):
+            # a remembered picture made after the last record of it (pic_vouched) may hold the new bytes: never taken as
+            # "not changed"; its line is written, marked nv, and a go-back names the file
+            if hk not in S.novouch and sh[0] == size and (files_equal(fs, hk, shd_name(hx), size) if size <= CMP_MAX
+                                                          else sh == cur):
                 if sh != cur:
                     S.shadow[hk] = cur
                 S.born.discard(hk)
@@ -2035,6 +2339,10 @@ def _settle(fs, path, hk, fd, st, who, fresh=False, since=None, mid=False):
         live = True
     if pn is not None and before is not None:
         kw["pn"] = pn                           # the picture in "before" was finished at this diary number (run_undo)
+    if hk in S.novouch:
+        S.novouch.discard(hk)
+        if before is not None and not making:
+            kw["nv"] = 1                        # the remembered picture came after the last record of it (pic_vouched)
     e = journal("change", path, who, t=ev_t(st), fs=fs.mnt, h=hx, before=before, bs=bsize,
                 bm=bm, size=size, uid=st.st_uid, lost=(before is None), live=live, **kw)
     if making:
@@ -3266,7 +3574,8 @@ def name_gone(fs, D, name, hk, who, how="delete"):
         meta = (tr.st_mode, tr.st_uid, tr.st_gid)
     elif hk in S.shadow and snap != "small":
         sh = S.shadow[hk]
-        kw.update(obj="s:" + hx, size=sh[0], mt=sh[1], stale=(hk in S.stale or hk in S.wopen or hk in S.wnew))
+        kw.update(obj="s:" + hx, size=sh[0], mt=sh[1], stale=(hk in S.stale or hk in S.wopen or hk in S.wnew),
+                  nv=1 if hk in S.novouch else None)
     elif hk in S.small:
         r = S.small[hk]
         kw.update(obj=r[0], size=r[1], mt=r[2], stale=(hk in S.stale or hk in S.wopen or hk in S.wnew))
@@ -3768,15 +4077,24 @@ def state_write(fs0, data, lg, t0, why_inline=None):
         STATE_IDLE.set()
 
 
-def load_state(fs0):
+def load_state(fs0, upto=None):
     """-> what the maps held when we were last running (the full write-down plus every change noted after it),
-    or None when there is nothing we can trust."""
+    or None when there is nothing we can trust.  upto: the diary's last whole line at this start.  A power cut can
+    leave the state files ahead of the diary (the kernel writes them out in its own order): no chunk past upto is
+    applied, and a write-down past it is not trusted at all, so what is remembered never says more than the diary
+    (power-cut gate, 3 Dec: R1 broke in 7 runs, state.log name records with no diary line).  "at": the time of the
+    last record applied (None when the log carries no times), for pic_vouched."""
     try:
         with open(fs0.root + "/state.snap", "rb") as f:
             snap = marshal.loads(f.read())
         if not isinstance(snap, dict) or snap.get("v") != STATE_V:
             return None
+        if upto is not None and snap.get("seq", 0) > upto:
+            log("the list of what existed was written after the diary's last line (%s > %s); not used"
+                % (snap.get("seq"), upto))
+            return None
         maps, n, first = snap["maps"], 0, True
+        at, cut = snap.get("t"), 0
         with open(fs0.root + "/state.log", "rb") as f:
             while True:
                 h = f.read(4)
@@ -3795,6 +4113,13 @@ def load_state(fs0):
                     if chunk != [("id", snap["id"])]:
                         break                           # the log of an older write-down: the write-down alone stands
                     continue
+                if chunk and chunk[0][0] == "@n":
+                    if upto is not None and chunk[0][1] > upto:
+                        cut = 1
+                        break                           # its diary lines did not reach the disk: nor does this
+                    at = chunk[0][2]
+                else:
+                    at = None                           # a log from before the times: nothing said of pictures
                 for rec in chunk:
                     m = maps.get(rec[0])
                     if m is None:
@@ -3804,7 +4129,9 @@ def load_state(fs0):
                     else:
                         m.pop(rec[1], None)
                     n += 1
-        snap["applied"] = n
+        snap["applied"], snap["at"], snap["cut"] = n, at, cut
+        if cut:
+            log("the list of what existed ran past the diary's last line (%s); the rest is left out" % upto)
         return snap
     except (OSError, ValueError, EOFError, TypeError, KeyError):
         return None
@@ -3857,12 +4184,18 @@ def adopt(fs, old, hk, st, path, gap):
             rec = None
     if sh is not None:
         try:
-            os.stat(shd_name(hx), dir_fd=fs.sfd, follow_symlinks=False)
+            if not pic_vouched(os.stat(shd_name(hx), dir_fd=fs.sfd, follow_symlinks=False)):
+                S.novouch.add(hk)
         except OSError:
             sh = None
     if ts is not None and tracker_stat(fs, hx) is None:
         ts = None
     if rec is None and sh is None and ts is None:
+        if gap is not None and hk in old["files"] and st.st_ctime >= gap - 2.0:
+            # Known last run, nothing of it held, and changed after the last moment written down: the first look
+            # below pictures it as it is NOW, and with no line a go-back to before the stop took that picture for
+            # its old content.  gap_pass writes a change line with no before for it (gap_nobefore_lines).
+            S.gap_nobefore.append((fs, path, hk, st))
         return False
     # a program had it open for writing when we stopped, or it changed in the last moments before: not trusted
     same = hk not in old["wopen"] and not (gap is not None and st.st_ctime >= gap - 2.0)
@@ -3872,6 +4205,8 @@ def adopt(fs, old, hk, st, path, gap):
         same = same and tuple(sh) == cur
     else:
         same = same and tuple(ts) == cur[:2]
+    if sh is not None and hk in S.novouch:
+        same = False                          # gap_pass writes its line, marked nv: a go-back names it
     if same and fs.cow and rec is None and sh is None:
         return False                          # where a separate picture is free the usual first look makes one
     if rec is not None:
@@ -3977,6 +4312,21 @@ def carry_covered(fs, old):
     return n
 
 
+def gap_nobefore_lines():
+    """For each file adopt() found changed while we were not running, with nothing of its old content held: a
+    change line with no before.  gap_pass runs it with its clamp on, so the line is "off" and a go-back to before
+    it says NO_BEFORE_OFF instead of putting back the picture the first look took of the file as it is now.
+    -> how many lines it wrote."""
+    n = 0
+    for fs, path, hk, st in S.gap_nobefore:
+        if hk not in S.files:
+            continue
+        journal("change", path, None, t=st.st_ctime, fs=fs.mnt, h=hk[1:].hex(), before=None,
+                size=st.st_size, uid=st.st_uid)
+        n += 1
+    return n
+
+
 def gap_pass():
     """Once, after the first look that follows a stop or a crash.  Compares what is there now with what was there
     when we were last running and writes down what happened in between, with the copies we were already holding
@@ -4066,7 +4416,8 @@ def gap_pass():
                         pass
                     if sh is not None:
                         try:
-                            os.stat(shd_name(hx), dir_fd=fs.sfd, follow_symlinks=False)
+                            if not pic_vouched(os.stat(shd_name(hx), dir_fd=fs.sfd, follow_symlinks=False)):
+                                S.novouch.add(hk)
                             S.shadow[hk] = tuple(sh)
                         except OSError:
                             pass
@@ -4107,6 +4458,7 @@ def gap_pass():
         for fs, path, hk in S.gap_changed:          # the holder is the old content: this writes the change down
             if hk in S.files:
                 settle(fs, path, hk, None, closing=False)
+        gap_nobefore_lines()                        # changed, and nothing of the old content held: said so
         for fs in S.fss:                            # rights, owner, extra attributes
             old = fs.old
             if old is None:
@@ -4151,9 +4503,10 @@ def gap_pass():
             on_create(fs, D, name, hk, None)
     finally:
         S.gapclamp, S.nofloor = None, was
+        S.novouch.clear()
         for fs in S.fss:
             fs.old = None
-        S.gap_new, S.gap_moved, S.gap_changed = [], [], []
+        S.gap_new, S.gap_moved, S.gap_changed, S.gap_nobefore = [], [], [], []
         S.oldstate = S.old_done = None
     return S.seq - n0
 
@@ -4569,12 +4922,13 @@ def let_go_disk(fs, why):
     for p in [p for p in list(S.nopic) if p.startswith(pre)]:
         S.nopic.discard(p)
     with fs.pack_lock:
-        if fs.pack_fd is not None:
-            try:
-                os.close(fs.pack_fd)
-            except OSError:
-                pass
-        fs.pack_n, fs.pack_fd = None, None
+        for pfd in (fs.pack_fd, getattr(fs, "pack_old", None)):
+            if pfd is not None:
+                try:
+                    os.close(pfd)
+                except OSError:
+                    pass
+        fs.pack_n, fs.pack_fd, fs.pack_old = None, None, None
     try:
         n = 0
         while os.path.ismount(fs.sp) and n < 8:    # our cover over the store folder is a mount on this disk too
@@ -4926,6 +5280,8 @@ def open_diary(fs):
     for e in ents:
         S.seq = max(S.seq, e["n"])
         lastline = e.get("t") or 0.0
+        if e.get("fs"):
+            pack_v_note(e["fs"], [x for k, x in e.items() if k not in PACK_V_SKIP])
         if e.get("re"):
             S.lin[(e.get("fs"), e["h"])] = e["re"]
         if e["op"] == "undo":
@@ -4943,6 +5299,7 @@ def open_diary(fs):
                                "count": e.get("count")})
         elif e["op"] == "gap":
             S.gaps.append([e.get("frm"), e.get("to")])
+    S.dlast, S.dlast_t = S.seq, lastline       # the diary's durable end: what is remembered never goes past it
     now = time.time()
     for n, e in sorted(opened.items()):
         # A fold the last run never closed: it stopped (crash, kill, power cut) with moves not written one by one.
@@ -4963,8 +5320,10 @@ def open_diary(fs):
     S.alive_fd = os.open("alive", os.O_WRONLY | os.O_CREAT, 0o600, dir_fd=fs.sfd)
     if last:
         S.gap_from = max(last, lastline)         # everything up to here was seen and written down
-    O = load_state(fs) if KEEP_STATE else None
+    O = load_state(fs, S.dlast) if KEEP_STATE else None
     if O is not None:
+        S.state_t = O.get("at")
+        pack_v_state(O)
         base = O.get("seq", 0)
         S.seq = max(S.seq, base)
         if S.gap_from is not None:
@@ -5665,6 +6024,9 @@ class Undoer:
                     return
             elif fd is not None:
                 os.close(fd)
+        why = kept_vouch(fs, obj) or nv_why(e)
+        if why:
+            raise Refuse(why)
         tmp = fs.tmp()
         fd = os.open(tmp, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=fs.sfd)
         try:
@@ -5871,6 +6233,9 @@ class Undoer:
         if not obj:
             raise Refuse(NO_BEFORE_OFF if e.get("off") else LOST_WHY)
         fs = fs_by_mnt(e["fs"])
+        why = kept_vouch(fs, obj, e.get("bs")) or nv_why(e)     # before anything of the file is kept or written
+        if why:
+            raise Refuse(why)
         hk = fs.tag + bytes.fromhex(hx)
         # The disk written out before its room is read (settle). It sits here, before the lease is dropped, so the
         # window with no lease stays short; between it and the room count only lease_drop and our own O_RDWR open
@@ -6535,6 +6900,9 @@ class DryUndoer(Undoer):
             if e.get("stale"):
                 raise Notice(STALE_WHY)
             return
+        why = kept_vouch(fs, obj) or nv_why(e)
+        if why:
+            raise Refuse(why)
         later = None
         if obj.startswith("c:"):
             try:
@@ -6566,6 +6934,9 @@ class DryUndoer(Undoer):
         if not obj:
             raise Refuse(NO_BEFORE_OFF if e.get("off") else LOST_WHY)
         fs = fs_by_mnt(e["fs"])
+        why = kept_vouch(fs, obj, e.get("bs")) or nv_why(e)     # named as the go-back names it
+        if why:
+            raise Refuse(why)
         if not stat.S_ISREG(st.st_mode):
             raise Refuse("a different thing is there now")
         sha, n = self._sha_obj(fs, obj, e)
@@ -8765,8 +9136,19 @@ def expire_finish(r, cutoff):
         need = {int(o[1:].split(".")[0]) for m, o in still if m == fs.mnt and o.startswith("P")}
         for hk, rr in list(S.small.items()):
             if hk[0] == fs.idx and int(rr[0][1:].split(".")[0]) in olds:
+                pk, off, ln, h = pack_rec(rr[0])
+                if hasattr(fs, "pack_cut_hit") and fs.pack_cut_hit(pk, int(off), int(ln)):
+                    # lost in a power cut: carried forward it would read as a whole copy, so it stays where it is
+                    need.add(int(pk))
+                    continue
                 try:
-                    S.small[hk] = (fs.pack_put(fs.pack_get(rr[0])),) + rr[1:]
+                    data = fs.pack_get(rr[0])
+                    if pack_bytes_why(data, h) is not None:
+                        # its bytes are not the ones kept (zeros where a power cut took them): carried forward they
+                        # would get a new check of their own and be vouched for, so the record stays where it is
+                        need.add(int(pk))
+                        continue
+                    S.small[hk] = (fs.pack_put(data),) + rr[1:]
                 except OSError:
                     need.add(int(rr[0][1:].split(".")[0]))
         SLOG.flush()
@@ -8776,6 +9158,11 @@ def expire_finish(r, cutoff):
                     os.unlink("packs/%d.pack" % n, dir_fd=fs.sfd)
                 except OSError:
                     pass
+                try:
+                    os.unlink("packs/%d.cut" % n, dir_fd=fs.sfd)
+                except OSError:
+                    pass
+                getattr(fs, "pack_cuts", {}).pop(str(n), None)
     return {"ok": True, "dropped": r["n_all"] - r["n_keep"], "final_from": r["final_from"], "final_to": r["final_to"]}
 
 
@@ -8877,6 +9264,11 @@ def jsync_now():
     if JSYNC[1] >= JSYNC[0]:
         return False
     want = JSYNC[0]
+    # The pack records those lines point at reach the disk first: a line made durable must not point past its pack's
+    # durable end (power-cut gate, 3 Dec: fsync'd change lines pointed past their pack's end, the go-back wrote what
+    # it could read and ended 0).  Never on the events thread: jsync_now runs on the write-down's thread, the
+    # "syncfs" thread and flush_loop.
+    packs_sync()
     while True:
         fd, why = -1, None
         with S.jlock:
@@ -9007,8 +9399,17 @@ def _sync_loop():
         if not todo and not j:
             _SYNC_EV.wait()
             continue
-        if j:                                    # the diary first: the map changes held for it go out after it
+        if j:                                    # the diary, then the map changes held for it
             try:
+                # the stores first (pictures and packs the lines before a fold-open line point at), then the diary:
+                # on this thread, never the events thread (fold-open, ext4 data=ordered)
+                for fs in list(S.fss):
+                    try:
+                        w = getattr(fs, "pack_w", 0)
+                        X.syncfs(fs.sfd)
+                        packs_written(fs, w)
+                    except Exception as ex:
+                        log("syncfs thread: could not write out", getattr(fs, "mnt", "?"), repr(ex))
                 jsync_now()
                 SLOG.flush(held_only=True)
             except Exception as ex:
@@ -9999,8 +10400,8 @@ def stop_clean():
         drain()
         fold_close(force=True)
         save_state(wait=True)        # what exists now: the next start compares against it
+        os.fsync(S.jfd)                  # the diary first: the alive file never leads it
         os.pwrite(S.alive_fd, ("%.3f      " % time.time()).encode(), 0)
-        os.fsync(S.jfd)
         os.fsync(S.alive_fd)
     except Exception:
         pass
@@ -10950,20 +11351,31 @@ def flush_loop():
         try:
             if not S.watching:
                 continue
+            # How far we have certainly got, read BEFORE the line count: every event read before idle_at was handled,
+            # and its lines counted in S.seq, before idle_at was set, so the write-out below covers them, and the
+            # alive file is written only after it.  (It was written before the write-out, and every second by
+            # timer_loop: after a power cut it could lead the diary, and the next start took lost changes for none.)
+            t0 = S.idle_at
             if S.seq != last:
                 last = S.seq
-                if S.alive_fd >= 0 and S.idle_at:
-                    os.pwrite(S.alive_fd, ("%.3f      " % S.idle_at).encode(), 0)
-                diary_flush()                   # through a dup and JGEN: expire may swap the diary meanwhile
-                for fs in list(S.fss):
+                # The stores first (packs, pictures), then the diary: a line made durable must not point at bytes
+                # that are not (power-cut gate, 3 Dec: fsync'd change lines pointed past their pack's end).
+                ws = [(fs, getattr(fs, "pack_w", 0)) for fs in list(S.fss)]   # read before the syncfs starts
+                for fs, _w in ws:
                     X.syncfs(fs.sfd)
+                for fs, w in ws:
+                    packs_written(fs, w)        # so diary_flush's packs_sync has nothing left to fdatasync
+                diary_flush()                   # through a dup and JGEN: expire may swap the diary meanwhile
+                if S.alive_fd >= 0 and t0:
+                    os.pwrite(S.alive_fd, ("%.3f      " % t0).encode(), 0)
                 S.stats["flushes"] += 1
                 trailing = True
-            elif trailing:
-                trailing = False
-                if S.alive_fd >= 0 and S.idle_at:
-                    os.pwrite(S.alive_fd, ("%.3f      " % S.idle_at).encode(), 0)
+            elif S.alive_fd >= 0 and t0:
+                # nothing written down since the last write-out, which already covers t0
+                os.pwrite(S.alive_fd, ("%.3f      " % t0).encode(), 0)
+                if trailing:
                     os.fsync(S.alive_fd)
+                trailing = False
         except Exception:
             log("flush error:", traceback.format_exc())
 
@@ -10977,8 +11389,6 @@ def timer_loop():
             release_gate()
             if n % 3 == 0 and S.young and S.watching:
                 ctl("young", wait=False)
-            if n % 5 == 0 and S.alive_fd >= 0 and S.idle_at:
-                os.pwrite(S.alive_fd, ("%.3f      " % S.idle_at).encode(), 0)     # how far we have certainly got
             if n % 5 == 0 and S.held:
                 retry_held()
             if n % 25 == 6 and S.watching and (S.noroom is None or S.noroom or S.owed):
