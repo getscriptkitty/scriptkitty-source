@@ -296,6 +296,12 @@ check("reply_agrees_with_preview: the files the preview said \"put back\" are as
       "already hold their bytes as many as its \"already held\"",
       len(pv_put) == real.get("restored") and len(pv_held) == (real.get("held") or 0),
       "preview put back %s, already holds %s; reply restored %s, held %s" % (pv_put, pv_held, real.get("restored"), real.get("held")))
+# the counts too (VM 115 gate, 2 Dec: back to M2 the preview's `restored` was 5 and the go-back's 0): the preview's reply
+# counts a file that already holds its bytes apart, as the go-back's does.  CONTROL: main 3e1f72a fails it
+check("preview_counts_agree: the preview's reply has the go-back's `restored` and `held` (2 and 2)",
+      dry.get("restored") == real.get("restored") == 2 and (dry.get("held") or 0) == (real.get("held") or 0) == 2,
+      "preview restored %s, held %s; go-back restored %s, held %s" % (dry.get("restored"), dry.get("held"),
+                                                                   real.get("restored"), real.get("held")))
 wr_ = words.report(real, "back")
 wh = (wr_.get("head") or {}).get("text", "")
 check("window_head: the window's answer says it too, and its preview does not count them as put back",

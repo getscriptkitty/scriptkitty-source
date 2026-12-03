@@ -6185,9 +6185,20 @@ class DryUndoer(Undoer):
             self._change_room(fs, st, hx, obj, n, e["path"])   # the copy it keeps first, and the room the write takes
         if (st.st_size or 0) > n and not fs.cow:
             self.shrunk.add(fs.mnt)            # it is written smaller: the room that frees is not counted (_room)
+        # the file there already holds these very bytes: counted apart (`held`), as Undoer.change counts it when the
+        # go-back runs (VM 115 gate, 2 Dec: back to M2 the preview said restored=5, every row already as it was, and
+        # the go-back said restored=0)
+        s = self.state(e["path"])
+        if s[0] == "v":
+            held = s[1].get("k") == "file" and s[1].get("sha") == sha and (s[1].get("size") or 0) == n
+        else:
+            held = s[0] == "real" and self._holds(s[1], {"sha": sha, "size": n})
         self._put(e, "file", [st.st_mode, st.st_uid, st.st_gid], sha, n, h=hx)
-        self.rep["restored"] += 1
-        self.rep["bytes"] += n
+        if held:
+            self.rep["held"] = self.rep.get("held", 0) + 1
+        else:
+            self.rep["restored"] += 1
+            self.rep["bytes"] += n
         self.touched.add(e["path"])
 
     def rename(self, e):
