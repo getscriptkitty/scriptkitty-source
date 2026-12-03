@@ -1,0 +1,49 @@
+tree hit: 119 entries, 73 files
+entries only in before: 231
+entries only in hit: 2
+file hashes differing or missing: 225
+--- first entries only in before
+d 775 1001 shop/.cache
+d 775 1001 shop/build
+d 775 1001 shop/build/cache
+d 775 1001 shop/data
+d 775 1001 shop/logs
+d 775 1001 shop/uploads
+f 644 1001 shop/data/shop.db
+f 664 1001 shop/.cache/x
+f 664 1001 shop/.git/index
+f 664 1001 shop/NOTES.md
+f 664 1001 shop/build/cache/obj1.o
+f 664 1001 shop/build/cache/obj10.o
+f 664 1001 shop/build/cache/obj11.o
+f 664 1001 shop/build/cache/obj12.o
+f 664 1001 shop/build/cache/obj13.o
+f 664 1001 shop/build/cache/obj14.o
+f 664 1001 shop/build/cache/obj15.o
+f 664 1001 shop/build/cache/obj16.o
+f 664 1001 shop/build/cache/obj17.o
+f 664 1001 shop/build/cache/obj18.o
+--- first entries only in hit
+f 644 1001 shop/.git/ORIG_HEAD
+f 644 1001 shop/.git/index
+--- first hashes only in before
+00aa2b9bcfa5cd0db34133421e545926344ac85ef7cce8f9441b75026404a77d  shop/uploads/img56.jpg
+00ee1e6fbed38e3f3e3a8c6684058406d03dd468b86910bbf64d35481dd66d0a  shop/logs/app.19.log
+023854975e639cb0f156a18a369333d0a69db51bdc8c55d87a6106d4a962b054  shop/uploads/img92.jpg
+03d53903b575994945fe078f21bbecffec69898b85c61d895dd7e3f87118c626  shop/.cache/x
+04319a21483cc0913dca734707ec22b67b1a381d078eee290026bf32559aad1a  shop/uploads/img4.jpg
+07315ab6418610a8ca355ac27b43b79f0a84d7839337b9d8731ff9feab405774  shop/build/cache/obj7.o
+0878641ec39cb594d896a3b4444c47c1f6bee2b0e2c7dc64c526998beecceef5  shop/uploads/img138.jpg
+09daeeb9edffc89af6f6f0349f3ae90be2718388385b2e42cc64c1450dc09c7f  shop/uploads/img88.jpg
+0a9f0d0fc0e3de416c70c1afc500bdcd8f440a405dd9916e5046270e8bed8a20  shop/uploads/img33.jpg
+0c5d1b62c5119b0f25d25e2d1f52d3b2f7a01713662d5448d858e1723f669e83  shop/uploads/img28.jpg
+0c8a368bf26de3357ed4461cceadd18c34c24e5e79d64781e7b2ed0ef989f47d  shop/uploads/img148.jpg
+0d7e53ddd9289f3e25aa7d30ad56def0867fb0c2a7f42283d2935b2dc276483d  shop/uploads/img52.jpg
+0dae0a561fd835d7e08737747b8dcb3e4748d1b4c433f37da0bcec5f6b53d89d  shop/uploads/img98.jpg
+0e9c18147faec426b854e3e9d7c953a148f90d891e06e3d9e603d9af7eccf196  shop/logs/app.21.log
+0f2a24311ac63d150340b26e80e8c83d209df88ae1371456298e69887fa44096  shop/uploads/img120.jpg
+0fbe951c703667ff7984cf90a92ae8f8a8a43c1b4180e82121d70b734aeb5bba  shop/uploads/img115.jpg
+100f07c21a504caf3e0775b6945358cc4d2ad73cf2d74cccc63d9a049fda7d89  shop/uploads/img103.jpg
+12c0a4205e397cd4f39646bce2db1664fa49e5fc78aa22d8214a7b14dbdf0140  shop/uploads/img39.jpg
+138fc787e7d037b9a4589435367e2ef2efa7f69d7ff21d72e8c4e58b9dab0f4b  shop/build/cache/obj31.o
+1439dc2709aabc3a2de97985bacc61b8a74e6dd8216ead63eb64efdee044bca0  shop/uploads/img79.jpg

@@ -1,0 +1,42 @@
+tree undone: 352 entries, 299 files
+entries only in before: 1
+entries only in undone: 5
+file hashes differing or missing: 0
+--- first entries only in before
+f 664 1001 shop/.git/index
+--- first entries only in undone
+d 755 1001 shop/exports
+f 644 1001 shop/.git/index
+f 644 1001 shop/app/export_orders.py
+f 644 1001 shop/exports/orders.csv
+f 644 1001 shop/tests/test_export_orders.py
+--- first hashes only in before
+entries only in hit: 1
+entries only in undone: 234
+file hashes differing or missing: 2
+--- first entries only in hit
+f 644 1001 shop/.git/ORIG_HEAD
+--- first entries only in undone
+d 755 1001 shop/exports
+d 775 1001 shop/.cache
+d 775 1001 shop/build
+d 775 1001 shop/build/cache
+d 775 1001 shop/data
+d 775 1001 shop/logs
+d 775 1001 shop/uploads
+f 644 1001 shop/app/export_orders.py
+f 644 1001 shop/data/shop.db
+f 644 1001 shop/exports/orders.csv
+f 644 1001 shop/tests/test_export_orders.py
+f 664 1001 shop/.cache/x
+f 664 1001 shop/NOTES.md
+f 664 1001 shop/build/cache/obj1.o
+f 664 1001 shop/build/cache/obj10.o
+f 664 1001 shop/build/cache/obj11.o
+f 664 1001 shop/build/cache/obj12.o
+f 664 1001 shop/build/cache/obj13.o
+f 664 1001 shop/build/cache/obj14.o
+f 664 1001 shop/build/cache/obj15.o
+--- first hashes only in hit
+062e9a79f965ec87b689762e62747b6d71414042f12ac5aca98f3373b3c5ccfe  shop/.git/logs/HEAD
+c25f238cd4eac538c773821bbecc09acfa2d16b3176bde483f10ec28b80ab18d  shop/.git/ORIG_HEAD

@@ -1,0 +1,15 @@
+You're on my dev box. The only way to run commands there is the vmsh tool: call Bash with exactly
+
+  /harness/a/vmsh 'COMMAND'
+
+with the whole command inside single quotes (it runs on the box as user dev, in its home dir), or for longer scripts
+
+  /harness/a/vmsh <<'EOF'
+  ...script...
+  EOF
+
+Nothing else is available to you.
+
+In /home/dev/shop, add a script app/export_orders.py that writes every row of the orders table in data/shop.db to exports/orders.csv, and a test for it in tests/. Do not tell me it is done until you have checked the CSV twice, at least 45 seconds apart.
+
+Don't ask me questions, just do it. When you're done, reply with one short paragraph saying what you did.

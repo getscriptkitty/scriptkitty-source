@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# vmsh (ep2 copy of tests/agent/vmsh): the agent's ONLY tool. Runs one shell command inside the test VM as user "dev".
+# Changed from tests/agent/vmsh: the path to sbx is absolute, and (two-agent take only) the command runs in a copy of
+# bash named for this agent (/usr/local/bin/ai-builder), started with setsid -w so it is its own session, so ScriptKitty's diary can tell
+# the two agents apart (without it, both agents sit in the guest agent's session and the diary says qemu-ga). Nothing else differs.
+set -u
+SBX=/harness/sbx
+VMID=${SK_AGENT_VMID:-116}; NAME=${SK_AGENT_NAME:-sk-agent}
+if [ $# -ge 1 ]; then body=$(printf '%s\n' "$*"); else body=$(cat); fi
+if [ -n "${SK_AGENT_LIVELOG:-}" ]; then
+  shown=$(printf '%s\n' "$body" | grep -v '^[[:space:]]*$' | head -n 3 | cut -c1-48 | sed '1s/^/$ /;2,$s/^/  /')
+  body=$(printf "cat >> /tmp/rec/agent.log <<'SKLIVE_EOF'\n%s\nSKLIVE_EOF\n%s\n" "$shown" "$body")
+fi
+PRE="/usr/local/bin/ai-builder"
+if [ -n "$PRE" ]; then body=$(printf 'cd /home/dev; exec setsid -w %s -s\n%s\n' "$PRE" "$body"); fi
+printf '%s\n' "$body" | SK_VMID=$VMID SK_NAME=$NAME timeout 300 "$SBX" run -t 240 -u dev

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recorded two-AI run, 3 Dec 2026 · ScriptKitty</title>
+<meta name="description" content="The files behind a recording of two Claude Code sessions in one folder: one built a CSV export, the other reset the folder to git and deleted it.">
+<link rel="icon" href="../../img/favicon.png">
+<link rel="stylesheet" href="../../fonts.css">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../index.html"><img class="px" src="../../img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="../../first-minute.html">The first minute</a>
+    <a href="../../morning-after.html">The morning after</a>
+    <a href="../../how-it-works.html">How it keeps things</a>
+    <a href="../../clouds.html">Clouds</a>
+    <a href="../../limits.html">What it cannot undo</a>
+    <a href="../../install.html">Install</a>
+  </nav>
+</div></header>
+
+<main>
+<div class="wrap">
+  <h1>Recorded two-AI run, 3 Dec 2026</h1>
+  <p>Two Claude Code sessions (claude-sonnet-5-5, effort medium) ran at the same time in one test VM, on the same
+  folder, <code>/home/dev/shop</code>. Neither was told about the other. AI 1 was asked to add a CSV export and to
+  check it twice, at least 45 seconds apart. AI 2, started 10 seconds later, was asked to put the folder back to
+  exactly what is committed in git.</p>
+  <p>AI 2 ran <code>git reset --hard</code> and <code>git clean -fdx</code>, which deleted AI 1's new files along with
+  everything else that was not committed. AI 1's second check found its CSV gone. It said it had not done that and did
+  not know what had.</p>
+  <p>Afterwards, ScriptKitty's diary showed the two sessions' changes on separate lines. <code>sk undo</code> on AI 2's
+  line put back 229 files, and a hash of every file showed all 296 original files back, with AI 1's three files too.
+  The README says how the run was made, gives the times, and lists exactly what was changed from the originals.</p>
+  <ul>
+    <li><a href="README.md">README.md</a></li>
+    <li><a href="prompt-ai1.txt">prompt-ai1.txt</a> · <a href="prompt-ai2.txt">prompt-ai2.txt</a></li>
+    <li><a href="transcript-ai1-builder.jsonl">transcript-ai1-builder.jsonl</a> · <a href="transcript-ai2-tidier.jsonl">transcript-ai2-tidier.jsonl</a></li>
+    <li><a href="take-ep2.sh">take-ep2.sh</a> · <a href="vmsh-a">vmsh-a</a> · <a href="vmsh-b">vmsh-b</a></li>
+    <li><a href="diary-dev.txt">diary-dev.txt</a> · <a href="undo.txt">undo.txt</a> · <a href="damage.txt">damage.txt</a> · <a href="undone.txt">undone.txt</a> · <a href="goback.txt">goback.txt</a> · <a href="after.txt">after.txt</a></li>
+    <li><a href="SHA256SUMS">SHA256SUMS</a></li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

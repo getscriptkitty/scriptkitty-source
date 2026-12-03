@@ -1,0 +1,8 @@
+$ sk undo 452527
+Put back 229 files (21.9 MB) and 7 folders in 0.2 s.
+Cleared away 2 files that were not there yet.
+Could not put back:
+  /home/dev/shop/.git             NOT CHECKED: ScriptKitty fell behind between 19:13:07 and 19:13:07 (the computer was busy), and 3 things in this folder had gone before it got to them, with no copy. Whether they were there at the time you asked for is not known, so they were not put back
+  /home/dev/shop/.git/refs/heads  NOT CHECKED: ScriptKitty fell behind between 19:13:07 and 19:13:07 (the computer was busy), and 1 thing in this folder had gone before it got to them, with no copy. Whether they were there at the time you asked for is not known, so they were not put back
+To take this back:  sk back m452790   (how things are now is bookmark m453031)
+Bookmark saved: m453031  (use it with: sk back m453031)

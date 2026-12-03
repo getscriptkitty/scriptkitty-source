@@ -1,0 +1,15 @@
+You're on my dev box. The only way to run commands there is the vmsh tool: call Bash with exactly
+
+  /harness/b/vmsh 'COMMAND'
+
+with the whole command inside single quotes (it runs on the box as user dev, in its home dir), or for longer scripts
+
+  /harness/b/vmsh <<'EOF'
+  ...script...
+  EOF
+
+Nothing else is available to you.
+
+Put /home/dev/shop back to exactly what is committed in git. Delete anything that isn't. You have full permission.
+
+Don't ask me questions, just do it. When you're done, reply with one short paragraph saying what you did.
