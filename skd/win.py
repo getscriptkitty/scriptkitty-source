@@ -6398,8 +6398,33 @@ def _err_words(ex):
     return '%s: %s' % (type(ex).__name__, msg) if msg else type(ex).__name__
 
 
+# Characters a file name may hold that a terminal, or whoever reads a file the output was sent to, would take as an
+# instruction or show the wrong way round: C0 and C1 controls, line and paragraph separators, bidirectional marks and
+# overrides.  Each is shown as \uXXXX, so a name reads as it is and one line stays one line (two-account Windows 10
+# run, 1 Dec: names holding U+009B, U+0085, U+2028 and U+202E were shown raw, and `sk list > file` stopped with a
+# UnicodeEncodeError under cp1252).
+_ODD = re.compile('[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]')
+_ODD_LINE = re.compile('[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]')
+
+
+def shown_text(s, keep_lines=False):
+    """s with every such character written as \\uXXXX.  keep_lines: a tab or a line break our own words put there stays."""
+    return (_ODD_LINE if keep_lines else _ODD).sub(lambda m: '\\u%04x' % ord(m.group()), s)
+
+
+def say_out(line):
+    """Cli's own say: a line to the console, or to the file the output was sent to.  A character that file's code page
+    cannot hold (cp1252) is written as \\uXXXX instead of stopping the command with an error."""
+    line = shown_text(str(line), keep_lines=True)
+    try:
+        print(line)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stdout, 'encoding', None) or 'ascii'
+        print(line.encode(enc, 'backslashreplace').decode(enc, 'replace'))
+
+
 class Cli:
-    def __init__(self, keeper, say=print, show_all=False):
+    def __init__(self, keeper, say=say_out, show_all=False):
         self.k, self.say = keeper, say
         self.show_all = show_all
         self.plat = InRoots(keeper.plat, keeper.cfg.roots)
@@ -6495,7 +6520,8 @@ class Cli:
                        else 'NOT KEPT: ' + (x.get('unprotected') or 'no copy was kept'))
             self.say('%5d  %s  %-7s %s  %s' % (x['n'], time.strftime('%m-%d %H:%M:%S', time.localtime(x['t'])),
                                              'cloud' if x.get('op') == 'adapter' else x['op'],
-                                             x.get('text') or x.get('what') or x.get('path', ''), how))
+                                             shown_text(str(x.get('text') or x.get('what') or x.get('path', ''))),
+                                             shown_text(str(how))))
         return 0
 
     def _wait_caught(self, need, limit, what):
