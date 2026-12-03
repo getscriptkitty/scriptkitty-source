@@ -25,7 +25,8 @@
 <div class="pagehead"><div><span class="kicker">Install</span><h1>Install</h1><p class="lead">ScriptKitty installs on Windows and on Linux today. <span class="tag t-test">In testing</span> The source is <a href="https://github.com/getscriptkitty/scriptkitty-source">on GitHub</a>, and the files to install are on the newest <a href="https://github.com/getscriptkitty/scriptkitty-source/releases/latest">release page</a> there. A Mac version has run on Apple's macOS 15 in GitHub's cloud, but not yet on a person's own Mac.</p></div><img class="px" src="img/cat-asleep.png" alt=""></div>
 <section class="row"><div class="rh"></div><div class="rb">
 <div class="note">
-<p>Today it has run only in throwaway test machines. Until it leaves testing, put it on a machine you can lose.</p>
+<p>It has run mostly in throwaway test machines, and since 3 Dec on one everyday Linux PC. Until it leaves testing, put it on a machine you can lose.</p>
+<p><strong>If you use Claude Code or another AI agent that keeps a growing session log:</strong> the release from 3 Dec keeps a whole copy of that log each time it grows, which can fill a disk in hours. Right after installing, run <code>sudo sk forget ~/.claude/projects</code> (and the same for any folder with a log that grows all day). A fix is being made; <a href="limits.html">limits</a> has the details.</p>
 </div>
 </div></section>
 <section class="row"><div class="rh"><h2>Windows</h2></div><div class="rb">
