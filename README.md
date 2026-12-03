@@ -24,13 +24,16 @@ has the full list, in its own words. Nothing here is softened.
   setups: the examiner's sandbox VM, the Linux and Windows virtual machines used for the break tests, GitHub's cloud
   Mac, checks on the Pi with stand-ins for parts of the system, and in some places only from reading the code. A soak
   harness that does a person's ordinary work against it for days has been written; no long run of it is reported
-  here yet. It has not yet run on an everyday machine that someone works on day to day, so this list holds the
-  failures found so far, not every failure there is.
+  here yet. On 3 Dec it ran for 2 hours 13 minutes on one everyday Linux PC in real use, its first; this list holds
+  the failures found so far, not every failure there is.
 - **Found on 3 Dec on a real Linux PC, not fixed yet:** a file that keeps growing, like an AI coding agent's session log,
   gets a whole kept copy each time it grows (a 477 MB Claude Code log written every 2 s made 490 GB of copies in 33
   minutes). Until the fix is out: `sudo sk forget ~/.claude/projects`, then `sudo sk free ~/.claude/projects`. On the same PC, with the whole
   disk covered, a go-back or its preview made ScriptKitty stop answering and restart; the real go-back had still put back
-  all 8,536 files right, but it said it hung up.
+  all 8,536 files right, but it said it hung up. That happened 12 times in the run, each restart was slower than the
+  last, and memory grew across them to 1.1 GB. In its 3 real go-backs all 25,608 files came back right and none were
+  wrong without being named. Uninstall leaves the kept copies in `/.scriptkitty` (58 GB there after two hours); it had
+  also kept the swap file, whose name Linux will not delete until a restart.
 - **Not safe yet on a computer that other people log in to.** On Linux, the worst holes are now closed. The other
   attacks have not been tested on macOS or Windows yet, so treat ScriptKitty as unsafe on a shared Mac or Windows
   computer too.
