@@ -185,8 +185,10 @@ is built to stay out of a program's way, and there are known cases where it does
   disk before it acts on it (power cut 0.4 to 6.5 s after the last change): better, not fixed. The go-back said it
   worked but left files wrong in 4 of 14 (5 to 7 files each, none named); it named every wrong file in 2, some in 5;
   3 came back right. A further fix that day checks each kept copy before a go-back puts it back and names one
-  that did not survive the power cut: in 14 more runs it said it worked but left 5 files wrong in 1 (none named); it
-  named every wrong file in 3, some in 4; 6 came back right. Until it is fixed: after a power cut, do not trust a
+  that did not survive the power cut: in 20 more runs it said it worked but left files wrong in 4 (3 to 6 files each,
+  none named); it named every wrong file in 3, some in 4; 9 came back right. A next fix, being tested, checks the
+  files' bytes after a power cut: in 14 runs it named every wrong file, but it is not released yet because it kept
+  ScriptKitty busy for over two minutes at the first start after the cut. Until it is fixed: after a power cut, do not trust a
   go-back to a bookmark from just before it; check the files it put back.
 - On btrfs and xfs a big file that is deleted while a program is still writing it, or in the
   moment before the service has looked at it again after a change, comes back as it was when
