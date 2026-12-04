@@ -2433,6 +2433,252 @@ def _oplock_guard():
         return _GUARD['g']
 
 
+# ---- a program that holds an oplock on a file and never lets go (two-account Windows run, 1 Dec, win-shared row 5)
+# A standard user changed a file of their own, held a Read-Write-Handle oplock on it and never acknowledged the break, then
+# asked a go-back covering it. The service's open of the file (and its rename over it) waited for the break with no time
+# limit, inside the main loop: nothing else was answered meanwhile (another account's mark 94.0 s, control 0.9 to 1.1 s).
+# Now a step that could wait on someone else's oplock is first tried with FILE_OPEN_REQUIRING_OPLOCK, which never waits:
+# Windows answers STATUS_CANNOT_BREAK_OPLOCK at once when an oplock is in the way. Only then is the plain step (which asks
+# the holder to let go) made on a helper thread, and waited for at most HELD_WAIT seconds; past that the helper's call is
+# cancelled (CancelSynchronousIo) and the file is named as not done. A rename or a delete cannot be tried that way first
+# (their wait comes after the open), so they run on the helper always, and their limit applies once a look at the file
+# (_NtAt._held_look) shows an oplock in the way; a step that is only slow (a busy disk) is waited for as before.
+# All such waits together are held to a budget (HELD_BURST seconds, refilled HELD_RATE per second), so many held files,
+# or one account asking again and again, cost the service at most that, and other accounts' asks go on being answered.
+# The step on the helper is the same call by the same name relative to the same held folder as before (OBJ_DONT_REPARSE),
+# and nothing is opened again by name after a wait: a step given up on is never retried.
+HELD_WAIT = 0.5          # one step waits at most this long for a program to let go of its oplock
+HELD_BURST = 0.75        # all such waits together: at most this much at once ...
+HELD_RATE = 0.05         # ... refilled at this many seconds per second (5% of the service's time, at most)
+HELD_SLOW = 0.25         # a rename or delete still running after this is looked at: an oplock in the way, or only slow?
+HELD_GRACE = 0.25        # after the cancel: how long the helper's call is given to end before it is left behind
+HELD_LEFT_MAX = 16       # helpers left behind (their call would not end) at most; past that a held file is not waited for
+HELD_FREE = 0.02         # the first of each held wait is not taken from the budget: a well-behaved holder (Windows Search,
+                         # Explorer, a sync client) lets go within this, and FILE_OPEN_REQUIRING_OPLOCK cannot tell it from
+                         # one that never will, so thousands of such files at once (a checkout, a bulk copy) never use up
+                         # the budget and are never refused; a holder that lets go just inside it costs what a slow disk costs
+STATUS_CANCELLED = 0xC0000120
+STATUS_SHARING_VIOLATION = 0xC0000043
+HELD_WORDS = ('another program holds it and did not let go of it when asked (it keeps an oplock on it), so ScriptKitty '
+              'stopped waiting for it after %.1f s')
+HELD_SPENT_WORDS = ('another program holds it and did not let go of it when asked (it keeps an oplock on it); '
+                    'ScriptKitty had already waited for held files a moment ago, so it did not wait for this one')
+HELD_MARK = 'it keeps an oplock on it'      # in both: is_held() tells a held file's why from others
+
+
+def is_held(why):
+    """Was `why` a step given up on because another program held the file (HELD_WORDS, HELD_SPENT_WORDS)?"""
+    return isinstance(why, str) and HELD_MARK in why
+
+
+class _HeldOff(OSError):
+    """A step given up on because another program held the file (HELD_WORDS). Never retried another way."""
+    left = False          # True: the helper's call did not end after the cancel and was left behind
+
+
+class _HeldWait:
+    """The bounded wait for a step that another program's oplock can hold up (the note above HELD_WAIT). One helper thread
+    per calling thread runs the step; the caller waits on it with a limit and cancels it past that."""
+
+    def __init__(self, k=None, clock=time.monotonic):
+        self.k = k                        # kernel32 (OpenThread, CancelSynchronousIo); None: no cancel (stand-ins)
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.budget = HELD_BURST
+        self.t = clock()
+        self.local = threading.local()
+        self.left_behind = 0
+        self.stats = {'held': 0, 'gave_up': 0, 'left': 0, 'late': 0, 'waited': 0.0}
+
+    # ---- the budget
+    def allow(self):
+        """Seconds a held step may wait now (0: none left)."""
+        with self.lock:
+            now = self.clock()
+            self.budget = min(HELD_BURST, self.budget + (now - self.t) * HELD_RATE)
+            self.t = now
+            return max(0.0, min(HELD_WAIT, self.budget))
+
+    def charge(self, secs):
+        with self.lock:
+            self.budget -= max(0.0, secs)
+            self.stats['waited'] += max(0.0, secs)
+
+    # ---- the helper
+    def _helper(self):
+        h = getattr(self.local, 'h', None)
+        if h is None:
+            with self.lock:
+                if self.left_behind >= HELD_LEFT_MAX:
+                    return None
+            h = self.local.h = _HeldHelper(self)
+        return h
+
+    def run(self, fn, late=None, held=False, look=None):
+        """fn() on the helper, its result returned. held: an oplock is known to be in the way, so the limit applies from the
+        start; else after HELD_SLOW, and only if look() then says an oplock is in the way. Past the limit: the call is
+        cancelled and _HeldOff raised, unless it ended anyway (then its result is returned). late(result): for a call left
+        behind that ends later (a handle it opened is closed there)."""
+        limit = None
+        free = 0.0
+        if held:
+            limit = self.allow()
+            with self.lock:
+                self.stats['held'] += 1
+            if limit <= 0:
+                with self.lock:
+                    self.stats['gave_up'] += 1
+                raise _HeldOff(13, HELD_SPENT_WORDS)
+            free = HELD_FREE
+            limit += free
+        h = self._helper()
+        if h is None:
+            if held:
+                raise _HeldOff(13, HELD_SPENT_WORDS)
+            return fn()                   # no helper to spare and nothing known to be held: as before this change
+        job = h.start(fn, late)
+        t0 = self.clock()
+        try:
+            while True:
+                if limit is None:
+                    if job.done.wait(HELD_SLOW):
+                        return job.result()
+                    if look is not None and look():
+                        limit = self.allow()
+                        t0 = self.clock()
+                        with self.lock:
+                            self.stats['held'] += 1
+                        if limit <= 0:
+                            break
+                    continue
+                if job.done.wait(max(0.0, limit - (self.clock() - t0))):
+                    return job.result()
+                break
+            h.cancel()
+            words = HELD_WORDS % limit if limit - free >= 0.05 else HELD_SPENT_WORDS
+            if job.done.wait(HELD_GRACE):
+                if job.err is None:
+                    return job.r          # it got through after all (the holder let go just then): the step is done
+                with self.lock:
+                    self.stats['gave_up'] += 1
+                raise _HeldOff(13, words) # cancelled (STATUS_CANCELLED) or refused: not done, and said so in words
+            with self.lock:
+                self.stats['left'] += 1
+                self.left_behind += 1
+            job.leave()
+            self.local.h = None           # that helper is stuck in its call: the next step gets a new one
+            e = _HeldOff(13, words)
+            e.left = True
+            raise e
+        finally:
+            if limit is not None:
+                self.charge(self.clock() - t0 - free)
+
+
+class _HeldJob:
+    __slots__ = ('fn', 'late', 'done', 'r', 'err', 'gone', 'lock')
+
+    def __init__(self, fn, late):
+        self.fn, self.late = fn, late
+        self.done = threading.Event()
+        self.r = self.err = None
+        self.gone = False
+        self.lock = threading.Lock()
+
+    def result(self):
+        if self.err is not None:
+            raise self.err
+        return self.r
+
+    def leave(self):
+        with self.lock:
+            self.gone = True
+            ended = self.done.is_set()
+        if ended:                         # it ended between the cancel's grace and now: tidy up as if late
+            self._late()
+
+    def _late(self):
+        if self.late is not None:         # a handle it opened, or the one it ran on, is closed here
+            try:
+                self.late(self.r if self.err is None else None)
+            except Exception:
+                pass
+
+
+class _HeldHelper:
+    """One thread that runs one step at a time for one calling thread. Its native handle is kept for the cancel."""
+
+    def __init__(self, owner):
+        self.owner = owner
+        self.go = threading.Event()
+        self.ready = threading.Event()
+        self.job = None
+        self.th_handle = None
+        self.th = threading.Thread(target=self._run, daemon=True, name='sk-held')
+        self.th.start()
+        self.ready.wait(5)
+
+    def _run(self):
+        k = self.owner.k
+        if k is not None:
+            try:
+                self.th_handle = k.OpenThread(0x0001, False, threading.get_native_id())    # THREAD_TERMINATE: the cancel
+            except Exception:
+                self.th_handle = None
+        self.ready.set()
+        while True:
+            self.go.wait()
+            self.go.clear()
+            job = self.job
+            try:
+                job.r = job.fn()
+            except BaseException as e:    # the caller raises it
+                job.err = e
+            with job.lock:
+                job.done.set()
+                gone = job.gone
+            if gone:                      # left behind: its caller is gone; close what it opened, and end this thread
+                job._late()
+                with self.owner.lock:
+                    self.owner.left_behind -= 1
+                    self.owner.stats['late'] += 1
+                return
+
+    def start(self, fn, late):
+        job = self.job = _HeldJob(fn, late)
+        self.go.set()
+        return job
+
+    def cancel(self):
+        k = self.owner.k
+        if k is not None and self.th_handle:
+            try:
+                k.CancelSynchronousIo(self.th_handle)
+            except Exception:
+                pass
+
+
+_HELD = {'w': None, 'lock': threading.Lock()}
+
+
+def _held_wait():
+    with _HELD['lock']:
+        if _HELD['w'] is None:
+            k = None
+            try:
+                import ctypes
+                from ctypes import wintypes
+                k = ctypes.WinDLL('kernel32', use_last_error=True)     # its own instance: argtypes not shared
+                k.OpenThread.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+                k.OpenThread.restype = wintypes.HANDLE
+                k.CancelSynchronousIo.argtypes = [wintypes.HANDLE]
+                k.CancelSynchronousIo.restype = wintypes.BOOL
+            except Exception:
+                k = None
+            _HELD['w'] = _HeldWait(k)
+        return _HELD['w']
+
+
 class _NtAt:
     """NtCreateFile relative to a held folder handle, one name at a time, OBJ_DONT_REPARSE and
     FILE_OPEN_REPARSE_POINT, and the attributes checked on every handle. Built only on Windows. Every constant
@@ -2640,7 +2886,58 @@ class _NtAt:
             raise
         return h
 
+    # an open asking for anything but these may have to wait for another program to let go of an oplock (MS-FSA 2.1.5.1.2:
+    # an open asking only to read or write attributes, with SYNCHRONIZE, breaks none held under another key)
+    NO_BREAK_ACCESS = 0x80 | 0x100 | 0x100000
+
     def _open(self, parent, name, access, share, disp, opts, attrs=0, sync=True):
+        if (access & ~self.NO_BREAK_ACCESS and disp == self.FILE_OPEN
+                and not opts & (self.FILE_DIRECTORY_FILE | FILE_OPEN_REQUIRING_OPLOCK)):
+            return self._open_held(parent, name, access, share, disp, opts, attrs, sync)
+        return self._open_raw(parent, name, access, share, disp, opts, attrs, sync)
+
+    def _open_held(self, parent, name, access, share, disp, opts, attrs, sync):
+        """An open of a file that another program may hold (the note above HELD_WAIT): the same open, by the same name
+        relative to the same held folder, made on the helper with a limit when an oplock is in the way. The look is the
+        open itself with FILE_OPEN_REQUIRING_OPLOCK, which never waits; its handle is closed unused."""
+        def look():
+            try:
+                h = self._open_raw(parent, name, access, share, disp, opts | FILE_OPEN_REQUIRING_OPLOCK, attrs, False)
+            except _WouldBreakOplock:
+                return True
+            except OSError:
+                return False              # not there, refused, ...: the open itself says so
+            self.close(h)
+            return False
+        return _held_wait().run(lambda: self._open_raw(parent, name, access, share, disp, opts, attrs, sync),
+                                late=lambda h: h and self.close(h), held=look(), look=look)
+
+    def _held_look(self, parent, name):
+        """Is an oplock of another program on this file in the way of renaming it, replacing it or deleting it? Asked
+        by an open that would need the holder to let go (no sharing at all), with FILE_OPEN_REQUIRING_OPLOCK so that it
+        never waits. A sharing violation counts as held too: a Handle oplock is broken on one, and that wait is what
+        is looked for; a file only open elsewhere is not held up by this, so the step goes through at once anyway."""
+        try:
+            h = self._open_raw(parent, name, self.FILE_READ_DATA | self.SYNCHRONIZE, 0, self.FILE_OPEN,
+                               self.FILE_NON_DIRECTORY_FILE | FILE_OPEN_REQUIRING_OPLOCK, 0, False)
+        except _WouldBreakOplock:
+            return True
+        except OSError as e:
+            return getattr(e, 'ntstatus', 0) == STATUS_SHARING_VIOLATION
+        self.close(h)
+        return False
+
+    def _held_set(self, h, cls, info, parent, name):
+        """NtSetInformationFile (a rename, a delete) on the helper with a limit while an oplock is in the way. On a
+        _HeldOff whose step was left behind, h belongs to the helper (it closes it when the call ends): see .left."""
+        def go():
+            st = self._set(h, cls, info)
+            if st != 0:
+                raise self._status(st)
+        look = lambda: self._held_look(parent, name)
+        return _held_wait().run(go, late=lambda r: self.close(h), held=look(), look=look)
+
+    def _open_raw(self, parent, name, access, share, disp, opts, attrs=0, sync=True):
         c = self.c
         if not parent:
             raise Refused('no folder was held, so ScriptKitty did not write there')
@@ -2660,7 +2957,9 @@ class _NtAt:
             self.close(h.value)
             if st & 0xFFFFFFFF == STATUS_CANNOT_BREAK_OPLOCK:
                 raise _WouldBreakOplock(13, 'another program holds this file for a moment')
-            raise self._status(st)
+            e = self._status(st)
+            e.ntstatus = st & 0xFFFFFFFF
+            raise e
         if not h.value or h.value == self.invalid:
             raise Refused('Windows gave no handle, so ScriptKitty did not write there')
         return h.value
@@ -2776,21 +3075,27 @@ class _NtAt:
             info.RootDirectory = dparent
             info.FileNameLength = len(raw)
             c.memmove(c.addressof(info) + FILE_RENAME_INFORMATION.FileName.offset, raw, len(raw))
-            st = self._set(h, self.FileRenameInformation, info)
-            if st != 0:
-                raise self._status(st)
+            self._held_set(h, self.FileRenameInformation, info, dparent, dname)    # what is replaced may be held
+        except _HeldOff as e:
+            if e.left:
+                h = None                  # the helper's call still runs on it: the helper closes it
+            raise
         finally:
-            self.close(h)
+            if h is not None:
+                self.close(h)
 
     def unlink(self, parent, name):
         h = self._open(parent, name, self.DELETE | self.FILE_READ_ATTRIBUTES | self.SYNCHRONIZE, 7, self.FILE_OPEN,
                        self.FILE_NON_DIRECTORY_FILE)        # a link is opened itself: deleting it deletes the link
         try:
-            st = self._set(h, self.FileDispositionInformation, self.c.c_ubyte(1))
-            if st != 0:
-                raise self._status(st)
+            self._held_set(h, self.FileDispositionInformation, self.c.c_ubyte(1), parent, name)
+        except _HeldOff as e:
+            if e.left:
+                h = None                  # the helper's call still runs on it: the helper closes it
+            raise
         finally:
-            self.close(h)
+            if h is not None:
+                self.close(h)
 
     # ---- the watcher's side: list, look at one name, link it into the store
     def listdir(self, h):
@@ -3233,8 +3538,8 @@ class InProfile:
                 try:
                     try:
                         at.rename(sh, sn, dh, dn)
-                    except (Refused, FileNotFoundError, FileExistsError):
-                        raise
+                    except (Refused, FileNotFoundError, FileExistsError, _HeldOff):
+                        raise                     # (held by another program: not tried again another way)
                     except OSError:
                         # a read-only file in the way: Windows refuses the rename; its flag comes off for the rename
                         # only (limits.html line 86)
@@ -7229,6 +7534,12 @@ class Cli:
                     ok_k, why_k = plat.put_look(dst, plat.look(path), protect=True)
                     if not ok_k:
                         trace('kept-copy-look-not-kept', path=path, why=why_k)
+            if not ok2 and is_held(why2):
+                # another program holds the file and did not let go (the note above HELD_WAIT): it would hold up the
+                # rename and a write in place just the same, so it is named and left as it is
+                self._drop_tmp(tmp, problems)
+                problems.append((path, 'it was not put back: ' + why2))
+                return
             if ok2:
                 kept = {'how': how, 'ref': dst}
             else:
@@ -7255,6 +7566,10 @@ class Cli:
             if is_refusal(why):     # from the window: never write in place then
                 plat.remove(tmp)
                 problems.append((path, why))
+                return
+            if is_held(why):        # another program holds it (the note above HELD_WAIT): a write in place would wait too
+                self._drop_tmp(tmp, problems)
+                problems.append((path, 'it was not put back: ' + why))
                 return
             if used_link:
                 plat.remove(tmp)

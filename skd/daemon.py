@@ -130,6 +130,8 @@ EXCLUDES = [
     ("/var/lib/docker/volumes/metadata.db", "Docker's own index"),
     ("/var/lib/docker/volumes/backingFsBlockDev", "Docker's own device file"),
     ("/swapfile", "swap space"),
+    ("/swap.img", "swap space"),           # Ubuntu's own name for it (a real machine, 3 Dec)
+    ("/var/swap", "swap space"),           # dphys-swapfile (Raspberry Pi OS, Debian)
     ("/lost+found", "the disk's own recovery folder"),
 ]
 INCLUDES = ["/var/lib/docker/volumes", "/var/lib/docker/overlay2"]
@@ -1096,15 +1098,19 @@ class State:
         self.mark_n = 0                       # diary number of the newest bookmark
         self.mkq = {}                         # a making that looked unfinished at a close -> [disk, look again at, step]
         self.mkq_at = 0.0
-        self.mkpic = {}                       # a file in the making that a look pictured part-way -> when that look began
+        self.mkpic = {}                       # a file in the making that a look pictured part-way -> (when that look began,
+                                              # the diary number then; moved on to a bookmark that found it unchanged since)
         self.mark_t = 0.0                     # the newest bookmark's time
         self.mkdone = {}                      # file -> (path, since): a go-back to the newest bookmark finds it torn (it was being made then)
         self.spare = set()                    # diary lines whose kept copy an undo in progress still needs
         self.nopic = set()                    # files in use as disks: held against deletion, never pictured
+        self.swapnow = set()                  # swap files in use now: not even held (the system will not let a
+                                              # second name of one go while it is in use, 3 Dec)
         self.tsig = kept("tsig")      # id -> (size, mtime_ns) for files held by a tracker only
         self.gate_pause = 0.0
         self.wopen = kept("wopen")
         self.pseq = {}                        # file -> the diary number that was current when its standing picture was finished
+        self.grow = {}                        # file -> how many grow lines share its standing picture (grow_picture)
         self.nr_stale = False                 # a disk was added after the no-room map was read: read the diary once more
         self.wtime = {}                       # still-open file -> (time, diary number) when its picture was last known to match it
         self.wdirty = {}                      # still-open file -> [time, diary number, last event, disk, folder, name]: written since then
@@ -1182,11 +1188,24 @@ def disks_in_files():
                         out.add(p[:-10] if p.endswith(" (deleted)") else p)
                 except OSError:
                     pass
-        with open("/proc/swaps") as f:
+    except OSError:
+        pass
+    return out | swaps_now()
+
+
+def swaps_now(src="/proc/swaps"):
+    """Files in use as swap space right now.  None of them is given a second name, not even to hold it against
+    deletion: while a file is swap the system refuses to delete any name of it, so a name in the store could not be
+    let go, and a store holding one could not be removed until a restart (a real machine, 3 Dec: /swap.img, 8 GB, EPERM on
+    `rm -rf /.scriptkitty` after uninstall).  What a swap file holds is worth nothing after a restart anyway."""
+    out = set()
+    try:
+        with open(src) as f:
             for ln in f.read().splitlines()[1:]:
                 b = ln.split()
                 if len(b) > 1 and b[1] == "file":
-                    out.add(b[0])
+                    # the kernel writes a space, tab, newline or backslash in the name as \ooo
+                    out.add(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), b[0]))
     except OSError:
         pass
     return out
@@ -1194,6 +1213,7 @@ def disks_in_files():
 
 def build_policy():
     S.nopic = disks_in_files()
+    S.swapnow = swaps_now()
     rules = {}
     for p, why in EXCLUDES:
         rules[p] = (False, why)
@@ -1477,6 +1497,122 @@ def new_oid():
     return "%x%04x" % (int(time.time() * 1000), S.objn & 0xffff)
 
 
+# A file that only grows (a log, a chat transcript written a line at a time) was copied whole at each save: the first
+# run on a real machine (a real machine, 3 Dec, 0.2.1117 covering /) wrote 490 GB in 33 minutes for one transcript appended
+# every 2 s.  Where the standing picture is the start of the file as it is now, the picture is grown instead: the
+# change line gets a second name of that same picture as its "before" (marked gr: only its first bs bytes are that
+# version), and only the new tail is copied onto the picture.  A picture is never written but at its end, so every
+# earlier line's first bs bytes stay what they were.  A picture shared with anything but this file's own grow lines is
+# never grown (the count is kept in memory only: after a restart, or when anything else links it, the whole copy is
+# made as before).
+GROW_MIN = 1 << 20           # a picture smaller than this is copied whole, as before
+GROW_FULL_CMP = 64 << 20     # up to here the start of the file is compared byte for byte with the picture
+GROW_PROBE = 64 << 10        # beyond it: the first and last 64 KiB and GROW_PROBES stretches between (the line says gs)
+GROW_PROBES = 14
+
+
+def _same_start(src_fd, pfd, n):
+    """Are the first n bytes of the file (src_fd) the picture (pfd)?  -> (same, whole): whole is False when only the
+    probes were compared (n over GROW_FULL_CMP): a change between two probes is not seen, and the line says gs."""
+    if n <= GROW_FULL_CMP:
+        off = 0
+        while off < n:
+            k = min(1 << 20, n - off)
+            a, b = os.pread(src_fd, k, off), os.pread(pfd, k, off)
+            if a != b or len(a) != k:
+                return False, True
+            off += k
+        return True, True
+    spots = [0, n - GROW_PROBE] + [(n - GROW_PROBE) * i // (GROW_PROBES + 1) for i in range(1, GROW_PROBES + 1)]
+    for off in spots:
+        a, b = os.pread(src_fd, GROW_PROBE, off), os.pread(pfd, GROW_PROBE, off)
+        if a != b or len(a) != GROW_PROBE:
+            return False, False
+    return True, False
+
+
+def _copy_tail(src_fd, pfd, frm, to):
+    """The file's bytes frm..to written onto the picture at the same place (the picture is frm bytes long)."""
+    off = frm
+    while off < to:
+        k = min(8 << 20, to - off)
+        try:
+            w = os.copy_file_range(src_fd, pfd, k, off, off)
+        except (OSError, AttributeError):
+            w = 0
+        if not w:
+            data = os.pread(src_fd, k, off)
+            if not data:
+                raise OSError(errno.EIO, "the file ended while its new tail was copied")
+            w = os.pwrite(pfd, data, off)
+        off += w
+
+
+def grow_picture(fs, hk, src_fd, st, old):
+    """The standing picture (old: its sig) is the start of the file as it is now (st), and the file is longer: give
+    the picture a second name for the change line and copy only the new tail onto it.  -> (obj, whole) for the line
+    (obj "o:<id>" holds the old version in its first old[0] bytes; whole: the start was compared byte for byte), or
+    None when it cannot be grown (the caller then takes the picture and copies the file whole, as before).  The
+    caller holds the file's lock and has read S.pseq for its line."""
+    if fs.cow or old is None or hk in S.novouch or old[0] < GROW_MIN or st.st_size <= old[0]:
+        return None
+    if fs.free() - (st.st_size - old[0]) < fs.floor:
+        return None                            # the whole-copy path says what there is to say about room
+    hx = hk[1:].hex()
+    own = src_fd is None
+    if own:
+        src_fd = oread(fs, hk)
+        if src_fd is None:
+            return None
+    pfd = -1
+    try:
+        try:
+            pfd = os.open(shd_name(hx), os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW, dir_fd=fs.sfd)
+        except OSError:
+            return None
+        pst = os.fstat(pfd)
+        if pst.st_size != old[0] or not stat.S_ISREG(pst.st_mode) or pst.st_nlink != 1 + S.grow.get(hk, 0):
+            S.stats["grow_refused"] += 1
+            return None
+        same, whole = _same_start(src_fd, pfd, old[0])
+        if not same:
+            S.stats["grow_not_start"] += 1
+            return None
+        oid = new_oid()
+        os.link(shd_name(hx), obj_name(oid), src_dir_fd=fs.sfd, dst_dir_fd=fs.sfd, follow_symlinks=False)
+        try:
+            _copy_tail(src_fd, pfd, old[0], st.st_size)
+            now = os.fstat(src_fd)
+            if (now.st_size, now.st_mtime_ns) != (st.st_size, st.st_mtime_ns):
+                raise OSError(errno.EAGAIN, "written while its tail was copied")
+        except OSError:
+            # back as it was: the second name goes first, then the picture is cut back to the old version
+            try:
+                os.unlink(obj_name(oid), dir_fd=fs.sfd)
+            except OSError:
+                pass
+            try:
+                os.ftruncate(pfd, old[0])
+            except OSError:
+                S.shadow.pop(hk, None)         # it cannot be cut back: never left standing as the old version
+                S.pseq.pop(hk, None)
+            S.stats["grow_failed"] += 1
+            return None
+        S.grow[hk] = S.grow.get(hk, 0) + 1
+        S.shadow[hk] = sig_of(st)
+        S.pseq[hk] = S.seq
+        S.stats["grown"] += 1
+        S.stats["grown_bytes"] += st.st_size - old[0]
+        if not whole:
+            S.stats["grown_probed"] += 1
+        return "o:" + oid, whole
+    finally:
+        if pfd >= 0:
+            os.close(pfd)
+        if own:
+            os.close(src_fd)
+
+
 def make_shadow(fs, hk, src_fd, st, progress=None, path=None, any_kind=False):
     """Take a separate picture of the file as it is now. src_fd: any readable fd of it (None: open it ourselves).
     progress: called as the copy goes; it may raise OSError to give the copy up (nothing is left behind).
@@ -1485,6 +1621,8 @@ def make_shadow(fs, hk, src_fd, st, progress=None, path=None, any_kind=False):
     (btrfs wants such a file without copy-on-write) each look would copy it whole.  any_kind: picture it all the
     same (a go-back is about to overwrite it, and that must stay undoable)."""
     hx = hk[1:].hex()
+    if not any_kind and not fs.cow and st.st_size >= PIC_BIG and pic_capped(fs, hk, path, st.st_size):
+        return False                           # a whole copy of it is under PIC_GAP old: none now, the file is named
     own = src_fd is None
     if own:
         src_fd = oread(fs, hk)
@@ -1516,9 +1654,14 @@ def make_shadow(fs, hk, src_fd, st, progress=None, path=None, any_kind=False):
                 LCAP.saw_copy(st.st_size, time.monotonic() - t_copy)   # the rate the lease wait is worked out from
         os.rename(tmp, shd_name(hx), src_dir_fd=fs.sfd, dst_dir_fd=fs.sfd)
         S.shadow[hk] = sig_of(st)
+        S.grow.pop(hk, None)                   # a new picture: no grow line shares it
         S.pseq[hk] = S.seq                     # finished: no diary line written after this one has its bytes in it
         S.stats["pictures"] += 1
         S.stats["picture_bytes"] += 0 if (fs.cow and done) else X.need_bytes(st)
+        if not (fs.cow and done):
+            if len(PIC_LAST) > 200000:
+                PIC_LAST.clear()
+            PIC_LAST[hk] = _now()
         return True
     except OSError:
         try:
@@ -1544,12 +1687,41 @@ def swap_still(fs, hk, size):
         os.close(fd)
 
 
+PIC_GAP = 600.0          # seconds: at most one whole copy of the same file this often.  A chat transcript appended
+#                          every 2 s was copied whole at each append on a real machine: 490 GB in 33 minutes (3 Dec)
+PIC_LAST = {}            # file -> when its last whole copy was made (_now)
+PIC_BIG = 64 << 20       # only a file this big or bigger is capped: the burn was a 477 MB file, and a document,
+#                          source file or git object changed twice in 10 minutes must keep its in-between version
+#                          (pair gate of 3 Dec on VM 115: with every file over 4 KB capped, a go-back after rm -rf
+#                          lost 73 of 4,046 project files, and a 2 MB file edited in place could not be put back)
+PIC_WHY = "it changed again within 10 minutes of its last whole copy, and one whole copy of a file is kept per 10 minutes"
+_now = time.monotonic
+
+
+def pic_capped(fs, hk, path, size):
+    """True when this file had a whole copy made less than PIC_GAP ago: no copy is made now.  The change goes
+    through the way a change with no room for a copy does (noroom_note): the diary line and status name the file
+    and the moment, a go-back over that time names it as not put back unless an older kept copy of it is put back,
+    and the next copy made after the gap ends that (kept_again).  Clones on a copy-on-write disk are never capped:
+    they cost no room."""
+    t = PIC_LAST.get(hk)
+    if t is None or _now() - t >= PIC_GAP:
+        return False
+    S.stats["pictures_capped"] = S.stats.get("pictures_capped", 0) + 1
+    try:
+        noroom_note(fs, hk, path, size, why=PIC_WHY)
+    except Exception as ex:
+        log("pic_capped: could not write it down for", path, repr(ex))
+    return True
+
+
 def take_shadow(fs, hk):
     """The standing picture becomes a numbered thing the diary can point at."""
     hx = hk[1:].hex()
     oid = new_oid()
     S.shadow.pop(hk, None)
     S.pseq.pop(hk, None)                       # (the caller read it first, for its diary line)
+    S.grow.pop(hk, None)                       # taken: nothing grows it any more
     try:
         os.rename(shd_name(hx), obj_name(oid), src_dir_fd=fs.sfd, dst_dir_fd=fs.sfd)
     except OSError:
@@ -1976,11 +2148,16 @@ def settle1(fs, path, hk, who, closing=True):
     since = (wd[0], wd[1]) if wd else (None if closing else wt)
     if since is None and hk in S.mkpic and hk in S.mk and hk not in S.wopen:
         # In the making, and a look pictured it part-way (a content-changed event, or the look before a go-back):
-        # that picture is the file as of that look, and nothing is known of the time since.  The line says so, for
-        # a clock time only (no diary number, so bookmarks go on as before): a go-back to a time from that look on
-        # finds the file torn, names it and leaves it.  Without this the part-way picture was put back as if it
-        # were the file at that time (the cut files of the examiner's second look, 13 Nov).
-        since = (S.mkpic[hk], None)
+        # that picture is the file as of that look, and nothing is known of the time since.  The line says so: a
+        # go-back to a time from that look on finds the file torn, names it and leaves it.  Without this the
+        # part-way picture was put back as if it were the file at that time (the cut files of the examiner's
+        # second look, 13 Nov).  The line carries the look's diary number too, moved on to the newest bookmark
+        # that found the file still as pictured (handle_ctl "mark"): a go-back to a LATER bookmark finds it torn
+        # as well.  Without the number every bookmark took the part-way picture for the file's bytes: a database
+        # its program made and held open was pictured once at 8 KB, never again (mod_settle waits for the save of
+        # a big new file), and a go-back to a bookmark minutes later wrote those 8 KB over 105 MB and said done
+        # (F2, pair gate of 3 Dec, VM 115).
+        since = S.mkpic[hk]
     t0 = (time.time(), S.seq)
     if closing:
         S.mkpic.pop(hk, None)
@@ -2007,7 +2184,7 @@ def settle1(fs, path, hk, who, closing=True):
             S.wtime[hk] = t0                   # the picture we hold is the file as of this look
             S.wdirty.pop(hk, None)
         elif not closing and r is not False and hk in S.mk:
-            S.mkpic[hk] = t0[0]                # the same, for a file in the making that no program is known to hold
+            S.mkpic[hk] = t0                   # the same, for a file in the making that no program is known to hold
     except OSError as e:
         S.stats["settle_errors"] += 1
         if e.errno == errno.ENOSPC:
@@ -2222,7 +2399,7 @@ def _settle(fs, path, hk, fd, st, who, fresh=False, since=None, mid=False):
         # Held against deletion by a second name, where second names are still made.  Not on btrfs and xfs: a
         # file in use as a disk is not kept there (a clone of it would never be current, a swap file cannot be
         # cloned at all).  What is ON a mounted image is kept through the place it is mounted.
-        if not fs.cow and ensure_tracker(fs, hk, fd):
+        if not fs.cow and path not in S.swapnow and ensure_tracker(fs, hk, fd):
             S.tsig[hk] = cur[:2]
             lease_want(fs, hk, path)
         S.born.discard(hk)
@@ -2230,6 +2407,7 @@ def _settle(fs, path, hk, fd, st, who, fresh=False, since=None, mid=False):
         return
     before = bsize = bm = pn = None
     held, noroom = False, None
+    grown, whole = False, True
     big = size > CFG["small_file_bytes"] and not nolink(path) and not fs.cow    # big: it gets a second name
     if size <= SMALL:
         data = read_all(fs, hk, size)
@@ -2265,7 +2443,11 @@ def _settle(fs, path, hk, fd, st, who, fresh=False, since=None, mid=False):
                     ensure_tracker(fs, hk, fd)
                 return
             pn = S.pseq.get(hk)
-            before, bsize, bm = take_shadow(fs, hk), sh[0], sh[1]
+            gp = grow_picture(fs, hk, None, st, sh) if big else None
+            if gp is not None:
+                (before, whole), bsize, bm, grown = gp, sh[0], sh[1], True
+            else:
+                before, bsize, bm = take_shadow(fs, hk), sh[0], sh[1]
         elif srec is not None:
             before, bsize, bm = srec[0], srec[1], srec[2]
             S.small.pop(hk, None)
@@ -2278,7 +2460,10 @@ def _settle(fs, path, hk, fd, st, who, fresh=False, since=None, mid=False):
         shot = not big or fs.cow or not has_tr
         if not shot and not isnew:
             shot = held = writers_remain(fs, hk)
-        if shot:
+        if shot and grown:
+            if has_tr:
+                wopen_set(hk, S.wopen.get(hk))  # the grown picture is the file as of now
+        elif shot:
             try:
                 make_shadow(fs, hk, None, st, path=path)   # someone may still be writing: this is the next before-picture
             except OSError as e:
@@ -2339,6 +2524,10 @@ def _settle(fs, path, hk, fd, st, who, fresh=False, since=None, mid=False):
         live = True
     if pn is not None and before is not None:
         kw["pn"] = pn                           # the picture in "before" was finished at this diary number (run_undo)
+    if grown and before is not None:
+        kw["gr"] = 1                            # a grown picture: only its first bs bytes are that version
+        if not whole:
+            kw["gs"] = 1                        # the start of the file was compared with it in probes only
     if hk in S.novouch:
         S.novouch.discard(hk)
         if before is not None and not making:
@@ -2538,13 +2727,27 @@ def heavy(fd, pid, fs, hk, st, retry=None):
                         park(fd, pid, fs, hk, st, path, who, sure)
                     return
                 old = S.shadow.get(hk)
+                grown = False
                 if old is not None and hk not in S.born:
                     if not (old[0] == size and size <= CMP_MAX and files_equal(fs, hk, shd_name(hk[1:].hex()), size)):
                         pn = S.pseq.get(hk)
-                        b = take_shadow(fs, hk)
+                        gp = grow_picture(fs, hk, fd, st, old)
+                        gx = {}
+                        if gp is not None:
+                            b, grown = gp[0], True
+                            gx = {"gr": 1} if gp[1] else {"gr": 1, "gs": 1}
+                        else:
+                            b = take_shadow(fs, hk)
+                        # A part-way picture of a file in the making (settle1): its line says since that look, as
+                        # settle1's does, or a go-back to a later bookmark put the part-way picture back (F2, 3 Dec:
+                        # a second connection to a database its program still held).  The picture taken below is
+                        # the file as of now: the part-way one is done with.
+                        mp = S.mkpic.pop(hk, None) if hk in S.mk else None
+                        if mp is not None:
+                            gx = dict(gx, since=round(mp[0], 3), sn=mp[1])
                         journal("change", path, by, t=ev_t(st), fs=fs.mnt, h=hk[1:].hex(),
                                 before=b, bs=old[0], bm=old[1], size=size, uid=st.st_uid, lost=(b is None),
-                                **({"pn": pn} if pn is not None and b is not None else {}))
+                                **({"pn": pn} if pn is not None and b is not None else {}), **gx)
                 rec0 = S.small.pop(hk, None)   # big now: a small picture of it is old from here on.  Left beside
                                                # the picture taken below, a later look took it for how the
                                                # file last was, and it was put back over the file (G9)
@@ -2568,7 +2771,7 @@ def heavy(fd, pid, fs, hk, st, retry=None):
                     journal("change", path, by, t=ev_t(st), fs=fs.mnt, h=hk[1:].hex(),
                             before=rec0[0], bs=rec0[1], bm=rec0[2], size=size, uid=st.st_uid)
                 t0 = time.monotonic()
-                made = make_shadow(fs, hk, fd, st, path=path)
+                made = grown or make_shadow(fs, hk, fd, st, path=path)   # grown: the picture is the file as of now
                 S.stats["hook_wait_ms"] += int((time.monotonic() - t0) * 1000)
                 S.stats["hook_pictures"] += 1
                 if made and S.noroom and hk in S.noroom:
@@ -2874,9 +3077,11 @@ def noroom_map():
                             r = m.get(hk)
                             if r is None:
                                 m[hk] = {"t": t, "last": t, "path": e.get("path"), "size": e.get("size") or 0,
-                                         "fs": e["fs"], "times": 1, "unsure": 1 if e.get("unsure") else 0}
+                                         "fs": e["fs"], "times": 1, "unsure": 1 if e.get("unsure") else 0,
+                                         "capped": e.get("why") == PIC_WHY}
                             else:
                                 r["last"], r["times"], r["path"] = t, r["times"] + 1, e.get("path") or r["path"]
+                                r["capped"] = e.get("why") == PIC_WHY
                                 r["unsure"] = r.get("unsure", 0) + (1 if e.get("unsure") else 0)
                         elif e["op"] == "held" and e.get("again"):
                             m.pop(hk, None)
@@ -2903,6 +3108,7 @@ def noroom_note(fs, hk, path, size, who=None, why=NOROOM_WHY, sure=True):
             r = m[hk] = {"t": now, "last": now, "path": path, "size": size, "fs": fs.mnt, "times": 0, "unsure": 0,
                          "by": (who or {}).get("comm")}
         r["times"] += 1
+        r["capped"] = why == PIC_WHY               # one whole copy per 10 minutes, not short of room
         if not sure:
             r["unsure"] = r.get("unsure", 0) + 1       # opened; whether to be changed could not be told
         r["last"], r["path"], r["size"] = now, path, size
@@ -2988,6 +3194,9 @@ def noroom_view(cred):
         if cred[0] != 0 and not can_list(cred, os.path.dirname(r.get("path") or "/") or "/", seen):
             continue
         r = dict(r)
+        if r.get("capped"):
+            out.append(r)                      # nothing is in its way: one whole copy per 10 minutes is the rule
+            continue
         if r["fs"] not in way:
             try:
                 way[r["fs"]] = in_the_way(fs_by_mnt(r["fs"]))
@@ -3124,6 +3333,8 @@ def room_back():
     picture now (no open is coming that could ask for one), any other file gets it at its next change as usual."""
     owed_lines()
     for hk, r in list(noroom_map().items()):
+        if r.get("capped") and hk in PIC_LAST and _now() - PIC_LAST[hk] < PIC_GAP:
+            continue                           # capped, not short of room: it stays until its 10 minutes are over
         try:
             fs = fs_by_mnt(r["fs"])
         except Refuse:
@@ -4679,7 +4890,7 @@ def scan_dir(fs, top, top_hk):
                     else:
                         hx = hk[1:].hex()
                         linked = False
-                        if not nl and not fs.cow:
+                        if not nl and not fs.cow and child not in S.swapnow:
                             try:
                                 os.link(child, cur_name(hx), dst_dir_fd=fs.sfd, follow_symlinks=False)
                                 S.stats["trackers"] += 1
@@ -6091,6 +6302,7 @@ class Undoer:
                 try:
                     os.link(obj_path(obj), shd_name(hk2[1:].hex()), src_dir_fd=fs.sfd, dst_dir_fd=fs.sfd)
                     S.shadow[hk2] = sig_of(st2)
+                    S.grow.pop(hk2, None)      # shared with the kept copy: never grown (grow_picture)
                 except OSError:
                     pass
             if src >= 0:
@@ -6334,6 +6546,8 @@ class Undoer:
                     raise Refuse(self.gone_msg(e))
                 try:
                     n = os.fstat(src).st_size
+                    if e.get("gr") and e.get("bs") is not None and e["bs"] < n:
+                        n = e["bs"]            # a grown picture: that version is its first bs bytes (grow_picture)
                     held = st.st_size == n and digest_fd(fd, n) == digest_fd(src, n)     # as above
                     ok = False
                     if fs.cow:
@@ -6634,6 +6848,8 @@ class DryUndoer(Undoer):
             raise Refuse(self.gone_msg(e))
         try:
             n = os.fstat(fd).st_size
+            if e.get("gr") and e.get("bs") is not None and e["bs"] < n:
+                n = e["bs"]                    # a grown picture, as Undoer.change reads it
             return digest_fd(fd, n), n
         finally:
             os.close(fd)
@@ -6757,7 +6973,7 @@ class DryUndoer(Undoer):
                 return X.room_needed(fd, X.write_spans(n))
             src = os.open(obj_path(obj), os.O_RDONLY | os.O_CLOEXEC, dir_fd=fs.sfd)
             try:
-                return X.room_needed(fd, X.write_spans(os.fstat(src).st_size, src))
+                return X.room_needed(fd, X.write_spans(min(os.fstat(src).st_size, n), src))   # n: a grown picture's bs
             finally:
                 os.close(src)
         except OSError:
@@ -8647,6 +8863,7 @@ def kept_measured(ents, gone):
     per, seen = {}, set()
     for fs in S.fss:
         n = 0
+        inos = set()
         for e in ents:
             if e.get("fs") != fs.mnt or e["op"] not in ("delete", "change") or e["n"] in gone:
                 continue
@@ -8662,6 +8879,9 @@ def kept_measured(ents, gone):
                     continue
             except (OSError, ValueError, TypeError):
                 continue                               # not in this store (let go, or a store made again)
+            if st.st_ino in inos:
+                continue                               # a grown picture's other names: its blocks once
+            inos.add(st.st_ino)
             n += st.st_blocks * 512
         per[fs.mnt] = n
     KEPTMEASURE.clear()
@@ -8729,7 +8949,7 @@ def low_view(cred):
     """For each disk that is nearly full (or has a write waiting for room): how much ScriptKitty is holding
     there, the biggest things first, and the exact command that frees each.  Measured from the store itself,
     not from the diary's sizes.  Names in folders the caller could not list are counted, never shown."""
-    short = {r["fs"] for r in list((S.noroom or {}).values())}      # a file there has no room for its copy
+    short = {r["fs"] for r in list((S.noroom or {}).values()) if not r.get("capped")}   # no room for its copy
     low = [fs for fs in S.fss if fs.free() < fs.floor or fs.mnt in short
            or any(h["_"][2] is fs for h in list(S.held.values()))]
     if not low or S.jfd < 0:
@@ -9466,6 +9686,8 @@ def relieve(fs, need=0, coming=None):
             st = os.stat(name, dir_fd=fs.sfd, follow_symlinks=False)
         except OSError:
             return False
+        if st.st_nlink > 1:
+            return False                       # a grown picture's name: letting it go frees nothing (grow_picture)
         if not drop_later(fs, name, st.st_blocks * 512):     # no rename, no unlink here: both on the "drop" thread
             return False
         journal("released", e.get("path"), None, ref=e["n"], bytes=st.st_size, fs=fs.mnt, thin=True,
@@ -9569,7 +9791,7 @@ def free_kept(path, disk=False, limit=None, dry=False):
         if not dry:
             journal("released", p, None, ref=e["n"], bytes=st.st_size, fs=fs.mnt, why="let go with sk free")
         n += 1
-        freed += st.st_blocks * 512
+        freed += st.st_blocks * 512 if st.st_nlink <= 1 else 0     # a grown picture's other names keep its blocks
         dels += 1 if e["op"] == "delete" else 0
         first = e.get("t") if first is None else first
         last = e.get("t")
@@ -10157,6 +10379,14 @@ def handle_ctl(kind, args):
         for hk in list(S.wopen):
             if hk not in S.wdirty:
                 S.wtime[hk] = (x, e["n"])
+        for hk, mp in list(S.mkpic.items()):
+            # A part-way picture of a file in the making that this bookmark found still as pictured is the file at
+            # this bookmark: its diary number moves on, so a go-back to this bookmark puts it back.  One found
+            # changed keeps its older number: a go-back to this bookmark names the file (settle1).  A stat each.
+            if hk in S.mk and hk not in S.wopen and mp[1] < e["n"]:
+                fs = next((f for f in S.fss if f.tag == hk[:1]), None)
+                if fs is not None and as_pictured(fs, hk) is True:
+                    S.mkpic[hk] = (mp[0], e["n"])
         return {"ok": True, "mark": e["n"], "t": e["t"]}
     if kind == "undo":
         req, cred = args
@@ -10237,6 +10467,7 @@ def handle_ctl(kind, args):
                 pass
         if new != S.nopic:
             S.nopic = new
+        S.swapnow = swaps_now()
         return True
     if kind == "snap":
         # Put off while a folder open is held for us or events are waiting (VM 115, 28 Nov: a save of 11.3 s on this
@@ -11007,12 +11238,15 @@ def not_kept_view():
             return ("in use as a disk: not kept (not even against deletion: on this disk big files are kept by "
                     "sharing blocks, which cannot be done with a file in use as a disk); what is on it is kept where "
                     "it is mounted")
+        if p in S.swapnow:
+            return ("swap space: not kept, not even against deletion (the system will not let a second name of a "
+                    "swap file in use be deleted, so ScriptKitty makes none)")
         return "in use as a disk: kept against deletion only; what is on it is kept where it is mounted"
 
     def held(p):                               # only where second names are still made (not btrfs, not xfs)
         fs = max((f for f in S.fss if p == f.mnt or p.startswith(f.mnt.rstrip("/") + "/")),
                  key=lambda f: len(f.mnt), default=None)
-        return not (fs is not None and fs.cow)
+        return not (fs is not None and fs.cow) and p not in S.swapnow
     gone = swap_gone() if (S.swapf or S.nopic) else {}
 
     def before(p):

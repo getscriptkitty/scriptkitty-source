@@ -89,11 +89,11 @@ sk status                    # what is covered, what is left out, room held
 
 <pre><code>sudo ./install.sh --uninstall
 </code></pre>
-<p>It leaves the diary and the kept old versions in <code>/.scriptkitty</code>, at the top of the disk. On the first everyday PC it ran on, that folder held 58 GB after two hours. To delete them too:</p>
+<p>It says where the diary and the kept old versions are (<code>/.scriptkitty</code>, at the top of the disk) and how much room deleting them would free, then asks once whether to delete them too. Press Enter to keep them. On the first everyday PC it ran on, that folder held 58 GB after two hours. To answer for a script, add <code>--delete-kept</code> or <code>--keep-kept</code>:</p>
 
-<pre><code>sudo rm -rf /.scriptkitty
+<pre><code>sudo ./install.sh --uninstall --delete-kept
 </code></pre>
-<p>If it stops on one file saying <q>Operation not permitted</q>, that is the PC's swap file, which Linux will not let go of while it is in use; restart and run it again (see <a href="limits.html">limits</a>).</p>
+<p>Deleting them leaves the files in your folders as they are. If it names your swap file, Linux will not let go of that name while swap is in use; restart and run <code>sudo rm -rf /.scriptkitty</code> (see <a href="limits.html">limits</a>).</p>
 </div></section>
 <section class="row"><div class="rh"><h2>Commands</h2></div><div class="rb">
 <p>An ordinary user can undo only what they could have changed by hand, and <code>sudo</code> includes everyone's changes.</p>

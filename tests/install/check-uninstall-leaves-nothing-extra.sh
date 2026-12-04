@@ -18,6 +18,9 @@ mkdir -p "$W/bin" "$W/src/packaging" "$W/etc/systemd/system" "$W/etc/scriptkitty
 sed -e "s#/usr/local/#$W/usr/local/#g" -e "s#/etc/#$W/etc/#g" -e "s#/run/#$W/run/#g" -e "s#/var/lib/#$W/var/lib/#g" \
     -e "s#/proc/mounts#$W/mounts#g" "$T/install.sh" > "$W/src/install.sh"
 cp "$T/packaging/config.toml" "$W/src/packaging/config.toml"
+# the store step (skd/uninstall_store.py, since 3 Dec) runs from the unpacked folder: here it finds no store in the
+# empty mount table and names the notes folder; tests/install/check-uninstall-store-extra.sh checks it on a store
+[ -f "$T/skd/uninstall_store.py" ] && mkdir -p "$W/src/skd" && cp "$T/skd/uninstall_store.py" "$W/src/skd/"
 printf '#!/bin/sh\necho 0\n' > "$W/bin/id"
 printf '#!/bin/sh\nexit 0\n' > "$W/bin/systemctl"
 printf '#!/bin/sh\nexit 0\n' > "$W/bin/umount"
@@ -38,7 +41,7 @@ row() { if [ "$2" = yes ]; then echo "ok   $1"; ok=$((ok+1)); else echo "FAIL $1
 there() { [ -e "$1" ] || [ -S "$1" ] && echo yes || echo no; }
 row "0 before: the socket is a real socket and the run folder holds its probe file" \
     "$( [ -S "$W/run/scriptkitty.sock" ] && [ -f "$W/run/scriptkitty/probe" ] && echo yes || echo no)"
-out=$(PATH="$W/bin:$PATH" bash "$W/src/install.sh" --uninstall 2>&1); rc=$?
+out=$(PATH="$W/bin:$PATH" bash "$W/src/install.sh" --uninstall 2>&1 </dev/null); rc=$?
 printf '%s\n' "$out" | sed "s#$W#<tmp>#g; s/^/    | /"
 row "1 the uninstall exits 0 and says it is removed" "$( [ $rc -eq 0 ] && printf '%s' "$out" | grep -q 'ScriptKitty is removed.' && echo yes || echo no)"
 n=2

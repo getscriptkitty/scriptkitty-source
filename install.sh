@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # ScriptKitty installer. Run as root, inside the machine that should be protected.
 #   sudo ./install.sh              install and start
-#   sudo ./install.sh --uninstall  stop and remove (kept copies are left alone)
+#   sudo ./install.sh --uninstall  stop and remove; says how much the old copies and the diary hold, and asks
+#                                  once whether to delete them too (default no; with no terminal they are kept)
+#   sudo ./install.sh --uninstall --delete-kept   ... and delete them, without asking
+#   sudo ./install.sh --uninstall --keep-kept     ... and keep them, without asking
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,7 +24,14 @@ die()  { printf 'Stopped: %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "this needs to run as root. Try: sudo $0 $*"
 
+case "${1:-}" in --delete-kept|--keep-kept) die "$1 goes with --uninstall: sudo $0 --uninstall $1" ;; esac
 if [ "${1:-}" = "--uninstall" ]; then
+  case "${2:-}" in
+    "") STORE_MODE=ask ;;
+    --delete-kept) STORE_MODE=delete ;;
+    --keep-kept) STORE_MODE=keep ;;
+    *) die "unknown option ${2}. Use: sudo $0 --uninstall [--delete-kept | --keep-kept]" ;;
+  esac
   say "Stopping ScriptKitty..."
   systemctl disable --now scriptkitty-cloud.service >/dev/null 2>&1 || true
   systemctl disable --now scriptkitty-pg.service >/dev/null 2>&1 || true
@@ -48,6 +58,21 @@ if [ "${1:-}" = "--uninstall" ]; then
   systemctl daemon-reload >/dev/null 2>&1 || true
   say "ScriptKitty is removed."
   [ -f "$CONF" ] && say "Your settings file was left in place: $CONF"
+  # The old copies and the diary: say where they are and how much they hold, then ask once whether to delete them
+  # too (real PC of 3 Dec: 58 GB left with only "NOT deleted" said, under a cover nobody could see).  The service is
+  # stopped and its covers are off by now.  skd/uninstall_store.py runs from this folder, not from $LIB (gone).
+  RUNNING=
+  systemctl is-active --quiet scriptkitty.service 2>/dev/null && RUNNING=--running
+  if [ -f "$HERE/skd/uninstall_store.py" ] && command -v python3 >/dev/null 2>&1; then
+    # the line to run again: the one-liner when install-linux.sh ran this (its folder is gone after), else this script
+    [ -n "${SK_REMOVE:-}" ] || SK_REMOVE="sudo $0 --uninstall"
+    python3 -I -B "$HERE/skd/uninstall_store.py" --mode "$STORE_MODE" --mounts /proc/mounts --swaps /proc/swaps \
+      --machine-id /etc/machine-id --notes /var/lib/scriptkitty --again "$SK_REMOVE --delete-kept" $RUNNING
+    rc=$?
+    [ $rc -eq 0 ] && exit 0
+    [ $rc -eq 3 ] && exit 3
+    say "(Could not read the folders it kept; they were not deleted.)"
+  fi
   # Name the folders, and give a line that still works now that sk-reset is gone (the old words said to run
   # sk-reset "before uninstalling", read only after it).
   LEFT="$(printf '%s\n' "$KEPT" /var/lib/scriptkitty | while IFS= read -r m; do

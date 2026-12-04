@@ -1364,8 +1364,12 @@ def print_noroom(r, st):
     for x in rows[-3:]:
         n_ = x.get("times") or 1
         u_ = min(n_, x.get("unsure") or 0)     # opens ScriptKitty could not tell apart: never called a change (R50)
-        say(st("No copy is being kept of %s since %s: there is no room on the disk for one (it is %s)." % (
-            x.get("path"), clock(x.get("t")), hsize(x.get("size"))), "yellow"))
+        if x.get("capped"):
+            say(st("No copy is being kept of %s since %s: it changes often, and one whole copy of a file this big "
+                   "(%s) is kept per 10 minutes." % (x.get("path"), clock(x.get("t")), hsize(x.get("size"))), "yellow"))
+        else:
+            say(st("No copy is being kept of %s since %s: there is no room on the disk for one (it is %s)." % (
+                x.get("path"), clock(x.get("t")), hsize(x.get("size"))), "yellow"))
         if u_ >= n_:
             say("  It was opened %s since then, and ScriptKitty could not tell whether it would be changed."
                 % plural(n_, "time", "times"))

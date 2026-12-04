@@ -26,14 +26,20 @@ has the full list, in its own words. Nothing here is softened.
   harness that does a person's ordinary work against it for days has been written; no long run of it is reported
   here yet. On 3 Dec it ran for 2 hours 13 minutes on one everyday Linux PC in real use, its first; this list holds
   the failures found so far, not every failure there is.
-- **Found on 3 Dec on a real Linux PC, not fixed yet:** a file that keeps growing, like an AI coding agent's session log,
-  gets a whole kept copy each time it grows (a 477 MB Claude Code log written every 2 s made 490 GB of copies in 33
-  minutes). Until the fix is out: `sudo sk forget ~/.claude/projects`, then `sudo sk free ~/.claude/projects`. On the same PC, with the whole
-  disk covered, a go-back or its preview made ScriptKitty stop answering and restart; the real go-back had still put back
-  all 8,536 files right, but it said it hung up. That happened 12 times in the run, each restart was slower than the
+- **Found on 3 Dec on a real Linux PC, fixed in the current release (0.2.1117 still has it):** a file that keeps growing,
+  like an AI coding agent's session log, got a whole kept copy each time it grew (a 477 MB Claude Code log written every
+  2 s made 490 GB of copies in 33 minutes). Now a growing file keeps only what was added, and a file of 64 MiB or more gets
+  at most one whole copy every 10 minutes (on a test VM: 0.5 GB of copies against 21.5 GB). The cost: a go-back inside
+  those 10 minutes leaves such a file, changed in place, as it is and names it. On 0.2.1117: `sudo sk forget
+  ~/.claude/projects`, then `sudo sk free ~/.claude/projects`, or update. On the same PC, with the whole disk covered,
+  a go-back or its preview made ScriptKitty stop answering and restart (not fixed yet); the real go-back had still put
+  back all 8,536 files right, but it said it hung up. That happened 12 times in the run, each restart was slower than the
   last, and memory grew across them to 1.1 GB. In its 3 real go-backs all 25,608 files came back right and none were
-  wrong without being named. Uninstall leaves the kept copies in `/.scriptkitty` (58 GB there after two hours); it had
-  also kept the swap file, whose name Linux will not delete until a restart.
+  wrong without being named. The Linux uninstall now says how much the kept copies in `/.scriptkitty` hold (58 GB there
+  after two hours) and asks whether to delete them; swap files are no longer kept.
+- **Found on 3 Dec on a test VM, fixed in the current release (0.2.1117 still has it):** a SQLite database made after
+  install and held open by its writer could come back from a go-back as its first 8 KB copy, with nothing named. Now it
+  is left as it is and named.
 - **Not safe yet on a computer that other people log in to.** On Linux, the worst holes are now closed. The other
   attacks have not been tested on macOS or Windows yet, so treat ScriptKitty as unsafe on a shared Mac or Windows
   computer too.
@@ -270,7 +276,7 @@ is built to stay out of a program's way, and there are known cases where it does
 | `skd/pgtrash.py` | The trash can for a local PostgreSQL. |
 | `skd/cloud.py` | The cloud engine: a go-between for an agent's web and cloud calls (below). |
 | `skd/sysx.py` | The kernel calls the service uses. |
-| `install.sh` | Installs and starts it (inside the machine to protect; needs root). `--uninstall` removes the program but leaves the old copies it kept, in a hidden folder on each disk (`sk-reset --wipe-only` before uninstalling deletes them). On Linux the desktop cat window and tray are off by default (the `sk` command is the product); `sudo env SK_WINDOW=1 ./install.sh` sets them up too. |
+| `install.sh` | Installs and starts it (inside the machine to protect; needs root). `--uninstall` removes the program, says how much the old copies it kept hold (in a hidden folder on each disk) and asks once whether to delete them too (`--delete-kept` / `--keep-kept` answer for a script). On Linux the desktop cat window and tray are off by default (the `sk` command is the product); `sudo env SK_WINDOW=1 ./install.sh` sets them up too. |
 | `sandbox/build.sh` | Builds the fenced test VM from nothing, and destroys it again. |
 | `sandbox/sbx` | The one door into that VM: copy the code in, run a script. |
 | `tests/` | The builder's own probes, cost script and hand tests, with their raw output. |
