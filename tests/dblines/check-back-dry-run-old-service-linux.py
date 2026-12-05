@@ -97,7 +97,7 @@ def serve(skd, world, sock, info, reqlog):
     for name in ("drain", "lease_want", "lease_drop", "left_out_view", "open_check", "mod_drain"):
         setattr(daemon, name, lambda *a, **k: None)
     daemon.log = lambda *a, **k: print("LOG", *a, file=sys.stderr)
-    daemon.ctl = lambda kind, *a, wait=True, timeout=600: daemon.handle_ctl(kind, a)
+    daemon.ctl = lambda kind, *a, wait=True, timeout=600, **k: daemon.handle_ctl(kind, a)
     real_request = daemon.request
 
     def logged(req, uid, gids):

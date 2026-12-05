@@ -251,7 +251,7 @@ p.wait()
 seen = []
 
 
-def fake_ctl(kind, *args, wait=True, timeout=600):
+def fake_ctl(kind, *args, wait=True, timeout=600, **k):
     req, cred = args
     seen.append((dict(req), probe()))
     return {"ok": True, "nothing": True, "not_restored": []}
@@ -316,7 +316,7 @@ def via_engine(ctx, req, timeout=600.0):
 CTL_AT = []
 
 
-def ctl_as_user(kind, *args, wait=True, timeout=600):
+def ctl_as_user(kind, *args, wait=True, timeout=600, **k):
     req, cred = args
     CTL_AT.append((time.monotonic(), probe(), dict(req)))
     return daemon.handle_ctl(kind, (req, CRED))

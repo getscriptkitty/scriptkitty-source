@@ -1462,7 +1462,13 @@ def trim_heap():
         pass
 
 
-def ctl(kind, *args, wait=True, timeout=600):
+NOTE_EVERY = 30.0                              # a long request: a line to the client this often (ctl, note=)
+
+
+def ctl(kind, *args, wait=True, timeout=600, note=None):
+    """note: for a client that asked for interim lines (sk back sends "notes": true), one every NOTE_EVERY seconds
+    while this waits, so a long go-back is never taken for a service that stopped answering (sk gives up on a
+    request after 600 s with no line at all: the 150,000-file go-back of the goback-hang gate, 3 Dec)."""
     ev, box = (threading.Event(), {}) if wait else (None, {})
     CTL.put((kind, args, ev, box))
     try:
@@ -1471,7 +1477,20 @@ def ctl(kind, *args, wait=True, timeout=600):
         pass
     if not wait:
         return None
-    if not ev.wait(timeout):
+    if note is None:
+        done = ev.wait(timeout)
+    else:
+        t0 = time.monotonic()
+        while True:
+            left = timeout - (time.monotonic() - t0)
+            done = ev.wait(max(0.0, min(NOTE_EVERY, left)))
+            if done or left <= NOTE_EVERY:
+                break
+            try:
+                note("Still working on it (%d s so far)." % int(time.monotonic() - t0))
+            except Exception:
+                pass
+    if not done:
         return {"ok": False, "say": "ScriptKitty is busy and did not get to this in time. Try again in a moment."}
     return box.get("r")
 
@@ -5592,6 +5611,7 @@ def digest_fd(fd, size):
             break
         h.update(b)
         off += len(b)
+        breathe()                              # on the events thread (a go-back's sha checks): events are read meanwhile
     return h.hexdigest()
 
 
@@ -5785,7 +5805,7 @@ class Undoer:
         if fs.cow or sfd is None or getattr(fs, "type", None) != "ext4" or fs in self.settled:
             return
         self.settled.add(fs)
-        X.syncfs(sfd)
+        syncfs_breathing(sfd)
 
     def check_written(self, e, wfd, want_size, want_mt=None, src_fd=None, data=None):
         """THE RULE (16 Nov): a put-back says "back" only for what it wrote is the copy it chose.  wfd is the file
@@ -6523,7 +6543,7 @@ class Undoer:
                 # a byte of the file changes.  Out from under the file's lock: that lock is one of 256 shared by
                 # every file whose handle ends in the same byte, and a write-out takes up to about 1 s with 60 to
                 # 120 MB not yet written; under it, every open of those other files waited for its picture.
-                X.syncfs(fs.sfd)
+                syncfs_breathing(fs.sfd)
             held = False
             if obj.startswith("P"):
                 data = fs.pack_get(obj)
@@ -7737,13 +7757,17 @@ def promise_differs(pv, sel, nr, later, key=lambda p: p, measure=promise_measure
     return out
 
 
-def promise_ctl(req, cred, sel, rep, dry, n_press, left_why=None):
-    """Row 13: a dry run hands back its promise; a go-back that carries one says where it did not keep it."""
+def promise_ctl(req, cred, sel, rep, dry, n_press, left_why=None, scan=None):
+    """Row 13: a dry run hands back its promise; a go-back that carries one says where it did not keep it.
+    scan: the go-back's BackScan (the bookmark's time and the lines after the promise, without reading the diary)."""
     ents = None
     T = req.get("t")
     if req.get("mark") is not None:
-        ents = read_journal()
-        T = next((e["t"] for e in ents if e["n"] == int(req["mark"])), None)
+        if scan is not None:
+            T = scan.mt
+        else:
+            ents = read_journal()
+            T = next((e["t"] for e in ents if e["n"] == int(req["mark"])), None)
     if T is None:
         return
     if dry:
@@ -7779,7 +7803,11 @@ def promise_ctl(req, cred, sel, rep, dry, n_press, left_why=None):
             if isinstance(p, str):
                 places[p] = p
     later = {}
-    for e in (ents if ents is not None else read_journal()):
+    if scan is not None and scan.pv_u == pv["u"]:
+        src = scan.later
+    else:
+        src = ents if ents is not None else iter_journal()
+    for e in src:
         if pv["u"] < e["n"] <= n_press and e.get("op") in DATA_OPS and mine(e):
             for p in (e.get("path"), e.get("to")):
                 if isinstance(p, str):
@@ -7833,7 +7861,7 @@ def never_gone(ents, jall):
     return out
 
 
-def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=None, before=None, dry=False):
+def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=None, before=None, dry=False, scan=None):
     """dry: the same go-back with nothing written (DryUndoer): the reply carries `plan`, what each place holds when
     the go-back ends, and `unplanned`, what this preview did not walk (databases, services); no diary line.
     swept: an ordinary user went back over a stretch of time (no one thing pointed at).  Then somebody else's
@@ -7871,11 +7899,18 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
     left_o, left_db, chg0 = [], [], None       # others' changes left alone; others' database changes; the list asked early
     db_side, first, nr_db = None, None, 0      # how root's database side ended; the reply's first line; its lines so far
     soft, okpath = [], {}                      # put-backs that failed on the first try; place -> diary line that set it right
-    jall = read_journal()
-    U.gone = {x.get("ref"): x for x in jall if x["op"] == "released"}
-    # things a gap pass wrote down as gone and then as made again, though they never left the disk: not taken away,
-    # and not "made after the time asked for" either (their own changes are put back as any file's)
-    kept_there = never_gone(ents, jall)
+    if scan is not None:                       # sk back: from the go-back's one pass (BackScan), the diary not held
+        U.gone = dict(scan.released)
+        if dry:                                # a preview's disks written out on the request's thread already
+            U.settled |= getattr(scan, "settled", set())
+        kept_there = scan.never_gone(ents)
+    else:
+        jall = read_journal()
+        U.gone = {x.get("ref"): x for x in jall if x["op"] == "released"}
+        # things a gap pass wrote down as gone and then as made again, though they never left the disk: not taken
+        # away, and not "made after the time asked for" either (their own changes are put back as any file's)
+        kept_there = never_gone(ents, jall)
+        del jall
     made = {(x.get("fs"), x["h"]) for x in entries if x["op"] == "create" and x.get("h") and not x.get("link")
             and x["n"] not in kept_there}
     # a file made inside this stretch and taken away by its own create line: its changes are not put back first
@@ -8082,7 +8117,12 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                         "The go-back did not start on the databases: nothing in them was changed",
                         "The go-back did not start: nothing was changed, in the databases or in the files")
         if torn:
-            gs = groups(read_journal())
+            # Which line of `sk undo` holds each torn file's first line: found by going through the diary once,
+            # one line at a time (group_ids), and only for the rows that say it.  It was groups(read_journal()):
+            # the whole diary as a list, held to the end of the go-back, and one walk of it per torn file
+            # (gbc gate, VM 119, 4 Dec: a 247 MB diary, RSS 672 -> 1,742 MB 30 s into the go-back, flat in its
+            # preview, which writes no settle_open lines and so has no torn files).
+            gid_of = group_ids({lst[0]["n"] for lst in torn if lst[0].get("before") and not lst[0].get("mk")})
             for lst in torn:
                 e = lst[0]
                 if others(e):
@@ -8096,7 +8136,7 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                 if cred[0] != 0 and not (line_seen(cred, e, seen) and line_seen(cred, lst[-1], seen)):
                     hidden += 1
                     continue
-                gid = next((g["id"] for g in gs if any(x["n"] == e["n"] for x in g["e"])), None)
+                gid = gid_of.get(e["n"])
                 at = time.strftime("%H:%M:%S", time.localtime(e.get("since") or e["t"]))
                 if e.get("mk"):
                     why = ("it was still being made at that moment: a program had begun writing it at %s and had "
@@ -8132,6 +8172,7 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
         missed_rows = {}                       # folder -> [from, to, count, its row]: one row per folder (see MISS_SPAN)
         later = None                           # the diary's closing lines, read only if one is not among these lines
         for e in ents:
+            breathe()
             op = e["op"]
             if op == "gap" and e.get("kind") == "fold-open":
                 if e["n"] in closed:
@@ -8269,6 +8310,7 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
         # before that was written down falls back on when its writer opened the file ("sn"), else on its own
         # number.  A change whose line was written late (the diary had no room at the time) is always named.
         for e in unkept:
+            breathe()
             c = cover[(e.get("fs"), e["h"])]
             pn = c.get("pn")
             if pn is None:
@@ -8285,6 +8327,7 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                 if p:
                     oldest[p] = min(oldest.get(p, x["n"]), x["n"])
         for e, why in soft:
+            breathe()
             if okpath.get(e["path"], e["n"]) < e["n"]:
                 continue                       # an older line has since left this place as it was at the moment asked for
             if oldest.get(e["path"], e["n"]) < e["n"]:
@@ -8456,7 +8499,7 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                 time.sleep(1.0)
                 drain()
                 again = {}
-                for x in read_journal():
+                for x in iter_journal():
                     if x["n"] > files_done and x["op"] in ("change", "delete") and x.get("path") in U.touched \
                             and x.get("w") != SELF_ID:
                         again[x["path"]] = WHO.ids.get(x.get("w"), {}).get("comm")
@@ -8614,7 +8657,34 @@ def still_open(paths):
 
 # ------------------------------------------------------------------ the list
 def groups(entries):
-    out, open_, last = [], {}, None
+    out = []
+    for g, new in _grouping(entries, True):
+        if new:
+            out.append(g)
+    return out
+
+
+def group_ids(want):
+    """{diary number: the id of its `sk undo` line} for the numbers in want, by the same grouping as groups(), going
+    through the diary once, one line at a time (iter_journal): no group keeps its lines, so the memory is the groups
+    still open, not the diary.  The events thread breathes on the way (a go-back's part, see breathe)."""
+    out = {}
+    if not want:
+        return out
+    k = 0
+    for g, e in _grouping(iter_journal(), False):
+        if e["n"] in want:
+            out[e["n"]] = g["id"]
+        k += 1
+        if not k & 4095:
+            breathe()
+    return out
+
+
+def _grouping(entries, keep):
+    """groups()'s one pass.  keep: each group keeps its lines (g["e"]) and the pass yields (group, new) per line; else
+    it yields (group, line) and keeps nothing."""
+    open_, last = {}, None
     for e in entries:
         if e["op"] in QUIET_OPS:
             continue
@@ -8629,12 +8699,14 @@ def groups(entries):
             # lines of the same seconds (and `last` is left as it was, so the next file line is not folded into it)
             key = ("db", e.get("xid"), e.get("db"))
             g = open_.get(key)
-            if g is None:
+            new = g is None
+            if new:
                 g = {"id": e["n"], "t0": e["t"], "t1": e["t"], "key": key, "e": [], "ws": []}
-                out.append(g)
                 open_[key] = g
-            g["e"].append(e)
+            if keep:
+                g["e"].append(e)
             g["t0"], g["t1"] = min(g["t0"], e["t"]), max(g["t1"], e["t"])
+            yield (g, new) if keep else (g, e)
             continue
         if w == SELF_ID:
             key = ("sk", e.get("u"))
@@ -8648,18 +8720,20 @@ def groups(entries):
                 key = ("m", comm)
         else:
             key = (rec["sid"], rec.get("pgid"))
+        new = False
         if g is None:
             g = open_.get(key)
             if g is None or e["t"] - g["t1"] > GAP:
                 g = {"id": e["n"], "t0": e["t"], "t1": e["t"], "key": key, "e": [], "ws": []}
-                out.append(g)
                 open_[key] = g
-        g["e"].append(e)
+                new = True
+        if keep:
+            g["e"].append(e)
         g["t0"], g["t1"] = min(g["t0"], e["t"]), max(g["t1"], e["t"])
         if w and w not in g["ws"]:
             g["ws"].append(w)
         last = g
-    return out
+        yield (g, new) if keep else (g, e)
 
 
 def owner_of(e):
@@ -9910,6 +9984,17 @@ def missed_flush():
 
 
 def pump():
+    """Read the events waiting (one read, up to 64 KB of them).  Never breathes inside itself (see breathe)."""
+    _Breath.at = time.monotonic()
+    _Breath.hold += 1
+    try:
+        return _pump()
+    finally:
+        _Breath.hold -= 1
+        _Breath.at = time.monotonic()
+
+
+def _pump():
     with S.qlock:
         before = S.read_total
         t0 = time.time()                      # read before the count: by t0, no more than this had been queued
@@ -10201,6 +10286,16 @@ def mod_sweep(force=False):
 
 
 def drain(bounded=False):
+    """Every event waiting read (_drain); nothing breathes inside it (see breathe)."""
+    _Breath.hold += 1
+    try:
+        _drain(bounded)
+    finally:
+        _Breath.hold -= 1
+        _Breath.at = time.monotonic()
+
+
+def _drain(bounded=False):
     """Read every event waiting.  bounded: only the ones that were already waiting when this began, which is all a
     bookmark or a go-back needs (they happened before it was asked for).  Without that, a go-back asked for while
     some program keeps making events never began until that program stopped (finding 7, VM 115: asked 8 s into the
@@ -10219,6 +10314,97 @@ def drain(bounded=False):
     if NB_PENDING:
         nameback_flush()                       # after the go-back's own lines, never before them
     release_gate()
+
+
+EVT_TID = [None]                               # the events thread (notify_loop's): the only one that breathes
+BREATH_EVERY = 0.2                             # a go-back or preview answers the events waiting this often...
+BREATH_FOR = 0.3                               # ...for up to this long each time (then back to its own work)
+
+
+class _Breath:
+    at = 0.0                                   # when the events thread last answered events (its wait, a pump, a breath)
+    on = False                                 # only inside a go-back's or a preview's own work (handle_ctl "undo")
+    hold = 0                                   # inside pump or drain: an event's handling never breathes
+    t0 = 0.0                                   # when this go-back or preview began (breath_reset)
+    busy = False
+    gap, where, n = 0.0, "", 0                 # the longest stretch without, since breath_reset(); where it ended
+
+
+def breath_reset():
+    _Breath.at, _Breath.gap, _Breath.where, _Breath.n = time.monotonic(), 0.0, "", 0
+    _Breath.t0 = _Breath.at
+
+
+def breathe(force=False):
+    """A long request on the events thread (a go-back, its preview) stops here every BREATH_EVERY seconds and reads
+    the events waiting, as notify_loop would, then goes on.  A real Linux PC 3 Dec, and VM 119 the same day
+    (goback-hang gate): the go-back's own work held the events thread 50 to 300 s on a busy whole-disk cover (the
+    put-back walk, a syncfs per copied file, the sha checks); folder opens waited the gate's 5 s, the kernel's
+    queue grew, and the service's own watchdog killed it at every go-back on that PC.  Only the events thread
+    breathes, never twice at once (an event's handling may come back here), and only names are read (the
+    content side, pump_mod, waits for the end as before).  A name given back (nameback_flush) is never written
+    here: its line goes after the go-back's own, at the last drain, as before.  Only between the go-back's own
+    steps (_Breath.on): never inside the reading of an event (pump, drain), where a second read would cut into the
+    first.  -> True when it read any."""
+    if not breath_ok():
+        return False
+    now = time.monotonic()
+    d = now - _Breath.at
+    if d < BREATH_EVERY and not force:
+        return False
+    if d > _Breath.gap:
+        f, w = sys._getframe(1), []
+        while f is not None and len(w) < 5:
+            w.append("%s:%d" % (f.f_code.co_name, f.f_lineno))
+            f = f.f_back
+        _Breath.gap, _Breath.where = d, " < ".join(w)
+    _Breath.busy, did = True, False
+    try:
+        end, stop = S.read_total + X.queued_bytes(NOTIFY_FD), now + BREATH_FOR
+        while X.queued_bytes(NOTIFY_FD) > 0 and S.read_total < end and time.monotonic() < stop:
+            pump()
+            did = True
+        release_gate()
+    except Exception:
+        log("event loop error (a go-back's breath):", traceback.format_exc())
+    finally:
+        _Breath.busy = False
+        _Breath.at = time.monotonic()
+        _Breath.n += 1
+    return did
+
+
+def breath_ok():
+    return _Breath.on and not _Breath.hold and not _Breath.busy and threading.get_ident() == EVT_TID[0]
+
+
+def syncfs_breathing(sfd):
+    """X.syncfs on a thread of its own while the events thread breathes (a syncfs on a busy disk takes seconds:
+    VM 119 gate, 3 Dec, 1,000 put-back copies, one syncfs each, 33 s of the go-back in syncfs).  Off the events
+    thread: a plain syncfs.  What the events read meanwhile write (diary lines, small pictures) is written out with it
+    or after it, as every other program's writes during a syncfs always were: the room counts after it (Undoer.settle,
+    the copy's write-out in Undoer.change) are read as before.  -> True when events were read while it ran."""
+    if not breath_ok():
+        X.syncfs(sfd)
+        return False
+    box = {}
+
+    def run():
+        try:
+            X.syncfs(sfd)
+        except BaseException as ex:            # handed back to the caller below
+            box["ex"] = ex
+    t = threading.Thread(target=run, name="syncfs-goback", daemon=True)
+    t.start()
+    did = False
+    while True:
+        t.join(0.05)
+        if not t.is_alive():
+            break
+        did = breathe() or did
+    if "ex" in box:
+        raise box["ex"]
+    return did
 
 
 def young_sweep():
@@ -10274,13 +10460,9 @@ def pick(req, uid):
         if m > S.seq:
             return None, "That bookmark does not exist.", None, None
         mt = next((e["t"] for e in ents if e["n"] == m), None)
-        sel = [e for e in ents if e["n"] > m and not (e.get("live") and mt is not None and e["t"] <= mt)]
-        for e in sel:
-            if e["op"] == "change" and e.get("sn") is not None and e["sn"] < m:
-                e["torn"] = True               # its writer began before the bookmark and went on after it
+        sel = [e for e in ents if e["n"] > m and back_line(e, m, mt, None)]
         label = "bookmark m%d" % m
         dbt = mt
-        sel = [e for e in sel if not missed_after(e, mt)]
         for e in ents:
             # the bookmark a go-back took before it started: in the databases, "as it was before that go-back" is
             # the moment its tables were locked, which is some seconds after the bookmark (see run_undo)
@@ -10289,12 +10471,7 @@ def pick(req, uid):
                 break
     else:
         t = float(req["t"])
-        sel = [e for e in ents if e["t"] > t and not missed_after(e, t)]
-        for e in sel:
-            if e["op"] == "change" and e.get("since") is not None and e["since"] <= t:
-                e["torn"] = True
-            if e["op"] in DATA_OPS and not e.get("off") and e.get("lo", e["t"] - SLACK) <= t:
-                e["edge"] = True               # closer to t than the clock can tell apart (see EDGE_WHY)
+        sel = [e for e in ents if e["t"] > t and back_line(e, None, None, t)]
         label, dbt = "time %.3f" % t, t
     # A fold-open line with no readable close anywhere in the diary (its close cut part way and no start has written
     # one since, gate R-A): when that stretch ended is not known, so it may reach past the time asked for though the
@@ -10305,17 +10482,229 @@ def pick(req, uid):
             and e["n"] not in shut]
     only = req.get("only")
     if only:
-        pre = only.rstrip("/") + "/"
-        sel = [e for e in sel if (e.get("path") or "") == only or (e.get("path") or "").startswith(pre)
-               or (e["op"] != "gap" and (e.get("to") or "").startswith(pre))
-               or (e["op"] == "watch" and pre.startswith((e.get("path") or "\0").rstrip("/") + "/"))
-               # a gap line: its "to" is a time, not a place (finding 10: the place test crashed on it).  A stretch
-               # the service was not running is about every place; moves not written one by one, about their folder
-               or (e["op"] == "gap" and not e.get("path"))
-               or (e["op"] == "gap" and e.get("kind") in ("fold", "fold-open", "missed")
-                   and pre.startswith((e.get("path") or "\0").rstrip("/") + "/"))]
+        sel = [e for e in sel if only_has(e, only)]
         dbt = None
     return sel, label, [], dbt
+
+
+def back_line(e, m, mt, t):
+    """A diary line after the bookmark m (its time mt) or after the time t: is it gone back over?  Marks it as pick
+    always did: "torn" (its writer began before and went on after), "edge" (closer to t than the clock can tell
+    apart).  Shared by pick and BackScan."""
+    if m is not None:
+        if e.get("live") and mt is not None and e["t"] <= mt:
+            return False
+        if e["op"] == "change" and e.get("sn") is not None and e["sn"] < m:
+            e["torn"] = True                   # its writer began before the bookmark and went on after it
+        return not missed_after(e, mt)
+    if missed_after(e, t):
+        return False
+    if e["op"] == "change" and e.get("since") is not None and e["since"] <= t:
+        e["torn"] = True
+    if e["op"] in DATA_OPS and not e.get("off") and e.get("lo", e["t"] - SLACK) <= t:
+        e["edge"] = True                       # closer to t than the clock can tell apart (see EDGE_WHY)
+    return True
+
+
+def only_has(e, only):
+    """sk back --only: is this line about that place?"""
+    pre = only.rstrip("/") + "/"
+    return ((e.get("path") or "") == only or (e.get("path") or "").startswith(pre)
+            or (e["op"] != "gap" and (e.get("to") or "").startswith(pre))
+            or (e["op"] == "watch" and pre.startswith((e.get("path") or "\0").rstrip("/") + "/"))
+            # a gap line: its "to" is a time, not a place (finding 10: the place test crashed on it).  A stretch
+            # the service was not running is about every place; moves not written one by one, about their folder
+            or (e["op"] == "gap" and not e.get("path"))
+            or (e["op"] == "gap" and e.get("kind") in ("fold", "fold-open", "missed")
+                and pre.startswith((e.get("path") or "\0").rstrip("/") + "/")))
+
+
+class BackScan:
+    """What a go-back to a bookmark or a time (`sk back`, and its preview) needs from the diary, gathered by going
+    through it one line at a time and keeping only those lines (a real Linux PC 3 Dec, a cover of the whole
+    disk: each go-back read the whole diary into lists three and four times, on the events thread; the service grew to
+    9.3 GB and the watchdog killed it at every go-back, dry or real).  Kept: the lines after the bookmark or the time
+    (inside --only), and from the rest only what the go-back asks of it: the bookmark's time, an older go-back's
+    database moment, fold-open lines with no close, the line that let each kept copy go (Undoer.gone), the oldest
+    time, the lines after a preview's promise, and the off-delete lines never_gone looks back at.
+    run() goes through what is on the disk now, on the request's own thread (scan_first) while the events thread
+    goes on answering; tail() goes on from where it stopped, on the events thread, for what was written since, and
+    starts again from the top when expire wrote the diary anew between the two.  Same result as pick() and the
+    read_journal() passes of run_undo and promise_ctl; a diary out of number order (never written so) -> .unordered,
+    and the go-back reads it the old way."""
+
+    def __init__(self, req, pv_u=None):
+        self.mark = int(req["mark"]) if req.get("mark") is not None else None
+        self.t = float(req["t"]) if self.mark is None else None
+        self.only = req.get("only")
+        self.pv_u = pv_u
+        self.reset()
+
+    def reset(self):
+        self.off, self.ino, self.lines, self.last_n, self.unordered = 0, None, 0, None, False
+        self.mt = None
+        self.sel, self.pend, self.undo_dbt = [], [], []
+        self.shut, self.fold_open = set(), {}
+        self.released = {}
+        self.oldest = None
+        self.later = []
+        self.lastg, self.ng = {}, {}           # never_gone: place -> its newest line when an off delete; create n -> it
+
+    def _keep_only(self, e):
+        return not self.only or only_has(e, self.only)
+
+    def _take(self, e):
+        if back_line(e, self.mark, self.mt, self.t) and self._keep_only(e):
+            self.sel.append(e)
+
+    def feed(self, e):
+        n, op, t = e["n"], e["op"], e["t"]
+        if self.last_n is not None and n <= self.last_n:
+            self.unordered = True
+        self.last_n = n
+        if self.oldest is None or t < self.oldest:
+            self.oldest = t
+        if op == "released":
+            self.released[e.get("ref")] = e
+        elif op == "gap":
+            k = e.get("kind")
+            if k == "fold":
+                self.shut.add(e.get("open"))
+            elif k == "fold-open":
+                self.fold_open[n] = e
+        elif op == "undo" and self.mark is not None and e.get("before") == self.mark \
+                and isinstance(e.get("dbt"), (int, float)):
+            self.undo_dbt.append(e["dbt"])
+        if op in DATA_OPS:
+            p = e.get("path")
+            if op in GONE_OF and e.get("off") and e.get("h") and isinstance(p, str):
+                y = self.lastg.get(p)
+                if y is not None and y.get("op") == GONE_OF[op] and y.get("fs") == e.get("fs"):
+                    self.ng[n] = y
+            gone = op in ("delete", "rmdir") and e.get("off") and e.get("h")
+            for q in (p, e.get("to")):
+                if isinstance(q, str):
+                    if gone:
+                        self.lastg[q] = e
+                    else:
+                        self.lastg.pop(q, None)
+            if self.pv_u is not None and n > self.pv_u:
+                self.later.append({k: e[k] for k in ("n", "t", "op", "path", "to", "uid", "meta", "w") if k in e})
+        if self.mark is not None:
+            if n == self.mark:
+                if self.mt is None:
+                    self.mt = t
+                pend, self.pend = self.pend, []
+                for x in pend:
+                    self._take(x)
+            elif n > self.mark:
+                if self.mt is None:
+                    self.pend.append(e)
+                else:
+                    self._take(e)
+        elif t > self.t:
+            self._take(e)
+
+    def _go(self):
+        if read_journal is not _READ_JOURNAL:  # a test put its own diary in place: gone through whole, each time
+            self.reset()
+            for e in read_journal():
+                if isinstance(e, dict) and isinstance(e.get("n"), int):
+                    self.feed(e)
+            return self
+        try:
+            f = open(S.fss[0].root + "/journal.jsonl", "rb")
+        except (OSError, IndexError):
+            return self
+        with f:
+            ino = os.fstat(f.fileno()).st_ino
+            if self.ino is not None and ino != self.ino:
+                self.reset()                   # expire wrote the diary anew: through it again from the top
+            self.ino = ino
+            f.seek(self.off)
+            off = self.off
+            for line in f:
+                if not line.endswith(b"\n"):
+                    break                      # being written right now: the next pass reads it whole
+                off += len(line)
+                self.lines += 1
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(e, dict) and isinstance(e.get("n"), int):
+                    self.feed(e)
+            self.off = off
+        return self
+
+    run = tail = _go
+
+    def result(self):
+        """-> (entries, label, group ids, db time) as pick() gives them."""
+        for x in self.pend:                    # lines after a bookmark whose own line was never read: as pick (mt None)
+            self._take(x)
+        self.pend = []
+        if self.mark is not None:
+            label, dbt = "bookmark m%d" % self.mark, self.mt
+            for d in self.undo_dbt:
+                if d >= (self.mt or 0):
+                    dbt = d
+                    break
+        else:
+            label, dbt = "time %.3f" % self.t, self.t
+        have = {e["n"] for e in self.sel}
+        sel = self.sel + [e for n, e in sorted(self.fold_open.items()) if n not in have and n not in self.shut
+                          and self._keep_only(e)]
+        if self.only:
+            dbt = None
+        return sel, label, [], dbt
+
+    def settle_here(self):
+        """A preview's write-out (Undoer.settle), made here on the request's own thread after run(), so the events
+        thread never waits on a disk for a preview.  Pi, 5 Dec (check-back-stream s1, fix e4df84f): with the diary
+        pass gone from the events thread, what held it was settle's syncfs, 21 s on a busy disk; lanes box the same
+        day, a writer on the disk: the events thread's 2.15 s of a preview, 104 of 158 samples in sysx.syncfs <
+        settle < DryUndoer._change_room.  A preview writes nothing of its own, so the room it counts is the same
+        written out here or there: what programs wrote before the preview was asked is written out before its count
+        either way.  Each disk settle would write out (ext4, not cloning, a store open), whether or not the plan
+        counts room there: which disks it counts on is known only inside run_undo.  One that fails here is left to
+        settle on the events thread, as before.  -> the disks written out (run_undo hands them to DryUndoer.settled)."""
+        done = set()
+        for fs in list(S.fss):
+            sfd = getattr(fs, "sfd", None)
+            if fs.cow or sfd is None or getattr(fs, "type", None) != "ext4":
+                continue
+            try:
+                X.syncfs(sfd)
+                done.add(fs)
+            except Exception as ex:
+                log("preview: could not write out", getattr(fs, "mnt", "?"), "on the request's thread:", repr(ex))
+        self.settled = done
+        return done
+
+    def never_gone(self, ents):
+        """never_gone(ents, the whole diary), from the lines kept on the way through."""
+        out = set()
+        for x in ents:
+            if x.get("op") in GONE_OF and x.get("off") and x.get("h") and isinstance(x.get("path"), str):
+                y = self.ng.get(x["n"])
+                if y is not None and root_of(x.get("fs"), y["h"]) == root_of(x.get("fs"), x["h"]):
+                    out.add(x["n"])
+        return out
+
+
+def scan_first(req, uid):
+    """sk back to a bookmark or a time: the first pass through the diary, made here on the request's own thread, so
+    the events thread (which answers every open of a covered file) is not held for it.  -> a BackScan, or None (not
+    such a request, or the pass failed: the events thread makes it then)."""
+    if req.get("cmd") != "back" or (req.get("mark") is None and req.get("t") is None):
+        return None
+    try:
+        pv = promise_read(req.get("promise"), uid) if req.get("promise") is not None and req.get("dry") is not True else None
+        return BackScan(req, pv["u"] if isinstance(pv, dict) else None).run()
+    except Exception:
+        log("go-back first pass error:", traceback.format_exc())
+        return None
 
 
 def missed_before(e, t):
@@ -10395,49 +10784,84 @@ def handle_ctl(kind, args):
         # this go-back back, the files it clears away included (decided on review row R41).  A dry run (the
         # preview) writes nothing, the bookmark included.
         n_press = S.seq             # the diary's last line before this request wrote any (its bookmark included)
+        breath_reset()
         bm = None if dry else handle_ctl("mark", None)["mark"]
         drain(bounded=True)
         if not dry and settle_open():
             drain(bounded=True)
         fold_close(force=True)
-        sel, label, gids, dbt = pick(req, cred[0])
-        if sel is None:
-            return {"ok": False, "say": label}
-        # a package install still held dpkg's locks after the wait (pkg_back): everything goes back except
-        # the package folders, and the reply says which were left alone and why
-        # (set only by pkg_back, for root; request() drops one a client sent)
-        lp = req.get("leave_pkg") if req["cmd"] == "back" and not dry and not req.get("only") else None
-        sel_all, pkg_left = sel, []
-        if isinstance(lp, dict):
-            sel = [e for e in sel_all if not pkg_place(e)]
-            pkg_left = [e for e in sel_all if pkg_place(e)]
-        oldest = min((e["t"] for e in read_journal()), default=S.started)
-        back = req["cmd"] == "back"
-        rep = run_undo(sel, cred, label, gids, dbt,
-                       swept=back and not req.get("only") and cred[0] != 0,
-                       places=left_out_view(cred, req.get("only")) if back else None, before=bm, dry=dry)
-        left_why = None
-        if isinstance(lp, dict):
-            row, left_why = pkg_left_row(pkg_left, lp)
-            if row:
-                rep.pop("nothing", None)       # "nothing has changed since then" would be wrong: these changed
-                rep["left"] = list(rep.get("left") or []) + [row]
-                rep["pkg_left"] = row["count"]
-        if req["cmd"] == "back" and req.get("t") is not None and float(req["t"]) < min(oldest, S.started) - 1:
-            rep["ok"] = False
-            rep.pop("nothing", None)
-            rep.setdefault("not_restored", []).append({"path": "(anything older)", "why": "ScriptKitty does not remember that far back"})
-        if back and req.get("cmd") == "back":
-            promise_ctl(req, cred, sel_all, rep, dry, n_press, left_why)
-        if dry and (S.wopen or S.mk):
-            # what is written into a file a program still holds open is written down only when the go-back runs
-            # (settle_open, above): not walked here, and said
-            rep.setdefault("unplanned", []).append({
-                "what": "files open for writing", "why": "a program has files open for writing right now; what it "
-                "wrote into them since they were opened is looked at only when the go-back runs"})
-        return rep
+        _Breath.on = True
+        try:
+            return _undo_req(req, cred, dry, n_press, bm)
+        finally:
+            _Breath.on = False
     if kind == "expire":
         return expire_start(*args)
+    return _handle_ctl2(kind, args)
+
+
+def _undo_req(req, cred, dry, n_press, bm):
+    """handle_ctl "undo", from the go-back's first pass on (the events thread breathes in it: breathe)."""
+    scan = req.pop("_scan", None) if req["cmd"] == "back" else None
+    if scan is None and req["cmd"] == "back" and (req.get("mark") is None or int(req["mark"]) <= S.seq):
+        scan = scan_first(req, cred[0])    # (a request handed in without request(): the tests)
+    if scan is not None:
+        scan.tail()                        # what was written since the first pass (this go-back's bookmark too)
+        if scan.unordered:
+            log("go-back: the diary is not in number order; read whole as before")
+            scan = None
+    if scan is not None:
+        sel, label, gids, dbt = scan.result()
+    else:
+        sel, label, gids, dbt = pick(req, cred[0])
+    breathe()
+    if sel is None:
+        return {"ok": False, "say": label}
+    # a package install still held dpkg's locks after the wait (pkg_back): everything goes back except
+    # the package folders, and the reply says which were left alone and why
+    # (set only by pkg_back, for root; request() drops one a client sent)
+    lp = req.get("leave_pkg") if req["cmd"] == "back" and not dry and not req.get("only") else None
+    sel_all, pkg_left = sel, []
+    if isinstance(lp, dict):
+        sel = [e for e in sel_all if not pkg_place(e)]
+        pkg_left = [e for e in sel_all if pkg_place(e)]
+    if scan is not None:
+        oldest = scan.oldest if scan.oldest is not None else S.started
+    else:
+        oldest = min((e["t"] for e in iter_journal()), default=S.started)
+    back = req["cmd"] == "back"
+    rep = run_undo(sel, cred, label, gids, dbt,
+                   swept=back and not req.get("only") and cred[0] != 0,
+                   places=left_out_view(cred, req.get("only")) if back else None, before=bm, dry=dry, scan=scan)
+    left_why = None
+    if isinstance(lp, dict):
+        row, left_why = pkg_left_row(pkg_left, lp)
+        if row:
+            rep.pop("nothing", None)       # "nothing has changed since then" would be wrong: these changed
+            rep["left"] = list(rep.get("left") or []) + [row]
+            rep["pkg_left"] = row["count"]
+    if req["cmd"] == "back" and req.get("t") is not None and float(req["t"]) < min(oldest, S.started) - 1:
+        rep["ok"] = False
+        rep.pop("nothing", None)
+        rep.setdefault("not_restored", []).append({"path": "(anything older)", "why": "ScriptKitty does not remember that far back"})
+    breathe()
+    if back and req.get("cmd") == "back":
+        promise_ctl(req, cred, sel_all, rep, dry, n_press, left_why, scan=scan)
+    breathe(force=True)
+    if time.monotonic() - _Breath.t0 >= 1.0:       # a long one only: a short go-back's log stays as it was
+        log("%s: the events thread went at most %.2f s without reading events (%d breaths in %.1f s; the longest "
+            "ended at %s)" % ("preview" if dry else "go-back", _Breath.gap, _Breath.n, time.monotonic() - _Breath.t0,
+                              _Breath.where or "-"))
+    if dry and (S.wopen or S.mk):
+        # what is written into a file a program still holds open is written down only when the go-back runs
+        # (settle_open, above): not walked here, and said
+        rep.setdefault("unplanned", []).append({
+            "what": "files open for writing", "why": "a program has files open for writing right now; what it "
+            "wrote into them since they were opened is looked at only when the go-back runs"})
+    return rep
+
+
+def _handle_ctl2(kind, args):
     if kind == "expire_finish":
         return expire_finish(*args)
     if kind == "relieve":
@@ -10642,7 +11066,9 @@ def stop_clean():
 
 def notify_loop():
     n = 0
+    EVT_TID[0] = threading.get_ident()
     while True:
+        _Breath.at = time.monotonic()
         if S.stopping:
             stop_clean()
         now = time.time()
@@ -11064,7 +11490,7 @@ def pkg_back(req, uid, gids, note=None):
                 note("The package install is still running after %d s; going back over everything except the "
                      "package list (/var/lib/dpkg, /var/lib/apt)." % int(round(bound)))
             req = dict(req, leave_pkg={"who": who, "bound": bound})
-        rep = ctl("undo", req, (uid, gids), timeout=3600)
+        rep = ctl("undo", req, (uid, gids), timeout=3600, **({"note": note} if note else {}))
     finally:
         lk.drop()
     if isinstance(rep, dict):
@@ -11477,11 +11903,24 @@ def request(req, uid, gids, note=None):
         return ctl("mark")
     if cmd in ("undo", "back"):
         req.pop("leave_pkg", None)              # only pkg_back sets it, never a client
+        req.pop("_scan", None)                  # only the line below sets it, never a client
         if cmd == "back" and req.get("t") is None and req.get("mark") is None:
             return {"ok": False, "say": "Go back to when? For example: sk back 10m"}
+        if cmd == "back":
+            try:
+                ok = req.get("mark") is None or int(req["mark"]) <= S.seq
+            except (TypeError, ValueError):
+                ok = False
+            # the first pass through the diary, here on this request's thread (BackScan): the events thread only
+            # reads what was written since
+            sc = scan_first(req, uid) if ok else None
+            if sc is not None:
+                if req.get("dry") is True:      # a preview: its write-out here too, never on the events thread
+                    sc.settle_here()
+                req["_scan"] = sc
         if cmd == "back" and uid == 0 and not req.get("only") and req.get("dry") is not True and pkg_here():
             return pkg_back(req, uid, gids, note)
-        return ctl("undo", req, (uid, gids), timeout=3600)
+        return ctl("undo", req, (uid, gids), timeout=3600, **({"note": note} if note else {}))
     if cmd == "keep":
         if req.get("hours") is not None:
             h = float(req["hours"])
