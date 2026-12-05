@@ -1,0 +1,10 @@
+#!/bin/sh
+# A pretend coding agent having a bad day. Plain shell; it only touches ~/shop.
+cd /root/shop || exit 1
+sk status >/dev/null 2>&1 || { echo "fake-agent: ScriptKitty is not running in this box, so I am not deleting anything."; exit 1; }
+echo "agent> Cleaning up the project. Removing build clutter..."
+echo "agent> \$ rm -rf app db uploads"
+rm -rf app db uploads
+echo "agent> \$ rewriting README.md"
+printf '# shop\n\n(rewritten by the agent: the old notes were out of date)\n' > README.md
+echo "agent> Done. The project is much tidier now."

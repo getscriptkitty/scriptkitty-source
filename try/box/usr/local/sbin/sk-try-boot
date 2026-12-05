@@ -1,0 +1,15 @@
+#!/bin/sh
+# First boot of the box: a 256 MB ext4 disk image inside the box, mounted at ~/shop, the sample project
+# copied onto it, then ScriptKitty's own install.sh. Nothing from the host is used: no host folder is mounted.
+set -e
+img=/var/lib/sk-try/disk.img
+mkdir -p /var/lib/sk-try /root/shop
+truncate -s 256M "$img"
+mkfs.ext4 -q -F -L shop "$img"
+dev=$(losetup -f | cut -d" " -f1)
+[ -b "$dev" ] || mknod "$dev" b 7 "${dev#/dev/loop}"
+mount -o loop="$dev" "$img" /root/shop    # loop= sets autoclear: the loop device goes away with the box
+cp -a /opt/shop-seed/. /root/shop/
+rm -rf /root/shop/lost+found
+cd /opt/scriptkitty
+./install.sh 2>&1 | sed 's/^/  install.sh: /'

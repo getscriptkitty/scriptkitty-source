@@ -1,0 +1,21 @@
+[Unit]
+Description=try-box: the shell on your terminal (leaving it throws the box away)
+After=sk-try.service scriptkitty.service
+Wants=sk-try.service
+[Service]
+Type=idle
+Environment=HOME=/root TERM=xterm-256color
+PassEnvironment=TERM
+WorkingDirectory=-/root/shop
+ExecStart=/bin/bash --login
+# Only ScriptKitty's own service holds the powers the run line gives the box; your shell and fake-agent do not.
+CapabilityBoundingSet=~CAP_SYS_ADMIN CAP_DAC_READ_SEARCH CAP_MKNOD CAP_SYS_MODULE CAP_SYS_RAWIO
+NoNewPrivileges=yes
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+TTYReset=yes
+ExecStopPost=/bin/kill -s SIGRTMIN+4 1
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Compare every file in ~/shop with the sample as it was built (sha256 of each).
+cd /root/shop 2>/dev/null || exit 1
+n=$(wc -l < /opt/shop-seed.sha256)
+bad=$(sha256sum -c /opt/shop-seed.sha256 2>/dev/null | grep -v ': OK$' | cut -d: -f1)
+[ -z "$bad" ] && echo "shop-check: all $n files match the original, byte for byte" && exit 0
+echo "shop-check: $(echo "$bad" | wc -l) of $n files missing or changed: $(echo "$bad" | head -4 | tr '\n' ' ')..."; exit 1

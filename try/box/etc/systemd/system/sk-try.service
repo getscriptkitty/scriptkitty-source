@@ -1,0 +1,13 @@
+[Unit]
+Description=try-box: give ~/shop a disk of its own, then install ScriptKitty with its own install.sh
+DefaultDependencies=no
+After=local-fs.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/sk-try-boot
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+[Install]
+WantedBy=multi-user.target

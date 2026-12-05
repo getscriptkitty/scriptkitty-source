@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Write the sample project (~/shop) to argv[1] and its sha256 list to argv[1].sha256. Same bytes every build."""
+import hashlib, os, random, sys
+root = sys.argv[1]
+r = random.Random(1205)
+files = {"README.md": b"# shop\n\nA small web shop. app/ is the code, db/ the data, uploads/ what customers sent.\nRun: node app/server.js\n",
+         "app/package.json": b'{"name": "shop", "version": "1.4.2", "main": "server.js"}\n',
+         "app/server.js": b"const routes = require('./routes');\nrequire('http').createServer(routes).listen(8080);\n"}
+for n in ("index", "cart", "checkout", "orders", "products", "users", "admin", "search"):
+    files["app/routes/%s.js" % n] = ("// %s route\nmodule.exports = (req, res) => res.end('%s');\n" % (n, n)).encode() * 40
+    files["app/views/%s.html" % n] = ("<h1>%s</h1>\n" % n).encode() * 300
+files["db/shop.db"] = r.randbytes(1024 * 1024)
+for i in range(1, 7):
+    files["db/migrations/%03d.sql" % i] = ("ALTER TABLE t%d ADD COLUMN c%d TEXT;\n" % (i, i)).encode() * 20
+for i in range(1, 13):
+    files["uploads/photo-%02d.jpg" % i] = r.randbytes(80 * 1024)
+lines = []
+for rel, data in sorted(files.items()):
+    p = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "wb") as f:
+        f.write(data)
+    lines.append("%s  %s\n" % (hashlib.sha256(data).hexdigest(), rel))
+with open(root + ".sha256", "w") as f:
+    f.writelines(lines)

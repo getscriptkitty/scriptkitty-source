@@ -1,0 +1,9 @@
+#!/bin/sh
+# docker hands a non-privileged box its own cgroup tree read-only; systemd needs to write in it.
+mount -o remount,rw /sys/fs/cgroup 2>/dev/null
+# docker bind-mounts these three files from the host's own disk. Nothing here needs them: keep their text,
+# drop the mounts, so no folder or file of the host's disk is mounted in the box at all.
+for f in /etc/hosts /etc/hostname /etc/resolv.conf; do
+  if mountpoint -q "$f"; then t=$(cat "$f"); umount "$f" && printf '%s\n' "$t" > "$f"; fi
+done
+exec /sbin/init "$@"

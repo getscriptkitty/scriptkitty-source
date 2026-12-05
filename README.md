@@ -1,3 +1,30 @@
+# ScriptKitty
+
+**An AI agent wrecks your files. `sk back` puts them back.**
+
+![A real recording: in a throwaway box an agent runs rm -rf on a project, then sk back 2m puts every file back](docs/sk-back.svg)
+
+<sub>A real recording of the try box below, not a mock-up: the agent deletes `app/`, `db/` and `uploads/` and rewrites `README.md`; `sk back 2m` puts all 38 files back and `shop-check` compares each one byte for byte. Replay it yourself: `asciinema play docs/sk-back.cast`.</sub>
+
+**Install** (version 0.2.1158; checksums are in [Download](#download) below):
+
+- **Linux:** `curl -fsSL https://github.com/getscriptkitty/scriptkitty-source/releases/download/v0.2.1158/scriptkitty-0.2.1158.tar.gz | tar xz && cd scriptkitty-0.2.1158 && sudo ./install.sh`
+- **Mac:** `curl -fsSL https://github.com/getscriptkitty/scriptkitty-source/releases/latest/download/install-mac.sh | sudo bash`
+- **Windows:** download [ScriptKitty-Setup-0.2.1158.exe](https://github.com/getscriptkitty/scriptkitty-source/releases/download/v0.2.1158/ScriptKitty-Setup-0.2.1158.exe) and double-click it (it is unsigned, so Windows warns you first).
+
+**Try it in a throwaway box (Linux + Docker):**
+
+```
+docker build -t sk-try https://github.com/getscriptkitty/scriptkitty-source.git#main:try
+docker run --rm -it --network none --cap-add SYS_ADMIN --cap-add DAC_READ_SEARCH --security-opt apparmor=unconfined --device /dev/loop-control --device-cgroup-rule 'b 7:* rwm' sk-try
+```
+
+The flags give ScriptKitty's service inside the box root-level powers over this computer for as long as the box runs, and no folder of yours is mounted in it.
+
+In testing: [what it can't undo yet](https://sk.scriptkitty.info/limits).
+
+---
+
 # ScriptKitty: the local core
 
 An undo button for a computer that AI agents work on. A small background service keeps old versions of the files on
