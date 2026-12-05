@@ -40,9 +40,9 @@ has the full list, in its own words. Nothing here is softened.
 - **Found on 3 Dec on a test VM, fixed in the current release (0.2.1117 still has it):** a SQLite database made after
   install and held open by its writer could come back from a go-back as its first 8 KB copy, with nothing named. Now it
   is left as it is and named.
-- **Not safe yet on a computer that other people log in to.** On Linux, the worst holes are now closed. The other
-  attacks have not been tested on macOS or Windows yet, so treat ScriptKitty as unsafe on a shared Mac or Windows
-  computer too.
+- **Not safe yet on a computer that other people log in to.** On Linux, the worst holes are now closed. On Windows,
+  every attack we tried is closed on a two-account test machine as of 0.2.1158, not yet on a real shared PC. The Mac
+  has not had these attacks tried on a shared machine, so treat ScriptKitty as unsafe on a shared Mac.
 - We tried to break the go-back on Linux with 14 new cases, 30 runs, each compared byte for byte with how things were. 10 of the cases came back whole in every run. Three of the other four lost data; one of them is fixed since 28 Nov, one since 30 Nov, and one is fixed in part.
   - Fixed 28 Nov on Linux: a file put back after a delete, then changed in place, did not go back to the bookmark's bytes on a second go-back to the same bookmark, and the go-back said it worked. (4 of 4 runs on 26 Nov.) A delete is now put back as a new file, so the kept copy stays as it was.
   - Fixed 30 Nov on Linux: a file renamed over (or deleted) while another program still holds it open for writing came back with what that program wrote after the rename. (6 of 6 runs on 26 Nov.) Now, when the last name of such a file goes, ScriptKitty takes a copy of it as it is at that moment, and a go-back puts back those bytes. On a Debian 13 test VM (ext4), with a 300 KB file and a program that kept writing after the rename, the go-back gave the bookmark's bytes and ended with exit code 0 in 3 of 3 runs, and with a 1 GiB file that had already been copied when the program opened it, again the bookmark's bytes and exit code 0 (1 run); the old build gave the program's later writes in 3 of 3. Copying the file at the rename holds up every other change ScriptKitty is handling, so since 1 December that copy is given up after 2 seconds, or at once if the file is written meanwhile, and a copy that is already standing of the same bytes is used instead of a second one (with the 1 GiB file the next unrelated change waited 0.16 s; before, 18.9 s, and two copies, 2 GiB, were made). On that VM, with no copy already standing, a held file of 256, 512, 640 and 768 MB was copied in time (the next unrelated change waited 1.0 to 2.0 s; go-back gave the bookmark's bytes, exit code 0), and a file of 896 MB and of 1 GiB was not (the copy was given up after 2 seconds, the file came back with what the program wrote afterwards, it was named, and the go-back ended with exit code 1; 1 run each). The line is a time, not a size, so on a slower disk it falls at a smaller file. Where there is no room for the copy, or the file was written before ScriptKitty handled the rename, the file is still named as coming back with what the program wrote afterwards (1 run of the no room case). A program that was already writing between the bookmark and the rename or delete is not fixed: on the same VM, with a 1 GiB file and a 4 GiB file, renamed and deleted, 3 runs each (12 runs), the go-back did not give the bookmark's bytes. The file came back as it was before the program's writes, it was named ("it came back as it was when last saved; a later change was not caught in time"), and the go-back ended with exit code 1 in 12 of 12. The rename or delete itself waited at most 0.02 s, and the next unrelated change at most 0.01 s. Not run: xfs or btrfs for this case, a program that writes through /proc after the rename, a Mac, Windows.
@@ -59,7 +59,7 @@ has the full list, in its own words. Nothing here is softened.
 - On Windows: after a very large folder delete, about 20,000 files, ScriptKitty can be minutes behind. The go-back
   then waits up to five minutes and, if it is still behind, puts nothing back and says why, instead of reporting
   success.
-- A flood of renames: the fix is on Linux. Not yet measured on Windows or a Mac.
+- A flood of renames: fixed on Linux, and on Windows in 0.2.1158 (0 seconds behind in 5 of 5 runs of 380,000 to 510,000 renames a minute on a test machine, where the build before fell about 3 minutes behind). Not yet measured on a Mac.
 
 The examiner's workspace (`exam/`), the internal plan and handoff notes, raw run logs and build output are kept in
 the private repo and are not in this one, so a reference to `exam/...` in these files points at a file you will not
@@ -77,9 +77,9 @@ and written here at build time by `tools/fill-downloads.sh`.
 <!-- downloads:start (filled by tools/fill-downloads.sh at build time; do not edit by hand) -->
 | File | For | SHA-256 |
 | --- | --- | --- |
-| `scriptkitty-0.2.1117.tar.gz` | Linux: the source; unpack it and run sudo ./install.sh | `d6f09b17a7f24939ff8e7e93a10e28768e7d4a4729301ca09494e5defc20c1f5` |
-| `ScriptKitty-Setup-0.2.1117.exe` | Windows: Setup, double-click it (unsigned) | `75c4f91e8eb1b5867c427aff919e04ab49624b62e81910ae78c2021b9748097f` |
-| `install-mac.sh` | Mac: the one-line install, in Terminal | `0ebfa0a90344aff24f3b9210f1c12c74cf8cf3df3598f6e80075504b74512e9b` |
+| `scriptkitty-0.2.1158.tar.gz` | Linux: the source; unpack it and run sudo ./install.sh | `ae08e50d081f2cb00043fa337ac19daad0fc23ed28103f0c2280c65184692c65` |
+| `ScriptKitty-Setup-0.2.1158.exe` | Windows: Setup, double-click it (unsigned) | `2ee9ad5a129b046d2cee7cafe51bb141a6494a548da65239d999d09efaa34328` |
+| `install-mac.sh` | Mac: the one-line install, in Terminal | `2edc767955c8276373ef1539af7c490a2f2e9f1be31dc416d1372058c11526db` |
 
 To check a file before you run it, compare its sum with the one above:
 `sha256sum FILE` on Linux, `shasum -a 256 FILE` on a Mac, `Get-FileHash FILE` in Windows PowerShell.
