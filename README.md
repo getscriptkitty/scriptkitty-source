@@ -6,11 +6,11 @@
 
 <sub>A real recording of the try box below, not a mock-up: the agent deletes `app/`, `db/` and `uploads/` and rewrites `README.md`; `sk back 2m` puts all 38 files back and `shop-check` compares each one byte for byte. Replay it yourself: `asciinema play docs/sk-back.cast`.</sub>
 
-**Install** (version 0.2.1158; checksums are in [Download](#download) below):
+**Install** (version 0.2.1175; checksums are in [Download](#download) below):
 
-- **Linux:** `curl -fsSL https://github.com/getscriptkitty/scriptkitty-source/releases/download/v0.2.1158/scriptkitty-0.2.1158.tar.gz | tar xz && cd scriptkitty-0.2.1158 && sudo ./install.sh`
+- **Linux:** `curl -fsSL https://github.com/getscriptkitty/scriptkitty-source/releases/download/v0.2.1175/scriptkitty-0.2.1175.tar.gz | tar xz && cd scriptkitty-0.2.1175 && sudo ./install.sh`
 - **Mac:** `curl -fsSL https://github.com/getscriptkitty/scriptkitty-source/releases/latest/download/install-mac.sh | sudo bash`
-- **Windows:** download [ScriptKitty-Setup-0.2.1158.exe](https://github.com/getscriptkitty/scriptkitty-source/releases/download/v0.2.1158/ScriptKitty-Setup-0.2.1158.exe) and double-click it (it is unsigned, so Windows warns you first).
+- **Windows:** download [ScriptKitty-Setup-0.2.1175.exe](https://github.com/getscriptkitty/scriptkitty-source/releases/download/v0.2.1175/ScriptKitty-Setup-0.2.1175.exe) and double-click it (it is unsigned, so Windows warns you first).
 
 **Try it in a throwaway box (Linux + Docker):**
 
@@ -104,9 +104,9 @@ and written here at build time by `tools/fill-downloads.sh`.
 <!-- downloads:start (filled by tools/fill-downloads.sh at build time; do not edit by hand) -->
 | File | For | SHA-256 |
 | --- | --- | --- |
-| `scriptkitty-0.2.1158.tar.gz` | Linux: the source; unpack it and run sudo ./install.sh | `ae08e50d081f2cb00043fa337ac19daad0fc23ed28103f0c2280c65184692c65` |
-| `ScriptKitty-Setup-0.2.1158.exe` | Windows: Setup, double-click it (unsigned) | `2ee9ad5a129b046d2cee7cafe51bb141a6494a548da65239d999d09efaa34328` |
-| `install-mac.sh` | Mac: the one-line install, in Terminal | `2edc767955c8276373ef1539af7c490a2f2e9f1be31dc416d1372058c11526db` |
+| `scriptkitty-0.2.1175.tar.gz` | Linux: the source; unpack it and run sudo ./install.sh | `1ed5507a5a919696c812f337ed7e4fc96eee0439f0e02553e5a5b4faec951536` |
+| `ScriptKitty-Setup-0.2.1175.exe` | Windows: Setup, double-click it (unsigned) | `be337f6c412981b998506b8dc5f3a1f0aed98fb60037818af647148af7752baa` |
+| `install-mac.sh` | Mac: the one-line install, in Terminal | `5fa4f8977600b517d3d56d2a90b627093c42f6f89a50ff59eeb897db2a6484ee` |
 
 To check a file before you run it, compare its sum with the one above:
 `sha256sum FILE` on Linux, `shasum -a 256 FILE` on a Mac, `Get-FileHash FILE` in Windows PowerShell.
