@@ -1166,6 +1166,7 @@ class State:
         self.modhot = {}                      # hk -> [path, fs, last event, last settle, who]: changing with no open we saw
         self.nofloor = False                  # the line being written is stamped by its own evidence only
         self.gap_from, self.gap_paths = None, []
+        self.ran_before = False               # a disk's "alive" file was there at start: this is not the first run
         self.stopping = False
 
     def ilock(self, hk):
@@ -5549,6 +5550,7 @@ def open_diary(fs):
         pass
     S.alive_fd = os.open("alive", os.O_WRONLY | os.O_CREAT, 0o600, dir_fd=fs.sfd)
     if last:
+        S.ran_before = True
         S.gap_from = max(last, lastline)         # everything up to here was seen and written down
     O = load_state(fs, S.dlast) if KEEP_STATE else None
     if O is not None:
@@ -10841,9 +10843,17 @@ def _undo_req(req, cred, dry, n_press, bm):
             rep["left"] = list(rep.get("left") or []) + [row]
             rep["pkg_left"] = row["count"]
     if req["cmd"] == "back" and req.get("t") is not None and float(req["t"]) < min(oldest, S.started) - 1:
-        rep["ok"] = False
         rep.pop("nothing", None)
-        rep.setdefault("not_restored", []).append({"path": "(anything older)", "why": "ScriptKitty does not remember that far back"})
+        if not S.ran_before and oldest >= S.started - 1:
+            # the first run of the service, and its diary goes back to its start: nothing from before the start was
+            # ever kept, and nothing kept was let go, so this is not a file that could not be put back.  Said as one
+            # plain line, first among the closing lines (W59: a fresh install's first `sk back 2m` printed every file
+            # back and then a red "Could not put back: (anything older)").  Any other time before the diary's start
+            # (an earlier run's history let go, or a restart) stays the red row below.
+            rep["left"] = [before_start_row(S.started)] + list(rep.get("left") or [])
+        else:
+            rep["ok"] = False
+            rep.setdefault("not_restored", []).append({"path": "(anything older)", "why": "ScriptKitty does not remember that far back"})
     breathe()
     if back and req.get("cmd") == "back":
         promise_ctl(req, cred, sel_all, rep, dry, n_press, left_why, scan=scan)
@@ -11694,6 +11704,24 @@ def not_kept_view():
                               "copy would share its blocks, and the system refuses a swap file whose blocks are "
                               "shared" + before(p)})
     return nk, prot
+
+
+def before_start_row(started, now=None):
+    """The closing line of a go-back to a time before the service's first start: "ScriptKitty started 1 min ago, so
+    nothing from before then was kept." (W59).  `kind` "before_start" is what a client tests; `say` is the line, so a
+    client that does not know the kind prints it with the other closing lines."""
+    age = max(0.0, (now or time.time()) - float(started))
+    if age < 60:
+        ago = "%d s ago" % int(age)
+    elif age < 3600:
+        ago = "%d min ago" % int(age // 60)
+    elif age < 86400:
+        ago = "%d h ago" % int(age // 3600)
+    else:
+        d = int(age // 86400)
+        ago = "%d %s ago" % (d, "day" if d == 1 else "days")
+    return {"kind": "before_start", "started": round(float(started), 3),
+            "say": "ScriptKitty started %s, so nothing from before then was kept." % ago}
 
 
 def left_out_view(cred, only=None):

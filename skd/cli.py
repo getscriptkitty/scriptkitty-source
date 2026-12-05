@@ -1020,13 +1020,31 @@ def cmd_show(ctx, args):
     return 0
 
 
-def print_left(r):
-    """The closing lines of a go-back: what was left alone, and why that is not a failure of this go-back.
-    The places nothing is ever kept in come first; what others changed comes last, so it is the last line."""
-    left = r.get("left") or []
-    for x in [x for x in left if x.get("kind") == "places"] + [x for x in left if x.get("kind") != "places"]:
-        if x.get("say"):
-            say(str(x["say"]))
+def places_line(x):
+    """The places nothing is ever kept in, as one line: how many, that a change there is not back, and where the list
+    is (W59: a fresh install's first go-back ended with a 4-line paragraph naming /run, /tmp, /var/lib/apt/lists ...).
+    --all (or -v) prints the engine's own words with every name; so does --json, and a row with no count."""
+    n = x.get("count")
+    if SHOW_ALL[0] or not isinstance(n, int) or n < 1:
+        return str(x["say"])
+    return ("Not looked at: %s where nothing is ever kept; anything deleted or changed there is not back "
+            "(sk status lists them)." % plural(n, "place"))
+
+
+def left_lines(r, before_start=True):
+    """The closing lines of a go-back, in order: the line about a time before ScriptKitty first started (unless the
+    caller already said it under the header), the places nothing is ever kept in, then what others changed, last."""
+    left = [x for x in (r.get("left") or []) if isinstance(x, dict) and x.get("say")]
+    out = [str(x["say"]) for x in left if x.get("kind") == "before_start"] if before_start else []
+    out += [places_line(x) for x in left if x.get("kind") == "places"]
+    out += [str(x["say"]) for x in left if x.get("kind") not in ("before_start", "places")]
+    return out
+
+
+def print_left(r, before_start=True):
+    """The closing lines of a go-back: what was left alone, and why that is not a failure of this go-back."""
+    for line in left_lines(r, before_start):
+        say(line)
 
 
 SHOW_ALL = [False]          # sk back / sk undo --all: nothing left out of the lists
@@ -1104,6 +1122,10 @@ def print_report(r):
         extra.append("Fixed settings on %s." % settings_things(r["attrs"], r.get("attrs_folders")))
     for line in extra:
         say(line)
+    for x in r.get("left") or []:
+        if isinstance(x, dict) and x.get("kind") == "before_start" and x.get("say"):
+            # a go-back to a time before ScriptKitty first started: plain, not red, right under what was put back
+            say(str(x["say"]))
     for step in r.get("steps") or []:
         say(OUT("  - " + str(step), "dim"))
     nr = r.get("not_restored") or []
@@ -1139,7 +1161,7 @@ def print_report(r):
             say(OUT("  and %d more" % (len(ntb) - 20), "yellow"))
     elif r.get("mark"):
         say(OUT("Bookmark saved: m%s  (use it with: sk back m%s)" % (r["mark"], r["mark"]), "dim"))
-    print_left(r)
+    print_left(r, before_start=False)
     return 0 if complete else 1
 
 
@@ -1314,9 +1336,8 @@ def print_plan(ctx, r, when):
         say("  and %d more (--all lists them)" % (len(plan) - len(shown)))
     for x in nr:
         say("  would NOT be put back: %s: %s" % (x.get("path"), x.get("why")))
-    for x in r.get("left") or []:
-        if isinstance(x, dict) and x.get("say"):
-            say("  " + str(x["say"]))
+    for line in left_lines(r):
+        say("  " + line)
     for x in un:
         say("  not tried here: %s" % x.get("why"))
     say("This is what the go-back does if nothing changes before you run it. To do it: sk back %s" % when)
@@ -1999,7 +2020,7 @@ def build_parser():
     a.add_argument("--finish", action="store_true")
     a.add_argument("--dry-run", action="store_true")
     a.add_argument("--as-tried")      # the promise --dry-run printed: the go-back says where it did not keep it
-    a.add_argument("--all", action="store_true")
+    a.add_argument("--all", "-v", "--verbose", dest="all", action="store_true")   # every name, in every list
     a = sub.add_parser("wait")
     a.add_argument("--timeout", type=float, default=30.0)
     a.add_argument("--watching", action="store_true")
