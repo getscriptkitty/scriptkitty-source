@@ -156,7 +156,12 @@ def c_stale_never_put_back():
         rc, ex = run(cli, n)
         need(ex is None and rc == 0, '%s: go-back exit %s %s: %s' % (name, rc, ex, out))
         need(rd(p) == want, '%s: a stale temporary file was put back: %r' % (name, rd(p)))
-        need(len(left(root)) == 399, '%s: %d temporary files left, not 399' % (name, len(left(root))))
+        # since lane goback-tmp-stray (4 Dec): a go-back also removes every one of its own leftover names beside the
+        # places it touches (no other go-back running): 399 of the 400 go, where they all stayed before; mark 0 is never
+        # one ScriptKitty writes (bookmarks start at 1), so `.sk-back-<name>-0` is a person's look-alike and stays
+        need(left(root) == ['.sk-back-%s-0' % name], '%s: temporary files left: %s' % (name, left(root)[:5]))
+        need(any("removed 399 temporary files of ScriptKitty's own" in str(x) for x in out),
+             '%s: the reply does not say the 399 were removed: %s' % (name, [x for x in out if 'temporary' in str(x)]))
 
 
 def c_control():

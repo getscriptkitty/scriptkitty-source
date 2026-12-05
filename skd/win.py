@@ -210,6 +210,23 @@ BACK_WAIT = 300.0       # `sk back` waits this long for the service to write dow
 MARK_WAIT = 60.0        # `sk mark` waits this long, then takes the bookmark anyway and says how far behind the service was
 WINDOW_BEHIND = 3.0     # the window's go-back runs inside the loop: changes older than this not written down are written down first
 WINDOW_DRAIN = 120.0    # for at most this long (Keeper.catch_up); still behind after it, or asked between a tick's steps: refused
+# A rename flood (limits.html, Windows row 7, VM 118 12-01): an ordinary user swapped two of his own file names 751,941
+# times in 60 s; each rename cost the loop two folder-by-folder opens, a store link and a diary line (about 610 events a
+# second), so it was 11 minutes behind and refused every go-back meanwhile. As on Linux (daemon.py CHURN_N, rename-flood
+# 1-3): a file we know that is renamed more than CHURN_N times in CHURN_S seconds (by the watcher's times) is churning;
+# its further renames only move it in the maps (Keeper._fold_move), with no open and no line. The diary gets one "gap"
+# line kind "fold-open" for the folder before the first rename it leaves out, and one kind "fold" (count, frm, to, open)
+# when the folder has been quiet CHURN_S, at a go-back from the window, and at a stop. A start that finds an open one
+# with no close writes the close itself (cut). A go-back over that stretch names the folder (FOLD_WHY) and leaves the
+# names in it as they are. A rename onto a name we know (a replace: that file is gone) is never folded, nor is one into
+# or out of a place not kept, a folder, or a file a look or a held REMOVED is waiting on.
+CHURN_N, CHURN_S = 20, 1.0
+FOLD_WHY = ('its names were changed %s between %s and %s, faster than they could be written down one by one, '
+            'so the names in it were left as they are now')
+FOLD_CUT = ('ScriptKitty stopped while this was going on (it did not get to count the renames), so this stretch runs '
+            'until it started again')
+FOLD_OPEN = ('its names were changed again and again from %s, faster than they could be written down one by one, and '
+             'ScriptKitty has not written down when that stopped, so the names in it were left as they are now')
 UNSEEN_MAX = 200000     # names the service was told of and found gone (Keeper.unseen), at most
 UNSEEN_LATE = 5.0       # found gone this long after the watcher reported it: the loop was behind (not a file made and deleted in a blink)
 UNSEEN_WHY = ('it was made while ScriptKitty was behind and deleted before ScriptKitty reached it, so no link to it was made, '
@@ -693,8 +710,28 @@ class Lag:
         return (min(c) if c else None), n + (b[1] if b else 0)
 
 
+def times_words(n):
+    return 'once' if n == 1 else 'twice' if n == 2 else '%s times' % format(n, ',')
+
+
 def clock(t):
     return time.strftime('%H:%M:%S', time.localtime(t))
+
+
+def fold_span_why(evs):
+    """The words for a folder's rename flood over several stretches (Cli._events 'fold' events, one a stretch): from the
+    first stretch's start to the last one's end, with the sum of their counts. A stretch with no closing line (still
+    going on, or the service stopped): FOLD_OPEN from the first start. One whose count is not known (cut by a stop): the
+    count is unknown, and FOLD_CUT says why."""
+    lns = [e.get('line') or {} for e in evs]
+    frm = min(ln['frm'] if isinstance(ln.get('frm'), (int, float)) else ln.get('t', e['t']) for e, ln in zip(evs, lns))
+    if any(e['t'] == float('inf') for e in evs):
+        return FOLD_OPEN % clock(frm)
+    to = max(e['t'] for e in evs)
+    counts = [ln.get('count') for ln in lns]
+    if all(isinstance(c, int) for c in counts):
+        return FOLD_WHY % (times_words(sum(counts)), clock(frm), clock(to))
+    return FOLD_WHY % ('an unknown number of times', clock(frm), clock(to)) + '. ' + FOLD_CUT
 
 
 def behind_words(state, b, n, now):
@@ -4095,6 +4132,9 @@ class Keeper:
         self.lag = Lag()       # how far behind its watchers the loop is (serve gives it the queue; see caught)
         self.unseen = {}       # path -> [first, last event t]: a change the watcher reported and the loop found gone (_seen)
         self.unseen_dirs = set()   # the folders those were in, so a folder's own REMOVED finds them
+        self.churn, self.churn_at = {}, 0.0    # key -> renames in the CHURN_S window that began at churn_at (event times)
+        self.churny = {}       # key -> event time of its last rename: renamed again and again (see CHURN_N)
+        self.folds = {}        # folder (lower) -> {path, frm, to, n, open, wall}: renames there not written one by one
         self._prof, self._prof_at = [], 0
         for ln in self.diary.read():
             kp = ln.get('kept')
@@ -4412,6 +4452,8 @@ class Keeper:
                 continue
             if act == RENAMED_NEW and old:
                 o, old = old, None
+                if self._fold_move(o[0], path, t):
+                    continue
                 if skipped(path):
                     self._writing_before(o[0], force=True)
                     self._gone(o[0], o[1], 'moved to a folder ScriptKitty does not keep')
@@ -4425,6 +4467,9 @@ class Keeper:
                 old = None
             if skipped(path):
                 continue
+            if act == MODIFIED and self.folds and path.lower() in self.folds:
+                continue            # a folding folder's own last-write time (one per rename, VM 118: 2.9 events a rename):
+                                    # it says nothing of its files, which are counted, and looking at it costs an open
             if act == REMOVED:
                 if not self._hold_removed(path, t):
                     self._gone(path, t, '')
@@ -4752,6 +4797,114 @@ class Keeper:
         got = self.reg.ours(vol)
         c[vol] = (wall, got)
         return got
+
+    # --- a rename flood (see CHURN_N): a file renamed again and again is followed in the maps, not line by line
+    def _churning(self, key, t):
+        """Is the file with this key renamed more than CHURN_N times in CHURN_S seconds (the watcher's times)? Once it is,
+        it stays so while it keeps being renamed. Holds only what was renamed in the last window, so it is bounded."""
+        last = self.churny.get(key)
+        if last is not None:
+            if 0 <= t - last < CHURN_S:
+                self.churny[key] = max(last, t)
+                return True
+            del self.churny[key]
+        if t - self.churn_at >= CHURN_S or t < self.churn_at:
+            self.churn.clear()
+            self.churn_at = t
+        c = self.churn.get(key, 0) + 1
+        self.churn[key] = c
+        if c > CHURN_N:
+            self.churny[key] = t
+            return True
+        return False
+
+    def _fold_move(self, old, new, t):
+        """One more rename of a file being renamed again and again: the maps follow it and the folder's fold record counts
+        it; no open, no store link, no line (fold_close writes the one line). -> False when this rename is handled in full:
+        a file we do not know at `old` (or a folder), a name we know at `new` (a replace: that file is gone, a loss is never
+        folded), a place not kept, or a path a held REMOVED or a waiting look is about."""
+        ent = self.index.get(old)
+        if ent is None or new in self.index:
+            return False
+        if not self._churning(ent[0], t):
+            return False
+        if skipped(old) or skipped(new):
+            return False
+        if self.held_rm or self.writing:
+            lo, ln = old.lower(), new.lower()
+            if any(p.lower() in (lo, ln) for p in list(self.held_rm) + list(self.writing)):
+                return False
+        if self._root_of(old) is None or self._root_of(new) is None:
+            return False
+        dirs = [os.path.dirname(old)]
+        if os.path.dirname(new).lower() != dirs[0].lower():
+            dirs.append(os.path.dirname(new))
+        wall = time.time()
+        for d in dirs:
+            f = self.folds.get(d.lower())
+            if f is None:
+                # the open line is in the diary before the maps hold the first rename it leaves out: a stop of any kind
+                # from here on leaves a line a go-back finds (Linux gate R1)
+                n = self._log('gap', d, t, 0, {'how': 'none', 'why': FOLD_OPEN % clock(t)}, kind='fold-open',
+                              frm=round(t, 3))
+                self.folds[d.lower()] = {'path': d, 'frm': t, 'to': t, 'n': 0, 'open': n, 'wall': wall}
+        self.index[new] = self.index.pop(old)
+        for m in (self.known, self.last_change):
+            v = m.pop(old, None)
+            if v is not None:
+                m[new] = v
+        for d in dirs:
+            f = self.folds[d.lower()]
+            f['to'] = max(f['to'], t)
+            f['n'] += 1
+            f['wall'] = wall
+        return True
+
+    def fold_close(self, force=False):
+        """Write the closing line of each folder whose folded renames have stopped (none for CHURN_S), or of all of them
+        when force (a go-back from the window, the service stopping). A line that cannot be written keeps the fold open,
+        so the next pass writes it again; the open line names it to a go-back meanwhile. Never raises."""
+        if not self.folds:
+            if self.churny and not self.churn:
+                self.churny.clear()
+            return
+        wall = time.time()
+        for d, f in list(self.folds.items()):
+            if not force and wall - f['wall'] < CHURN_S:
+                continue
+            try:
+                self._log('gap', f['path'], f['to'], 0,
+                          {'how': 'none', 'why': FOLD_WHY % (times_words(f['n']), clock(f['frm']), clock(f['to']))},
+                          kind='fold', frm=round(f['frm'], 3), to=round(f['to'], 3), count=f['n'], open=f['open'])
+            except OSError as e:
+                if not f.get('failed'):
+                    f['failed'] = True
+                    trace('fold_close', path=f['path'], err=str(e))
+                continue
+            self.folds.pop(d, None)
+
+    def fold_mend(self):
+        """At a start: a fold-open line with no closing line (the service stopped while it was open) gets one, cut, running
+        to now. -> how many."""
+        opens, closed = {}, set()
+        for ln in self.diary.read():
+            if ln.get('op') != 'gap':
+                continue
+            if ln.get('kind') == 'fold-open' and isinstance(ln.get('n'), int):
+                opens[ln['n']] = ln
+            elif ln.get('kind') == 'fold' and isinstance(ln.get('open'), int):
+                closed.add(ln['open'])
+        now = self.plat.now()
+        c = 0
+        for n, ln in sorted(opens.items()):
+            if n in closed:
+                continue
+            frm = ln.get('frm') if isinstance(ln.get('frm'), (int, float)) else ln.get('t', now)
+            self._log('gap', ln.get('path') or '', now, 0,
+                      {'how': 'none', 'why': FOLD_WHY % ('an unknown number of times', clock(frm), clock(now))
+                       + '. ' + FOLD_CUT}, kind='fold', frm=round(frm, 3), to=round(now, 3), count=None, open=n, cut=True)
+            c += 1
+        return c
 
     def _renamed(self, old, new, t):
         if skipped(old):
@@ -5162,6 +5315,7 @@ class Keeper:
         now = self.plat.now() if now is None else now
         self._flush_held(older=self.HOLD_SECS)    # a held REMOVED with no put-back rename behind it is the person's delete
         self._writing_before()                    # looks waiting on a writer: tried again when due (item 2)
+        self.fold_close()                         # a folder whose rename flood has stopped: its one closing line
         vols = self.volumes()
         # W41: the loop waits for looks at most LIST_WAIT in a tick, this look and make_copy's together; a look that answers
         # later (it runs on its own thread) is judged here at a later tick, once
@@ -6100,6 +6254,7 @@ class Views:
             # (asked between a tick's steps, it does not: handling changes in the middle of making a copy is not safe)
             self.k.catch_up(need)
             st, b, n = self.k.caught(need - WINDOW_BEHIND)
+        self.k.fold_close(force=True)       # a rename flood's stretch is in the diary, with its count, before it is read
         if st == 'walking':         # lane clock-names-3: the first walk is not done, so the diary is not whole
             return {'ok': False, 'say': 'Nothing was put back. ' + behind_words(st, b, n, need)
                     + ' A go-back now would miss them. Try again in a minute.'}
@@ -6113,10 +6268,7 @@ class Views:
             inside_folder = under(only, folder) or _norm(only) == _norm(folder)
             cli.loss_area = ([only], []) if inside_folder else ([], [only])
         allev = cli._events(lines)
-        first = {}
-        for e in allev:
-            if e['t'] > T and e['path'] not in first:
-                first[e['path']] = e
+        first = cli.first_after(allev, T)
         targets, extra, system_left = [], [], 0
         sid = self._sid_of(folder)
         for p, e in sorted(first.items()):
@@ -6498,7 +6650,151 @@ def heartbeat_loop(views, stop):
             pass
 
 
+# A go-back writes the old version to `.sk-back-<name>-<mark>` beside the file and renames it over the file
+# (Cli._restore). A stop between the write and the rename (the process killed, a power cut: nothing is left to clean up)
+# leaves that file in the person's folder; only a later go-back to the SAME bookmark that reaches the SAME file used to
+# drop it (hosted Mac 4 Dec, mac-worst-1204, showed the same hole on the Mac). The name holds no PID, so the PID lives
+# in LEFTOVER_FILE, written before the first write with the folders the go-back will touch. The next go-back (in those
+# folders and beside its own places) and the service's start remove a name only when it is exactly that shape, the
+# go-back that wrote the record is not running, and it is a plain file (lstat; a link or any reparse point is left).
+LEFTOVER_FILE = 'goback-places-%d.json'
+LEFTOVER_NAME = re.compile(r'\.sk-back-(.+)-([1-9][0-9]{0,9})', re.S)
+LEFTOVER_WORDS = ("removed %d temporary file%s of ScriptKitty's own, left beside the files by a go-back that was "
+                  "stopped part way")
+
+
+def pid_running(pid):
+    """True when a process with this PID runs now (any process). On Windows os.kill would END the process, so the
+    process is opened and its exit code read instead."""
+    if pid == os.getpid():
+        return True
+    if os.name == 'nt':
+        import ctypes
+        from ctypes import wintypes as wt
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        k.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+        k.OpenProcess.restype = wt.HANDLE
+        k.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
+        k.CloseHandle.argtypes = [wt.HANDLE]
+        hp = k.OpenProcess(0x1000, False, pid)                           # PROCESS_QUERY_LIMITED_INFORMATION
+        if not hp:
+            return ctypes.get_last_error() != 87                          # ERROR_INVALID_PARAMETER: no such process
+        try:
+            code = wt.DWORD(0)
+            if not k.GetExitCodeProcess(hp, ctypes.byref(code)):
+                return True
+            return code.value == 259                                      # STILL_ACTIVE
+        finally:
+            k.CloseHandle(hp)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except (PermissionError, OSError, OverflowError):
+        return True
+    return True
+
+
+def _leftover_records(plat):
+    """[(pid, dirs, file)] of every go-back that wrote down its folders and has not ended (one file per go-back)."""
+    out = []
+    try:
+        names = os.listdir(plat.state_dir())
+    except OSError:
+        return out
+    for n in sorted(names):
+        m = re.fullmatch(r'goback-places-([1-9][0-9]{0,9})\.json', n)
+        if not m:
+            continue
+        path = os.path.join(plat.state_dir(), n)
+        try:
+            with open(path, encoding='utf-8') as f:
+                j = json.load(f)
+            dirs = [d for d in j.get('dirs', []) if isinstance(d, str) and os.path.isabs(d)]
+        except (OSError, ValueError, AttributeError):
+            dirs = []
+        out.append((int(m.group(1)), dirs, path))
+    return out
+
+
+def note_goback_places(plat, dirs):
+    """Written down before the first write: the folders this go-back will write beside, in a file named by its PID."""
+    try:
+        write_json_atomic(os.path.join(plat.state_dir(), LEFTOVER_FILE % os.getpid()), {'dirs': sorted(set(dirs))})
+    except OSError as e:
+        trace('goback-places-not-written', why=repr(e))
+
+
+def done_goback_places(plat, stopped_only=False):
+    """This go-back's record goes when it ends; with stopped_only (the service's start), every record whose go-back
+    is not running."""
+    for pid, _, path in _leftover_records(plat):
+        if (pid != os.getpid()) if not stopped_only else pid_running(pid):
+            continue
+        with contextlib.suppress(OSError):
+            os.remove(path)
+
+
+def own_leftovers(plat, dirs):
+    """[path] of the `.sk-back-` files a stopped go-back left in dirs and in the written-down folders, which may be
+    removed: none while another go-back that wrote down its folders runs (the name holds no PID, so its files cannot
+    be told apart); else the exact name shape and a plain file."""
+    recs = _leftover_records(plat)
+    if any(pid != os.getpid() and pid_running(pid) for pid, _, _ in recs):
+        return None          # not looked: another go-back is running
+    out = []
+    for d in sorted(set(dirs).union(*[set(x[1]) for x in recs])):
+        try:
+            names = os.listdir(d)
+        except (OSError, ValueError):
+            continue
+        for n in sorted(names):
+            if not LEFTOVER_NAME.fullmatch(n):
+                continue
+            path = os.path.join(d, n)
+            try:
+                st = os.lstat(path)
+            except (OSError, ValueError):
+                continue
+            if statmod.S_ISREG(st.st_mode) and not is_reparse(st):
+                out.append(path)
+    return out
+
+
+def drop_goback_leftovers(plat, dirs=()):
+    """Remove what own_leftovers finds. -> how many were removed."""
+    n, bad = 0, False
+    found = own_leftovers(plat, dirs)
+    if found is None:
+        return 0
+    for path in found:
+        ok, why = plat.remove(path)
+        if ok:
+            n += 1
+        else:
+            trace('goback-leftover-not-removed', path=path, why=why)
+            bad = True
+    if not bad:         # nothing of theirs is left: the records of go-backs that are not running go
+        done_goback_places(plat, stopped_only=True)
+    return n
+
+
+def sweep_at_start(plat):
+    """The service's start: a go-back stopped part way left its own `.sk-back-` files beside the places it wrote down."""
+    try:
+        n = drop_goback_leftovers(plat)
+        if n:
+            trace('goback-leftovers-removed', n=n)
+        done_goback_places(plat, stopped_only=True)
+        return n
+    except Exception as e:
+        trace('goback-leftovers-not-looked-for', why=repr(e))
+        return 0
+
+
 def serve(plat, cfg):
+    trace_start(cfg.state)          # first: the sweep below writes its trace line (win-proofs 4 Dec, VM 118: written before it, the line was lost)
+    sweep_at_start(plat)
     k = Keeper(plat, cfg)
     was = k.read_progress()         # when the service before this one was last heard (Keeper.up_note), before it is written
     q = queue.Queue()
@@ -6509,7 +6805,6 @@ def serve(plat, cfg):
     # not logged, so go-back could not put them back). Events queue up and are handled after the walk.
     for r in cfg.roots:
         threading.Thread(target=plat.watch, args=(r, q.put, stop), daemon=True).start()
-    trace_start(cfg.state)
     views = Views(k)
     k.between = views.asks_now      # the window's asks get a turn between tick's long steps (run 22)
     # The heartbeat is its own thread, so a long step in this loop (a shadow copy, a big batch, a go-back) cannot make
@@ -6527,6 +6822,7 @@ def serve(plat, cfg):
     k.scan(progress=lambda: views.pump(force=True))
     views.scanning = False
     k.up_note(was)
+    k.fold_mend()                   # a rename flood the service before this one stopped in the middle of: its line, cut
     k.walking = None
     k.write_progress()
     views.written.clear()
@@ -6562,6 +6858,10 @@ def serve(plat, cfg):
         stop.set()
         try:
             k._writing_before(force=True)       # looks still waiting on a writer get their lines before the service ends
+        except Exception:
+            pass
+        try:
+            k.fold_close(force=True)            # a rename flood still going on: its closing line, with its count
         except Exception:
             pass
         try:
@@ -6804,6 +7104,11 @@ class Cli:
             self.say('  #%d %s %s: %s' % (x['n'], x['op'], x['path'], x['kept'].get('why', '')))
         for w in folded:
             self.say('  ' + w)
+        gaps = [x for x in lines if x.get('op') == 'gap' and x.get('kind') == 'fold']
+        if gaps:            # a rename flood (Keeper._fold_move): one line per stretch, the newest few
+            self.say('Renames too fast to write down one by one: %d stretch%s' % (len(gaps), '' if len(gaps) == 1 else 'es'))
+            for x in (gaps if self.show_all else gaps[-5:]):
+                self.say('  #%d %s: %s' % (x['n'], shown_text(str(x.get('path', ''))), (x.get('kept') or {}).get('why', '')))
         watched = [_norm(r) for r in k.cfg.roots]
         for root, kind, fs in self.plat.volumes_present():
             if kind in ('cdrom', 'ram') or _norm(root) in watched or root == self.plat.system_volume():
@@ -6872,12 +7177,56 @@ class Cli:
         return 0
 
     # ---- go-back
+    @staticmethod
+    def first_after(allev, T):
+        """-> {path: the first event after T} (a go-back's selection, the window's and sk back's). A folder whose rename
+        flood was cut into stretches (a window go-back during it closes the stretch: VM 118 12-04, 3 stretches) has one
+        'fold' event per stretch; its first is kept, with words for every stretch after T together (fold_span_why), so
+        the one line that names the folder says the whole flood, not its first stretch (tests/win/check-win-flood-
+        stretches.py)."""
+        first, folds = {}, {}
+        for e in allev:
+            if e['t'] > T:
+                if e['path'] not in first:
+                    first[e['path']] = e
+                if e['kind'] == 'fold':
+                    folds.setdefault(e['path'], []).append(e)
+        for p, fs in folds.items():
+            if len(fs) > 1 and first[p]['kind'] == 'fold':
+                first[p] = dict(first[p], why=fold_span_why(fs))
+        return first
+
     def _events(self, lines):
-        """Virtual events: what each line says about the state of a path BEFORE it."""
+        """Virtual events: what each line says about the state of a path BEFORE it. A rename flood's stretch (Keeper.
+        _fold_move) is one event for its folder, kind 'fold', at the place of its open line, with the time the stretch
+        ended (its closing line's `to`; none written: for ever), so any go-back to a time before that end names it."""
         evs = []
+        closes, opens = {}, set()
+        for ln in lines:
+            if ln.get('op') == 'gap' and ln.get('kind') == 'fold' and isinstance(ln.get('open'), int):
+                closes[ln['open']] = ln
+            elif ln.get('op') == 'gap' and ln.get('kind') == 'fold-open':
+                opens.add(ln.get('n'))
         for ln in lines:
             op, kept, n = ln.get('op'), ln.get('kept') or {}, ln['n']
             base = {'n': n, 't': ln['t'], 'line': ln}
+            if op == 'gap':
+                kind = ln.get('kind')
+                if kind == 'fold-open':
+                    c = closes.get(n)
+                elif kind == 'fold' and ln.get('open') not in opens:
+                    c = ln                  # its open line is gone (past the keep time): the close says it all
+                else:
+                    continue
+                if c is None:
+                    end = float('inf')
+                    why = FOLD_OPEN % clock(ln.get('frm', ln['t']))
+                else:
+                    end = c.get('to') if isinstance(c.get('to'), (int, float)) else c['t']
+                    why = (c.get('kept') or {}).get('why') or FOLD_WHY % (
+                        'an unknown number of times', clock(c.get('frm', ln['t'])), clock(end))
+                evs.append(dict(base, t=end, path=ln.get('path') or '', kind='fold', why=why, line=c or ln))
+                continue
             if op == 'create':
                 evs.append(dict(base, path=ln['path'], kind='absent'))
             elif op in ('delete', 'replace', 'change', 'back', 'rename'):
@@ -7421,8 +7770,16 @@ class Cli:
         holders = self._folders_of([e['path'] for e in targets])
         self._loss = self._loss_scope(targets, holders, T)
         actions, problems, left = [], [], []
+        # a rename flood's folder (kind 'fold'): named once; the renames written in it before the flood was folded are
+        # left as they are with it (the names in it are as they are now), never put back one by one over the flood
+        folded = {_norm(e['path']) for e in targets if e['kind'] == 'fold' and e['path']}
         for e in targets:
             p, kind, kept = e['path'], e['kind'], e.get('kept', {})
+            if kind == 'fold':
+                problems.append((p, e.get('why') or FOLD_WHY % ('an unknown number of times', '?', '?')))
+                continue
+            if folded and (e.get('line') or {}).get('op') == 'rename' and _norm(os.path.dirname(p)) in folded:
+                continue
             if p in holders and (e.get('line') or {}).get('unseen'):
                 self._loss['held'].append(p)
                 continue
@@ -7706,12 +8063,16 @@ class Cli:
         cannot_take_back = []
         bm = None
         self.held = []
+        dirs = {os.path.dirname(a[1]) for a in actions}
+        self.leftovers = drop_goback_leftovers(plat, dirs)     # a stopped go-back's own files beside these places
         if actions:
+            note_goback_places(plat, dirs)
             bm = self.k.reg.add_mark(plat.now())
         for kind, path, src, e in sorted(actions, key=lambda a: a[1]):
             if kind != 'remove' and self._holds(path, src):
                 self.held.append(path)
             self._restore(kind, path, src, e, bm, problems, cannot_take_back)
+        done_goback_places(plat)
         failed = {p[0] for p in problems}
         self.held = [p for p in self.held if p not in failed]
         done = len(actions) - len([1 for p in problems if p[0] in {a[1] for a in actions}])
@@ -7824,6 +8185,9 @@ class Cli:
         notes = getattr(self, 'loss_notes', None) or []
         for w in notes:
             self.say(w)
+        nl = getattr(self, 'leftovers', 0)
+        if nl:
+            self.say(LEFTOVER_WORDS % (nl, '' if nl == 1 else 's'))
         for p in cannot_take_back:
             self.say('put back, but this go-back cannot be taken back for: %s' % p)
         if bm and done:
@@ -7851,10 +8215,7 @@ class Cli:
     def _back_to(self, T, dry=False, promise=None):
         lines = [x for x in self.k.diary.read() if x.get('op') != 'note']
         allev = self._events(lines)
-        first = {}
-        for e in allev:
-            if e['t'] > T and e['path'] not in first:
-                first[e['path']] = e
+        first = self.first_after(allev, T)
         if dry:
             plan = self._plan(list(first.values()), allev, T)
             self.loss_notes = self._name_losses(plan[1], plan[0], dry=True)

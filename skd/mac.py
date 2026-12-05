@@ -2358,6 +2358,9 @@ def dry_back(eng, todo, by_path):
         p.set_ours(eng.link_is_ours)
     eng.refresh_snaps()
     plan, left, failed = plan_back(eng, todo, by_path)
+    # a stopped go-back's own temporary files: the go-back removes them first, so the preview does not name them
+    own = set(own_leftovers(p, {os.path.dirname(x) for x in left}))
+    left = [x for x in left if x not in own]
     rows = []
     for path, d, n in plan:
         if d[0] == "folder":
@@ -3127,7 +3130,10 @@ def _back_core(eng, todo, by_path, out, result=None, T=None, mark=None, library=
     made_as = {}             # path -> "clone" or "copy": how a put-back from a kept link made its new file (row m6)
     set_said = {}            # path -> what a settings put-back changed, in words (23 Nov)
     r_of = {path: item[0] for path, item in todo.items()}
+    # a stopped go-back's own temporary files beside these places go first: never named as made after the time
+    nleft = drop_own_leftovers(eng, p, {os.path.dirname(x) for x in todo})
     plan, left, failed = plan_back(eng, todo, by_path)
+    note_goback_places(eng, [path for path, _, _ in plan])
     try:
         scope = loss_scope(eng, todo, mark) if T is not None else None
     except Exception as e:      # said by name_losses below, which reads it again and breaks the same way
@@ -3225,6 +3231,9 @@ def _back_core(eng, todo, by_path, out, result=None, T=None, mark=None, library=
         notes.append("The bookmark m%d, to take this back, was taken while ScriptKitty was still behind: %s A file made "
                      "just before it that ScriptKitty has not written down yet counts as made after it, so a go-back to "
                      "that bookmark leaves that file as it is." % (mk, late_words(mlate, time.time())))
+    done_goback_places(eng)
+    if nleft:
+        print(LEFTOVER_WORDS % (nleft, "" if nleft == 1 else "s"), file=out)
     for path, how in done:
         if how == "settings":
             print("settings put back: %s (its bytes stay as they are; %s)" % (
@@ -3366,6 +3375,130 @@ def _keep_copy(eng, path, cur, curreg, mk, notback):
 # How a put-back from a kept link made the person's new file (Platform.clone_out's answer, row m6): said on its line
 MADE_AS_WORDS = {"clone": ", as a clone: it takes no new room until one of the two is changed",
                  "copy": ", as a full copy: this disk cannot make clones"}
+
+
+# A go-back makes a new file beside the place and renames it over the name: NAME.sk-tmp-PID (_put_link) or .NAME.sk-PID
+# (_open_target). A stop between the write and the rename (kill -9, a power cut: no Python is left to clean up) leaves
+# that name in the person's folder (hosted Mac 4 Dec, mac-worst-1204: f027786.txt.sk-tmp-22533, then named by the next
+# go-back as "made after that time; left as it is"). Before it writes, a go-back writes down the folders it will touch
+# and its PID (LEFTOVER_FILE in the state folder); the next go-back and the service's start look in those folders, and
+# the go-back in the folders of its own places, and remove a name only when it is exactly one of those two shapes, its
+# PID is not a running process, and it is a plain file (lstat: a link is never followed, and is left).
+LEFTOVER_FILE = "goback-places-%d.json"
+LEFTOVER_NAMES = (re.compile(r"(?s)(.+)\.sk-tmp-([1-9][0-9]{0,9})"), re.compile(r"(?s)\.(.+)\.sk-([1-9][0-9]{0,9})"))
+LEFTOVER_WORDS = ("removed %d temporary file%s of ScriptKitty's own, left beside the files by a go-back that was "
+                  "stopped part way")
+
+
+def pid_running(pid):
+    """True when a process with this PID runs now (any process: a live PID is never taken as a stopped go-back's)."""
+    if pid == os.getpid():
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except (PermissionError, OSError, OverflowError):
+        return True
+    return True
+
+
+def leftover_pid(name):
+    """The PID in a go-back's temporary name, or None when the name is not exactly one of the two shapes."""
+    for rx in LEFTOVER_NAMES:
+        m = rx.fullmatch(name)
+        if m:
+            return int(m.group(2))
+    return None
+
+
+def own_leftovers(p, dirs):
+    """[path] of the go-back temporary files a stopped go-back left in these folders, which may be removed: the exact
+    name shape, a PID that is not running, a plain file. Nothing is written."""
+    out = []
+    for d in sorted(set(dirs)):
+        try:
+            names = list(p.listdir_inodes(d).values())
+        except (OSError, NotImplementedError):
+            continue
+        for n in sorted(names):
+            pid = leftover_pid(n)
+            if pid is None or pid_running(pid):
+                continue
+            path = os.path.join(d, n)
+            try:
+                st = p.lstat(path)
+            except (OSError, NotImplementedError):
+                continue
+            if st is not None and _stat.S_ISREG(st.st_mode):
+                out.append(path)
+    return out
+
+
+def _leftover_records(eng):
+    """[(pid, dirs, file)] of every go-back that wrote down its folders and has not ended (one file per go-back)."""
+    out = []
+    try:
+        names = os.listdir(eng.state_dir)
+    except OSError:
+        return out
+    for n in sorted(names):
+        m = re.fullmatch(r"goback-places-([1-9][0-9]{0,9})\.json", n)
+        if not m:
+            continue
+        path = os.path.join(eng.state_dir, n)
+        try:
+            with open(path) as f:
+                j = json.load(f)
+            dirs = [d for d in j.get("dirs", []) if isinstance(d, str) and os.path.isabs(d)]
+        except (OSError, ValueError, AttributeError):
+            dirs = []
+        out.append((int(m.group(1)), dirs, path))
+    return out
+
+
+def leftover_dirs(eng):
+    """The folders go-backs wrote down before they wrote (stopped, or running now): [] when none."""
+    return sorted({d for _, dirs, _ in _leftover_records(eng) for d in dirs})
+
+
+def note_goback_places(eng, paths):
+    """Written down before the first write: the folders this go-back will make files in, in a file named by its PID."""
+    rec = os.path.join(eng.state_dir, LEFTOVER_FILE % os.getpid())
+    try:
+        with open(rec + ".new", "w") as f:
+            json.dump({"dirs": sorted({os.path.dirname(x) for x in paths})}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(rec + ".new", rec)
+    except OSError as e:
+        log("the go-back's folders could not be written down:", repr(e))
+
+
+def done_goback_places(eng, stopped_only=False):
+    """This go-back's record goes when it ends; with stopped_only (the service's start), every record whose go-back
+    is not running."""
+    for pid, _, path in _leftover_records(eng):
+        if (pid != os.getpid()) if not stopped_only else pid_running(pid):
+            continue
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+
+
+def drop_own_leftovers(eng, p=None, dirs=()):
+    """Remove what own_leftovers finds in dirs and in the written-down folders. -> how many were removed."""
+    p = p or eng.p
+    n, bad = 0, False
+    for path in own_leftovers(p, list(dirs) + leftover_dirs(eng)):
+        try:
+            p.unlink(path)
+            n += 1
+        except (OSError, NotImplementedError) as e:
+            log("a stopped go-back's temporary file could not be removed:", path, repr(e))
+            bad = True
+    if not bad:         # nothing of theirs is left: the records of go-backs that are not running go
+        done_goback_places(eng, stopped_only=True)
+    return n
 
 
 def _put_link(eng, path, link, cur, curreg, mk, notback):
@@ -5276,11 +5409,28 @@ def run_worker(eng, lag, stop=None):
             lag.done()
 
 
+def sweep_at_start(eng):
+    """The service's start: a go-back stopped part way (kill -9, a power cut) left its own temporary files beside the
+    places it wrote down; they are removed (own_leftovers' rules), through root's guarded platform. -> how many."""
+    try:
+        ap = _AdminPlatform(eng.p, eng.roots)
+        ap.set_ours(eng.link_is_ours)
+        nleft = drop_own_leftovers(eng, ap)
+        if nleft:
+            log(LEFTOVER_WORDS % (nleft, "" if nleft == 1 else "s"))
+        done_goback_places(eng, stopped_only=True)
+        return nleft
+    except Exception as e:
+        log("a stopped go-back's temporary files could not be looked for:", repr(e))
+        return 0
+
+
 def serve(state_dir=STATE_DIR, sock=None):
     roots, keep = load_config(state_dir)
     p = Platform()
     eng = Engine(p, state_dir, roots, keep)
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
+    sweep_at_start(eng)
     lag = Lag()
     ready = threading.Event()
     try:            # when the service before this one last wrote its status (up_note), before the ticker writes it
