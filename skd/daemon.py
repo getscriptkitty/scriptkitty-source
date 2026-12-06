@@ -9922,63 +9922,51 @@ def kept_view(cred=None):
     return per, oldest, top, more
 
 
+def low_disks():
+    """The disks low_view speaks of: nearly full, short of room for a copy, or with a write waiting for room."""
+    short = {r["fs"] for r in list((S.noroom or {}).values()) if not r.get("capped")}   # no room for its copy
+    return [fs for fs in S.fss if fs.free() < fs.floor or fs.mnt in short
+            or any(h["_"][2] is fs for h in list(S.held.values()))]
+
+
 def low_view(cred):
     """For each disk that is nearly full (or has a write waiting for room): how much ScriptKitty is holding
     there, the biggest things first, and the exact command that frees each.  Measured from the store itself,
-    not from the diary's sizes.  Names in folders the caller could not list are counted, never shown."""
-    short = {r["fs"] for r in list((S.noroom or {}).values()) if not r.get("capped")}   # no room for its copy
-    low = [fs for fs in S.fss if fs.free() < fs.floor or fs.mnt in short
-           or any(h["_"][2] is fs for h in list(S.held.values()))]
+    not from the diary's sizes.  Names in folders the caller could not list are counted, never shown.
+    The walk over the diary index is kept between calls (LowSum): an ask counts again only what changed since."""
+    low = low_disks()
+    with DIDX.lock:
+        keep = {fs.mnt for fs in low} if S.jfd >= 0 else set()
+        for m in list(DIDX.low):
+            if m not in keep:
+                del DIDX.low[m]                # a disk no longer low: its walk is let go of (memory)
     if not low or S.jfd < 0:
         return []
     out, seen = [], {}
     for fs in low:
-        files, objs, held, dele, marked = {}, set(), 0, 0, {}
+        pick = []
         with DIDX.lock:                        # sk status asks this too: the diary as DIDX keeps it, no whole pass
             DIDX.catch_up()
             thinned = DIDX.thinned.get(fs.mnt, 0)
-            stc = DIDX.stc.setdefault(fs.mnt, {})
-            for mnt, o, path, pin, dl in list(DIDX.live.values()):    # oldest line first, as the diary
-                if not isinstance(o, str) or o in objs or mnt != fs.mnt or not o or o[0] == "P":
-                    continue
-                blocks, links, uid, _ino = stc.get(o) or DIDX.stat_of(fs, o)
-                if blocks is None:
-                    continue
-                if o.startswith("c:") and links > 1:
-                    continue                           # the file is alive: the store holds nothing beyond it
-                try:
-                    if o.startswith("s:") and (fs.tag + bytes.fromhex(o[2:])) in S.shadow:
+            L = DIDX.low_sum(fs)
+            held, dele = L.held, L.dele
+            taken = set()
+            for nb, isfile, _pos, path in L.order:     # biggest first, a folder before a file of the same size
+                b = -nb
+                if len(pick) >= 5 or b <= 0:
+                    break
+                if isfile:
+                    if os.path.dirname(path) in taken:
                         continue
-                except ValueError:
-                    continue
-                objs.add(o)
-                b = blocks * 512
-                held += b
-                dele += b if dl else 0
-                f = files.setdefault(path or "?", [0, 0, False, set()])
-                f[0] += b
-                f[1] += 1
-                f[2] = f[2] or dl
-                f[3].add(uid)                          # whose it is: read from the kept copy itself
-                if pin:
-                    marked[path or "?"] = pin
-        dirs = {}
-        for path, (b, n, _d, own) in files.items():
-            d = dirs.setdefault(os.path.dirname(path) or "/", [0, 0, set()])
-            d[0] += b
-            d[1] += 1
-            d[2] |= own
-        cands = [(b, path, n, "deleted file" if d else "older versions of a file", own) for path, (b, n, d, own) in files.items()]
-        cands += [(b, d, n, "folder", own) for d, (b, n, own) in dirs.items() if n >= 3 and d != "/"]
-        cands.sort(key=lambda c: (-c[0], c[3] != "folder"))
-        big, taken = [], set()
-        for b, path, n, kind, own in cands:
-            if len(big) >= 5 or b <= 0:
-                break
-            if kind != "folder" and os.path.dirname(path) in taken:
-                continue
-            if kind == "folder":
-                taken.add(path)
+                    f = L.files[path]
+                    pick.append((b, path, f[1], "deleted file" if f[2] else "older versions of a file", set(f[3]),
+                                 L.mark_of(path)))
+                else:
+                    taken.add(path)
+                    d = L.dirs[path]
+                    pick.append((b, path, d[1], "folder", set(d[2]), L.mark_of(path)))
+        big = []
+        for b, path, n, kind, own, mark in pick:
             where = path if kind == "folder" else os.path.dirname(path)
             mine = False
             if cred[0] != 0 and own == {cred[0]}:
@@ -9989,7 +9977,7 @@ def low_view(cred):
                     near = os.path.dirname(near)
                 mine = near != where and can_list(cred, near or "/", seen)
             if cred[0] == 0 or mine or can_list(cred, where, seen):
-                big.append({"path": path, "bytes": b, "count": n, "kind": kind, "bookmark": marked.get(path),
+                big.append({"path": path, "bytes": b, "count": n, "kind": kind, "bookmark": mark,
                             "free_cmd": "sudo sk free " + shlex.quote(path)})
             else:
                 big.append({"path": None, "bytes": b, "count": n, "kind": kind, "free_cmd": None})
@@ -10083,6 +10071,7 @@ class DiaryIndex:
         self.stc = {}                          # disk -> {kept thing: (blocks, links, owner, inode)}: what stat said
         self.fresh = set()                     # (disk, thing) named by a line read since its last look
         self.cold = True                       # nothing looked at yet: the index's thread looks at all of them
+        self.low = {}                          # disk -> LowSum (low_view's walk, kept between calls)
         self.stgen += 1
 
     # --- reading
@@ -10195,6 +10184,9 @@ class DiaryIndex:
                 if isinstance(p, str):
                     p = self.canon.setdefault(p, p)
                 self.live[n] = (mnt, o, p, mark, op == "delete")
+                L = self.low.get(mnt)
+                if L is not None:
+                    L.new.append(n)
                 self.things[mnt] += 1
                 if isinstance(o, str):
                     r = self.refs.setdefault(mnt, {})
@@ -10217,6 +10209,9 @@ class DiaryIndex:
         c = self.stc.get(mnt)
         if c is not None:
             c.pop(o, None)
+        L = self.low.get(mnt)
+        if L is not None:
+            L.named.add(o)
         if not self.cold and o in self.refs.get(mnt, ()):
             self.fresh.add((mnt, o))           # the index's thread looks at it again soon
         if self.sweeping is not None:
@@ -10225,6 +10220,9 @@ class DiaryIndex:
     def _drop(self, n, x):
         mnt, o = x[0], x[1]
         self.things[mnt] -= 1
+        L = self.low.get(mnt)
+        if L is not None and isinstance(o, str):
+            L.lost.add((o, n))
         if isinstance(o, str):
             r = self.refs.get(mnt)
             if r is not None and o in r:
@@ -10309,6 +10307,30 @@ class DiaryIndex:
                 self.fresh.discard((fs.mnt, o))
         return r
 
+    def low_sum(self, fs):
+        """low_view's walk over this index for one disk, brought up to date (LowSum).  Call with self.lock held."""
+        L = self.low.get(fs.mnt)
+        if L is None:
+            L = self.low[fs.mnt] = LowSum(fs.mnt)
+            L.build(self, fs)
+        else:
+            L.bring(self, fs)
+        return L
+
+    def low_keep(self):
+        """Keep low_view's walk ready for the disks it speaks of, here on the index's own thread, so the first
+        sk status after a start does not make it on the request's thread.  Call with self.lock held."""
+        try:
+            low = low_disks() if S.jfd >= 0 else []
+            keep = {fs.mnt for fs in low}
+            for m in list(self.low):
+                if m not in keep:
+                    del self.low[m]
+            for fs in low:
+                self.low_sum(fs)
+        except Exception:
+            log("diary index:", traceback.format_exc())
+
     def measured(self, fs):
         """kept_measured for one disk: each kept copy once, by its blocks (and a shared copy's blocks once).
         Call with self.lock held."""
@@ -10356,13 +10378,17 @@ class DiaryIndex:
                     for mnt, d in got.items():
                         r = self.refs.get(mnt, {})
                         c = self.stc.setdefault(mnt, {})
+                        L = self.low.get(mnt)
                         for o, v, keep in d:
                             if o in r and (mnt, o) not in named:
                                 if keep:
+                                    if L is not None and c.get(o) != v:
+                                        L.named.add(o)         # its look changed: low_view counts it again
                                     c[o] = v
                                 else:
                                     self.fresh.add((mnt, o))   # still settling: looked at again next round
                     if every:
+                        self.low_keep()                        # before cold ends: the first ask finds it ready
                         self.swept, self.cold = time.monotonic(), False
 
     def loop(self):
@@ -10400,6 +10426,201 @@ class DiaryIndex:
 PIN_SHIFT = 44                                 # a pinned line's heap key: its bytes above, its line number below
 PIN_LINE = 1 << PIN_SHIFT
 DIDX = DiaryIndex()
+
+
+class LowSum:
+    """low_view's walk over the diary index for one nearly-full disk, kept between calls and moved by what changed
+    since.  Measured 6 Dec (tests/dblines/check-status-fast-linux.py, 600,000 lines): with the walk made again at
+    every sk status, status took 1.0 to 1.7 s on the Pi (0.31 to 0.38 s on the lanes CT).
+    As the walk: each kept thing counts once, from the oldest live line naming it (its path, bookmark and whether
+    it was a delete), by its blocks as stat says, unless it is not in the store, a live file's second name or a
+    standing picture.  The index tells it what moved: lines read since (DiaryIndex._take), things a line named
+    (_dirty) or whose look changed (sweep), lines let go of (_drop).  A thing still settling (changed in the last
+    OBJ_SETTLE seconds) is looked at again at every ask, as the walk did; a picture that started or stopped standing
+    is counted again.  Files and folders are kept in the walk's order: biggest first, a folder before a file of the
+    same size, then by the line that first counted it (the walk's order of first sight, as the diary is in line
+    order), so the five biggest are read off the top.  Call everything with DIDX.lock held."""
+
+    def __init__(self, mnt):
+        self.mnt = mnt
+        self.first = {}                        # thing -> the oldest live line naming it on this disk
+        self.cnt = {}                          # counted thing -> (line, bytes, path, delete?, owner, bookmark)
+        self.files = {}                        # path -> [bytes, things, deleted things, Counter of owners,
+                                               #          {line: bookmark}, {line}, what order holds of it]
+        self.dirs = {}                         # folder -> [bytes, files, Counter of owners (once per file),
+                                               #            {each file's first line}, its key in order]
+        self.held = self.dele = 0
+        self.order = []                        # sorted (-bytes, 0 for a folder / 1 for a file, first line, path)
+        self.shad = frozenset()                # the standing pictures on this disk, as "s:" things
+        self.unsettled = set()                 # things looked at while still settling
+        self.new = []                          # live lines read since
+        self.named = set()                     # things a line named, or whose look changed, since
+        self.lost = set()                      # (thing, line) let go of since
+
+    def _shad(self, fs):
+        k = len(fs.tag)
+        return frozenset("s:" + h[k:].hex() for h in list(S.shadow) if h[:k] == fs.tag)
+
+    @staticmethod
+    def _ok(o):
+        return isinstance(o, str) and o and o[0] != "P"
+
+    def build(self, D, fs):
+        self.shad = self._shad(fs)
+        for n, x in D.live.items():            # oldest line first, as the diary
+            o = x[1]
+            if x[0] == self.mnt and self._ok(o) and o not in self.first:
+                self.first[o] = n
+        self._count(D, fs, list(self.first))
+        self.new, self.named, self.lost = [], set(), set()
+
+    def bring(self, D, fs):
+        todo, self.unsettled = self.unsettled, set()
+        shad = self._shad(fs)
+        if shad != self.shad:
+            todo |= shad ^ self.shad
+            self.shad = shad
+        todo |= self.named
+        self.named = set()
+        want = {o for o, n in self.lost if self.first.get(o) == n}     # its oldest line was let go of
+        self.lost = set()
+        if want:
+            todo |= want
+            for o in want:
+                del self.first[o]
+            for n, x in D.live.items():        # the next oldest line naming it, if any
+                o = x[1]
+                if x[0] == self.mnt and isinstance(o, str) and o in want:
+                    self.first[o] = n
+                    want.discard(o)
+                    if not want:
+                        break
+        for n in self.new:
+            x = D.live.get(n)
+            if x is not None and x[0] == self.mnt and self._ok(x[1]) and x[1] not in self.first:
+                self.first[x[1]] = n
+                todo.add(x[1])
+        self.new = []
+        if todo:
+            self._count(D, fs, todo)
+
+    def mark_of(self, path):
+        f = self.files.get(path)
+        if not f or not f[4]:
+            return None
+        return f[4][max(f[4])]                 # the newest counted line's bookmark, as the walk kept it
+
+    def _count(self, D, fs, objs):
+        stc = D.stc.setdefault(self.mnt, {})
+        touched = set()
+        for o in objs:
+            old = self.cnt.pop(o, None)
+            if old is not None:
+                self._add(old, -1, touched)
+            n = self.first.get(o)
+            x = D.live.get(n) if n is not None else None
+            if x is None:
+                continue
+            blocks, links, uid, _ino = stc.get(o) or D.stat_of(fs, o)
+            if o not in stc:
+                self.unsettled.add(o)          # still settling: looked at again at the next ask
+            if blocks is None:
+                continue
+            if o.startswith("c:") and links > 1:
+                continue                       # the file is alive: the store holds nothing beyond it
+            try:
+                if o.startswith("s:") and (fs.tag + bytes.fromhex(o[2:])) in S.shadow:
+                    continue
+            except ValueError:
+                continue
+            rec = (n, blocks * 512, x[2] or "?", x[4], uid, x[3])
+            self.cnt[o] = rec
+            self._add(rec, 1, touched)
+        self._apply(touched)
+
+    def _add(self, rec, sign, touched):
+        n, b, p, dl, uid, pin = rec
+        f = self.files.get(p)
+        if f is None:
+            f = self.files[p] = [0, 0, 0, collections.Counter(), {}, set(), None]
+        f[0] += sign * b
+        f[1] += sign
+        self.held += sign * b
+        if dl:
+            f[2] += sign
+            self.dele += sign * b
+        if sign > 0:
+            f[3][uid] += 1                     # whose it is: read from the kept copy itself
+            f[5].add(n)
+            if pin:
+                f[4][n] = pin
+        else:
+            f[3][uid] -= 1
+            if f[3][uid] <= 0:
+                del f[3][uid]
+            f[5].discard(n)
+            f[4].pop(n, None)
+        touched.add(p)
+
+    def _apply(self, touched):
+        """Files whose things changed: their folders, and both in order."""
+        rm, add, tdirs = [], [], set()
+        for p in touched:
+            f = self.files.get(p)
+            if f is None:
+                continue
+            old = f[6]
+            new = (f[0], frozenset(f[3]), min(f[5])) if f[1] > 0 else None
+            if new is None and old is None:
+                del self.files[p]
+                continue
+            if new == old:
+                continue
+            d = os.path.dirname(p) or "/"
+            dd = self.dirs.get(d)
+            if dd is None:
+                dd = self.dirs[d] = [0, 0, collections.Counter(), set(), None]
+            if old is not None:
+                rm.append((-old[0], 1, old[2], p))
+                dd[0] -= old[0]
+                dd[1] -= 1
+                dd[3].discard(old[2])
+                for u in old[1]:
+                    dd[2][u] -= 1
+                    if dd[2][u] <= 0:
+                        del dd[2][u]
+            if new is not None:
+                add.append((-new[0], 1, new[2], p))
+                dd[0] += new[0]
+                dd[1] += 1
+                dd[3].add(new[2])
+                for u in new[1]:
+                    dd[2][u] += 1
+                f[6] = new
+            else:
+                del self.files[p]
+            tdirs.add(d)
+        for d in tdirs:
+            dd = self.dirs[d]
+            key = (-dd[0], 0, min(dd[3]), d) if dd[1] >= 3 and d != "/" else None
+            if key != dd[4]:
+                if dd[4] is not None:
+                    rm.append(dd[4])
+                if key is not None:
+                    add.append(key)
+                dd[4] = key
+            if dd[1] <= 0:
+                del self.dirs[d]
+        if len(rm) + len(add) > 2000:          # the first walk, or much moved: sort once
+            drop = set(rm)
+            self.order = sorted([k for k in self.order if k not in drop] + add)
+        else:
+            for k in rm:
+                i = bisect.bisect_left(self.order, k)
+                if i < len(self.order) and self.order[i] == k:
+                    del self.order[i]
+            for k in add:
+                bisect.insort(self.order, k)
 
 
 def kept_now():

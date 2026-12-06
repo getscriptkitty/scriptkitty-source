@@ -13,8 +13,9 @@ attribute changes, no-room lines, let-go lines, a bookmark every 2,500 lines and
 Each tree runs in fresh processes ("lives"): life A starts, waits for its index (main has none), then sk status
 (s1), writes three lines (s2), finds half a line at the end of the diary (s3), writes a line after it (s4); life B
 starts again over the same diary (s5).  The control is main 014add2 (git archive of skd/; or SK_STATUS_CONTROL=tree).
-Checks: s1 to s5 each under 1 s on this tree; each the same as the control's, byte for byte (keys sorted, "since"
-left out: it is the start time); s5 the same as s4 (a restart); the events thread (this process's main thread) never
+Checks: s1 to s5 each under 1 s on this tree; each the same as the control's on every field the control emits, at
+every depth (keys sorted, "since" left out: it is the start time; a field newer than the control is not compared,
+the control is older than them); s5 the same as s4 (a restart); the events thread (this process's main thread) never
 held more than 0.2 s while the index was read at the start.  NOT covered: a real fanotify service and socket (sk
 status is called in-process, timed around request()), a disk filling while status runs, the sk space command
 (kept_view with its five biggest still goes through the diary)."""
@@ -32,6 +33,16 @@ def check(name, ok, detail=""):
     sys.stdout.flush()
     if not ok:
         fails.append(name)
+
+
+def control_part(x, y):
+    """x cut to what the control's y holds: the keys of each dict y has, at every depth; lists element by element.
+    A key y has and x lacks stays a difference."""
+    if isinstance(x, dict) and isinstance(y, dict):
+        return {q: control_part(x[q], y[q]) if q in x else "(not in this tree)" for q in y}
+    if isinstance(x, list) and isinstance(y, list) and len(x) == len(y):
+        return [control_part(a, b) for a, b in zip(x, y)]
+    return x
 
 
 # ------------------------------------------------------------------ the diary and the store
@@ -292,12 +303,14 @@ def main():
                 print("skip same-as-main: no control tree (no .git and no SK_STATUS_CONTROL)")
             else:
                 for k in ("s1", "s2", "s3", "s4", "s5"):
-                    same = me[k][1] == o[k][1]
+                    x, y = json.loads(me[k][1]), json.loads(o[k][1])
+                    same = control_part(x, y) == y
                     detail = ""
                     if not same:
-                        x, y = json.loads(me[k][1]), json.loads(o[k][1])
-                        detail = "differs at " + ", ".join(sorted(q for q in set(x) | set(y) if x.get(q) != y.get(q)))
-                    check("same: %s byte for byte as main %s" % (k, BASE), same, detail)
+                        detail = "differs at " + ", ".join(sorted(q for q in y if control_part(x.get(q), y[q]) != y[q]))
+                    newer = sorted(set(x) - set(y))
+                    check("same: %s as main %s on every field it emits" % (k, BASE), same,
+                          detail or ("fields newer than the control, not compared: " + ", ".join(newer) if newer else ""))
     finally:
         shutil.rmtree(T, ignore_errors=True)
     print("FAILS: %d" % len(fails) if fails else "all ok")
