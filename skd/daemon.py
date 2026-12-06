@@ -1171,6 +1171,7 @@ class State:
         self.rules, self.file_ex, self.metas = [], set(), {}
         self.objn = self.undo_id = 0
         self.cur_undo = None
+        self.gb_stopped, self.gb_live, self.gb_names = [], None, {}   # go-backs that did not finish (gb_begin)
         self.pcache = {}
         self.alive_fd = -1
         self.other = []
@@ -5532,6 +5533,9 @@ def open_diary(fs):
             S.undone.update(e.get("groups") or [])
             S.undone.difference_update(e.get("redo") or [])
             S.undo_id = max(S.undo_id, e.get("id") or 0)
+        if e.get("u"):
+            # a go-back stopped before its own undo line: the next one gets a new number, not the stopped one's
+            S.undo_id = max(S.undo_id, e["u"])
         if e["op"] == "gap" and e.get("kind") == "fold-open":
             opened[e["n"]] = e
         elif e["op"] == "gap" and e.get("kind") == "fold":
@@ -5544,6 +5548,7 @@ def open_diary(fs):
         elif e["op"] == "gap":
             S.gaps.append([e.get("frm"), e.get("to")])
     S.dlast, S.dlast_t = S.seq, lastline       # the diary's durable end: what is remembered never goes past it
+    gb_load()
     now = time.time()
     for n, e in sorted(opened.items()):
         # A fold the last run never closed: it stopped (crash, kill, power cut) with moves not written one by one.
@@ -5574,15 +5579,25 @@ def open_diary(fs):
         if S.gap_from is not None:
             # lines the diary already has from after the full write-down: never written a second time
             done = {"gone": set(), "made": set(), "moved": set()}
+            # A thing renamed and then removed after the full write-down is gone from the name the write-down has,
+            # though its delete line names the later one.  A go-back does exactly that to every file it clears away
+            # (renamed aside, then removed): killed part-way, the start wrote each such delete a second time from the
+            # old name, and the go-back typed again undid that second delete and put the file back (test-machine repro
+            # 6 Dec: 393 of 1,166 restart lines; the retry left the gc's pack files there).
+            was = {}                           # (disk, handle, name now) -> the names it had since the write-down
             for e in ents:
                 if e["n"] <= base or "h" not in e:
                     continue
+                k = (e.get("fs"), e["h"], e.get("path"))
                 if e["op"] in ("delete", "rmdir"):
-                    done["gone"].add((e.get("fs"), e["h"], e.get("path")))
+                    done["gone"].add(k)
+                    for p0 in was.pop(k, ()):
+                        done["gone"].add((e.get("fs"), e["h"], p0))
                 elif e["op"] in ("create", "mkdir"):
                     done["made"].add((e.get("fs"), e["h"]))
                 elif e["op"] == "rename":
                     done["moved"].add((e.get("fs"), e["h"], e.get("to")))
+                    was[(e.get("fs"), e["h"], e.get("to"))] = was.pop(k, set()) | {e.get("path")}
             S.oldstate, S.old_done = O, done
             log("remembered from last time: %d names (%d changes after the last full write-down)"
                 % (len(O["maps"]["names"]), O.get("applied", 0)))
@@ -7329,6 +7344,8 @@ class DryUndoer(Undoer):
                 out.append(row)
             elif x["k"] == "file":
                 row = {"path": p, "after": "file", "sha256": x["sha"], "size": x["size"]}
+                if x["sha"] is None and x.get("h"):
+                    row["h"] = x["h"]           # kept by link: which file it is (a stopped go-back's list, gb_differs)
                 if self._holds(p, x):
                     # the file there now already holds those bytes (Linux run on VM 119, 23 Nov: after `sk undo 25`
                     # had put log.txt back, the preview still said "put back: log.txt").  Words only: the go-back
@@ -8649,6 +8666,215 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
         rep["before"] = before                 # `back` to this bookmark takes this go-back back
     rep["not_restored"] = rep["not_restored"][:500]
     return rep
+
+
+GB_REC = "goback-running.json"               # in the first disk's store: the go-backs that began and have not ended
+
+
+def gb_key(req):
+    """(command, where to, --only) of a go-back request: the same three are the same go-back typed again."""
+    if req.get("cmd") == "back":
+        if req.get("mark") is not None:
+            to = "m%d" % int(req["mark"])
+        elif req.get("t") is not None:
+            to = "@%.3f" % float(req["t"])
+        else:
+            to = None
+    else:
+        to = "last" if req.get("last") else ("#%s" % req.get("id"))
+    return [req.get("cmd"), to, req.get("only")]
+
+
+def gb_cmd(rec):
+    """The command that types the same go-back again."""
+    c, to, only = rec.get("key") or [None, None, None]
+    if c == "back":
+        s = "sk back %s" % to + ((" --only " + shlex.quote(only)) if only else "")
+    elif to == "last":
+        s = "sk undo --last"
+    else:
+        s = "sk undo %s" % str(to or "").lstrip("#")
+    return ("sudo " if rec.get("by") == 0 else "") + s
+
+
+def gb_write(recs):
+    """Written whole and synced before the go-back writes anything (a power cut keeps it); never stops a go-back."""
+    try:
+        sfd = S.fss[0].sfd
+        if not recs:
+            try:
+                os.unlink(GB_REC, dir_fd=sfd)
+            except FileNotFoundError:
+                pass
+        else:
+            fd = os.open(GB_REC + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600, dir_fd=sfd)
+            try:
+                os.write(fd, json.dumps(recs).encode())
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            os.replace(GB_REC + ".new", GB_REC, src_dir_fd=sfd, dst_dir_fd=sfd)
+        os.fsync(sfd)
+    except (OSError, IndexError, ValueError) as ex:
+        log("could not write down which go-backs are under way (%s): one stopped part way would not be named" % ex)
+
+
+def gb_load():
+    """At start: a go-back written down as begun and never as ended was stopped part way (a crash, a kill, a reboot,
+    a power cut).  The real-PC run of 6 Dec: one was killed part-way, left 123 files wrong, and nothing named
+    them.  Each one is said here, and sk status names the files it had not put back."""
+    try:
+        fd = os.open(GB_REC, os.O_RDONLY, dir_fd=S.fss[0].sfd)
+    except (OSError, IndexError):
+        return
+    try:
+        with os.fdopen(fd, "rb") as f:
+            d = json.loads(f.read() or b"[]")
+    except (OSError, ValueError):
+        d = []
+    recs = [x for x in d if isinstance(x, dict) and isinstance(x.get("key"), list)] if isinstance(d, list) else []
+    keep = time.time() - CFG["keep_hours"] * 3600
+    S.gb_stopped = [x for x in recs if (x.get("t") or 0) >= keep]
+    if len(S.gb_stopped) != len(recs):
+        gb_write(S.gb_stopped)
+    for x in S.gb_stopped:
+        log("a go-back did not finish: %s, started %s by uid %s; ScriptKitty stopped while it was putting things back. "
+            "sk status names the files it had not put back; typed again it finishes: %s"
+            % (" ".join(str(k) for k in x["key"] if k), time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(x["t"])),
+               x.get("by"), gb_cmd(x)))
+
+
+def gb_begin(req, cred, bm):
+    rec = {"key": gb_key(req), "by": cred[0], "gids": list(cred[1] or []), "t": round(time.time(), 3), "bm": bm}
+    S.gb_live = rec
+    gb_write(S.gb_stopped + [rec])
+    return rec
+
+
+def gb_end(rec, rep):
+    """The go-back came back with an answer: it is no longer under way, and an older stopped one typed the same way
+    is finished by it."""
+    S.gb_live = None
+    old = [x for x in S.gb_stopped if x.get("key") == rec["key"]]
+    S.gb_stopped = [x for x in S.gb_stopped if x.get("key") != rec["key"]]
+    S.gb_names.clear()
+    gb_write(S.gb_stopped)
+    if old and isinstance(rep, dict):
+        rep["finished_stopped"] = {"t": old[-1].get("t")}
+
+
+def gb_said(req, cred, rep):
+    """A preview of a stopped go-back typed the same way: what it lists is what that go-back had not put back."""
+    k = gb_key(dict(req, cmd="back"))
+    x = next((x for x in S.gb_stopped if x.get("key") == k and x.get("by") in (cred[0], None)), None)
+    if x is not None and isinstance(rep, dict):
+        rep["stopped"] = {"t": x.get("t")}
+
+
+def gb_same_thing(p, h, size):
+    """Is the file at p the very thing kept by link (handle h, size)?  A copy the store keeps as a second name of the
+    file has no SHA-256 in the diary, so the preview cannot say it holds those bytes; the same handle is the same file
+    (test-machine repro, 6 Dec: 481 loose git objects a stopped go-back had linked back were still listed as not put back)."""
+    try:
+        st = os.lstat(p)
+        return stat.S_ISREG(st.st_mode) and st.st_size == size and X.handle_of(path=p).hex() == h
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def gb_differs(row):
+    """Does this place of a preview hold something else now than it will when the go-back ends?  Only those are
+    named as not put back: a file that already holds the kept bytes, a folder already there, a place already empty
+    are done (test-machine repro, 6 Dec: killed at 90 %, every file already right, and the plan's rows said 880 places)."""
+    p, a = row["path"], row.get("after")
+    if row.get("settings"):
+        return True
+    if row.get("same"):
+        return False
+    if a == "file":
+        return not (row.get("holds") or (row.get("sha256") is None and row.get("h")
+                                          and gb_same_thing(p, row["h"], row.get("size"))))
+    if a == "folder":
+        return not (os.path.isdir(p) and not os.path.islink(p))
+    if a == "nothing":
+        return os.path.lexists(p)
+    if a == "link":
+        try:
+            return os.readlink(p) != row.get("target")
+        except OSError:
+            return True
+    return True
+
+
+def gb_left(x):
+    """The places a stopped go-back had not put back, by trying it again with nothing written (the preview): every
+    place whose end differs from what is there now; apart, the places its preview says it may not put back.
+    -> (names, error, doubt)"""
+    k = x["key"]
+    if k[0] != "back" or not k[1]:
+        return None, "an sk undo: its preview is not kept", []
+    req = {"cmd": "back", "dry": True}
+    if k[1].startswith("m"):
+        req["mark"] = int(k[1][1:])
+    else:
+        req["t"] = float(k[1][1:])
+    if k[2]:
+        req["only"] = k[2]
+    r = request(req, x.get("by", 0), x.get("gids") or [])
+    if not isinstance(r, dict) or not r.get("dry"):
+        return None, (r or {}).get("say") if isinstance(r, dict) else None, []
+    names, cred, ok = [], (x.get("by", 0), x.get("gids") or []), {}
+    for row in r.get("plan") or []:
+        if not row.get("path") or not gb_differs(row):
+            continue
+        names.append(row["path"])
+        src = row.get("from")
+        if row.get("after") == "moved back" and src and os.path.isdir(src) and not os.path.islink(src):
+            # a folder moved back carries what is in it: each of those is also at the wrong place until it moves,
+            # and the preview names only the folder (test-machine repro, 6 Dec: 76 __pycache__ files under a git mv'd folder)
+            for dp, dns, fns in os.walk(src):
+                if cred[0] != 0 and not can_list(cred, dp, ok):
+                    dns[:] = []
+                    continue
+                for n_ in dns + fns:
+                    q = os.path.join(dp, n_)
+                    names += [q, row["path"] + q[len(src):]]
+                if len(names) > 200000:
+                    break
+    # what the preview says it may not put back is its own list: on the test-machine repro (6 Dec, killed at 90 %) 481 places
+    # the stopped go-back had already linked back read "the kept file was changed in place" in the preview, and the
+    # go-back typed again put every one right; so they are named as the preview's doubt, never as "not put back"
+    seen = set(names)
+    doubt = [y["path"] for y in (r.get("not_restored") or []) if y.get("path") and y["path"] not in seen
+             and y["path"].startswith("/")]
+    return names, None, doubt
+
+
+def stopped_view(uid):
+    """sk status: each go-back that was stopped part way, with the places it had not put back (to its own caller and
+    to root; anybody else sees that one was stopped, not its places)."""
+    out = []
+    for x in list(S.gb_stopped):
+        if x is S.gb_live:
+            continue
+        row = {"t": x.get("t"), "by": x.get("by"), "cmd": gb_cmd(x), "key": x["key"]}
+        if uid == 0 or uid == x.get("by"):
+            ck = (tuple(str(k) for k in x["key"]), x.get("t"))
+            got = S.gb_names.get(ck)
+            if got is None or got[0] != S.seq:
+                names, err, doubt = gb_left(x)
+                got = (S.seq, names, err, doubt)
+                S.gb_names[ck] = got
+                if names is not None:
+                    log("the go-back %s that was stopped part way has %d places not put back yet%s"
+                        % (" ".join(str(k) for k in x["key"] if k), len(names), ":" if names else ""))
+                    for i in range(0, len(names), 200):
+                        log("  not back: " + " | ".join(names[i:i + 200]))
+                    for i in range(0, len(doubt), 200):
+                        log("  its preview doubts: " + " | ".join(doubt[i:i + 200]))
+            row["names"], row["why"], row["doubt"] = got[1], got[2], got[3]
+        out.append(row)
+    return out
 
 
 def still_open(paths):
@@ -10818,11 +11044,22 @@ def handle_ctl(kind, args):
         if not dry and settle_open():
             drain(bounded=True)
         fold_close(force=True)
+        gb = None if dry else gb_begin(req, cred, bm)
         _Breath.on = True
         try:
-            return _undo_req(req, cred, dry, n_press, bm)
+            rep = _undo_req(req, cred, dry, n_press, bm)
+        except BaseException:
+            if gb is not None:                 # it stopped on something unexpected, part way: named until typed again
+                S.gb_live = None
+                S.gb_stopped.append(gb)
+            raise
         finally:
             _Breath.on = False
+        if gb is not None:
+            gb_end(gb, rep)
+        elif dry:
+            gb_said(req, cred, rep)
+        return rep
     if kind == "expire":
         return expire_start(*args)
     return _handle_ctl2(kind, args)
@@ -11871,6 +12108,7 @@ def request(req, uid, gids, note=None):
             prot = [p for p in prot if can_list((uid, gids), os.path.dirname(p), seen_)]
         return {"ok": True, "watching": S.watching, "scanning": S.scanning, "since": S.started, "version": VERSION,
                 "dry_back": True,    # `back` with `dry` plans the go-back and writes nothing (row 13): sk and the window may ask it
+                "stopped_gobacks": stopped_view(uid),
                 "filesystems": fs_view(per), "protected": prot, "not_kept": nk, "not_kept_hidden": nk_hidden,
                 "disks_not_watched": [x["path"] for x in nk if x.get("kind") in ("unwatched", "disk")],
                 "files": max(0, len(S.files) - len(S.dirs)), "folders": len(S.dirs),

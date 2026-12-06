@@ -649,6 +649,41 @@ def recent_change(ctx):
         return False
 
 
+def say_stopped(st, r, every):
+    """A go-back that was stopped part way: said first, with the places it had not put back.  every: name them
+    all (sk status); otherwise the first few and where the rest are."""
+    rows = [x for x in (r.get("stopped_gobacks") or []) if isinstance(x, dict)]
+    for x in rows:
+        say(st("A go-back did not finish: ScriptKitty stopped while it was putting things back (%s)."
+               % when_long(x.get("t")) if x.get("t") else "A go-back did not finish.", "red", "bold"))
+        names = x.get("names")
+        if names is None:
+            if x.get("why"):
+                say("  Which places it had not put back is not known here: %s." % x["why"])
+            elif x.get("by") not in (None, 0):
+                say("  It was not yours, so its places are not listed here.")
+        elif not names:
+            say("  Every place it covered already holds what it should%s." % ("" if x.get("doubt") else
+                "; typing it again changes nothing"))
+        else:
+            say("  %s not put back yet:" % plural(len(names), "place is", "places are"))
+            shown = names if every else names[:10]
+            for p in shown:
+                say("    " + p)
+            if len(names) > len(shown):
+                say("    and %s more (sk status lists every one)" % num(len(names) - len(shown)))
+        doubt = x.get("doubt") or []
+        if doubt:
+            say("  %s its preview says it may not put back (sk back ... --dry-run says why for each):"
+                % plural(len(doubt), "more place", "more places"))
+            for p in (doubt if every else doubt[:10]):
+                say("    " + p)
+            if not every and len(doubt) > 10:
+                say("    and %s more (sk status lists every one)" % num(len(doubt) - 10))
+        say("  Type it again and it finishes, from what was kept: " + st(str(x.get("cmd")), "bold"))
+        say()
+
+
 def cmd_status(ctx, args, with_list=False):
     r = ask(ctx, {"cmd": "status"})
     bad = refused(r)
@@ -681,6 +716,7 @@ def cmd_status(ctx, args, with_list=False):
     if r.get("scanning"):
         say(st("        Still getting to know your files. Give it a minute.", "yellow"))
     say()
+    say_stopped(st, r, True)
 
     for d in r.get("low") or []:
         say(st("The disk at %s is nearly full: %s free of %s." % (
@@ -1235,6 +1271,9 @@ def cmd_back(ctx, args):
     req["notes"] = True
     r = ask(ctx, req)
     rc = after_report(ctx, r)
+    if isinstance(r.get("finished_stopped"), dict) and not ctx.json:
+        say(OUT("This finished the go-back that was stopped part way (%s)." % when_long(r["finished_stopped"].get("t")),
+                "dim"))
     # row 13: where the go-back did not do what its preview said (nothing when they agree)
     if r.get("promise_unchecked") and not ctx.json:
         warn(ERR("Not checked against the preview: " + str(r["promise_unchecked"]), "yellow"))
@@ -1281,6 +1320,9 @@ def print_plan(ctx, r, when):
     if ctx.json:
         return 0
     plan, nr, un = r.get("plan") or [], r.get("not_restored") or [], r.get("unplanned") or []
+    if isinstance(r.get("stopped"), dict):
+        say(OUT("This go-back was stopped part way (%s). What this lists is what it had not put back yet; typed again "
+                "without --dry-run it finishes." % when_long(r["stopped"].get("t")), "yellow"))
     if r.get("nothing") and not plan and not nr:
         say("A go-back to %s would change nothing: no change of yours is recorded since then." % when)
     else:
@@ -1920,6 +1962,7 @@ def cmd_default(ctx, args):
         headline(st, st("ScriptKitty is keeping old versions.", "green", "bold"), mood)
     else:
         headline(st, st("ScriptKitty is NOT keeping old versions.", "red", "bold"), mood)
+    say_stopped(st, r, False)
     bits = []
     if r.get("oldest"):
         bits.append("Can go back to " + clock(r["oldest"]))
