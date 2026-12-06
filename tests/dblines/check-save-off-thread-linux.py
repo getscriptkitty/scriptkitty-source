@@ -14,6 +14,9 @@ s4  CONTROL: s2 with the old log let go at the hand-off (as if changes went only
 s5  a second save asked while one is on its way is not started (no two writers on state.tmp); one with wait=True
     waits for it and then writes
 s6  state_ms says how long the write took on its own thread (at least the 2 s the fsync was held)
+s7  a save of the real maps (each a Kept) lands: save_state(wait=True) returns True, state.snap and state.log exist,
+    and the next start reads the change back (restart-peak 86f1dc1 handed marshal the live Kept maps, which it
+    refuses, so every save returned False and nothing was written, and no row said so)
 
 Each case runs in its own process and folder (this file, given the case name).  Runs on the Pi, no VM, no root.
 REAL: skd/daemon.py (save_state, its writer, StateLog, Kept, load_state), real files and a real fsync.
@@ -21,7 +24,7 @@ STAND-IN: os.fsync of state.tmp is held by this test for a set time (a slow disk
 CONTROL: on main before this change, s1 and s6 fail (save_state comes back only after the held fsync).
 """
 import subprocess, sys
-CASES = ("s1", "s2", "s3", "s4", "s5", "s6")
+CASES = ("s1", "s2", "s3", "s4", "s5", "s6", "s7")
 if len(sys.argv) < 2:
     import os as _o
     bad, nok = [], 0
@@ -195,4 +198,18 @@ elif CASE == "s5":
     check("s5_one_writer: a save asked while one is on its way is not started; one with wait=True waits for it, then "
           "writes", r1 is True and r2 is False and r3 is True and took >= 1.0 and n1 == n0 + 2,
           "r1 %s r2 %s r3 %s (waited %.1f s), saves %s -> %s" % (r1, r2, r3, took, n0, n1))
+elif CASE == "s7":
+    kept = all(type(getattr(S, t)) is daemon.Kept for t in daemon.STATE_MAPS)
+    change("a", 2)
+    S.wopen[H(2)] = 1
+    r = daemon.save_state(wait=True) if "wait" in daemon.save_state.__code__.co_varnames else daemon.save_state()
+    idle(30.0)
+    have = {n: os.path.exists(os.path.join(FS.root, n)) for n in ("state.snap", "state.log")}
+    st = daemon.load_state(FS)
+    got = None if st is None else {k[1] for k in st["maps"]["names"] if k[0] == D}
+    wo = None if st is None else H(2) in st["maps"]["wopen"]
+    check("s7_save_lands: a save of the real Kept maps returns True, state.snap and state.log exist, and the next "
+          "start reads the change back", kept and r is True and all(have.values()) and got is not None and "a" in got
+          and wo is True, "maps all Kept %s, returned %s, files %s, names after restart %s, wopen kept %s"
+          % (kept, r, have, got, wo))
 sys.exit(1 if fails else 0)

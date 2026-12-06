@@ -177,6 +177,8 @@ SELF_ID = "sk"
 NO_BEFORE_OFF = "it was changed while ScriptKitty was not running, and no copy from before that exists"
 LOST_WHY = "it was changed in a way that could not be saved first"
 LOST_SHORT = "that change could not be saved first"
+LETGO_WHY = ("the copy of how it was at that moment was let go to make room, and only a newer copy is kept. Putting the "
+             "newer one back would not be how it was then, so it was left as it is now")
 
 S = None
 WHO = None
@@ -239,7 +241,8 @@ NOLEASE = ("/var/lib/docker/overlay2/",)    # opens made inside a container do n
 LCAP = None                  # sysx.LeaseCap, made in main()
 SUB, FIN, FIN_LOCK = [0], [0], threading.Lock()   # pictures asked for (answering thread only) / finished
 KEEP_STATE = True            # remember what existed across a stop or a crash (state.snap + state.log, first store)
-STATE_V = 1
+STATE_V = 2                  # 2: written one map at a time (STATE_MAGIC, then parts; state_unpack); 1 is still read
+STATE_MAGIC = b"SKS2"
 STATE_MAPS = ("names", "dirs", "files", "small", "shadow", "tsig", "xat", "sym", "rdev", "wopen")
 
 # Gate R1 without a wait on the events thread (2 Dec).  fold_move used to fsync the diary itself, on the events thread.
@@ -1334,6 +1337,17 @@ def oread(fs, hk):
         return None
 
 
+def oread_gone(fs, hk):
+    """After oread gave None: True only when the file is no more (ENOENT, ESTALE, as room_back reads it); False
+    for any other reason (too many open files, say), so the caller keeps it and looks again later."""
+    try:
+        fd = X.open_handle(fs.mfd, hk[1:], os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as ex:
+        return ex.errno in (errno.ESTALE, errno.ENOENT)
+    os.close(fd)
+    return False
+
+
 def xget(fd):
     """Extended attributes (ACLs live here too) of an O_PATH fd, as {name: base64}. None when there are none."""
     p = "/proc/self/fd/%d" % fd
@@ -1477,6 +1491,63 @@ def trim_heap():
         pass
 
 
+MEM_T0 = [None]                                # when the first start memory line was written (monotonic)
+
+
+def _mem_mb(text, key):
+    for line in text.splitlines():
+        if line.startswith(key + ":"):
+            return int(line.split()[1]) // 1024
+    return None
+
+
+def mem_now():
+    """This process's memory now and its highest so far (VmRSS, VmHWM), and its cgroup's now and peak, in MB.
+    None for any that cannot be read (no cgroup v2, or no memory.peak on an older kernel)."""
+    rss = hwm = cur = peak = None
+    try:
+        with open("/proc/self/status") as f:
+            t = f.read()
+        rss, hwm = _mem_mb(t, "VmRSS"), _mem_mb(t, "VmHWM")
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        cg = None
+        with open("/proc/self/cgroup") as f:
+            for line in f:
+                if line.startswith("0::"):
+                    cg = line[3:].strip()
+        if cg is not None:
+            base = "/sys/fs/cgroup" + cg.rstrip("/")
+            got = []
+            for name in ("memory.current", "memory.peak"):
+                try:
+                    with open(base + "/" + name) as f:
+                        got.append(int(f.read().split()[0]) >> 20)
+                except (OSError, ValueError, IndexError):
+                    got.append(None)
+            cur, peak = got
+    except (OSError, ValueError):
+        pass
+    return rss, hwm, cur, peak
+
+
+def mem_phase(name):
+    """One service-log line at a step of the start: memory now and highest, the process's and its cgroup's, so a
+    restart's peak can be put on the step that made it.  Only a log line: never raises, changes nothing else."""
+    try:
+        now = time.monotonic()
+        if MEM_T0[0] is None:
+            MEM_T0[0] = now
+        vals = mem_now()
+        rss, hwm, cur, peak = ("-" if v is None else v for v in vals)
+        log("start memory: %s at %.1f s: process %s MB (highest %s), cgroup %s MB (peak %s)"
+            % (name, now - MEM_T0[0], rss, hwm, cur, peak))
+        return vals
+    except Exception:
+        return None, None, None, None
+
+
 NOTE_EVERY = 30.0                              # a long request: a line to the client this often (ctl, note=)
 
 
@@ -1582,6 +1653,19 @@ def _copy_tail(src_fd, pfd, frm, to):
         off += w
 
 
+def grow_links_ok(hk, pst):
+    """Is every name of the standing picture (pst) but its own one of this file's grow lines?  The count in S.grow
+    only ever went up.  A name lets go when its line's copy is let go (expire, relieve): the picture then has fewer
+    names than the count says, and every refusal from then on copied the file whole (the burn of 3 Dec came back that
+    way).  Fewer names is only ever ours going: the count is brought down to them.  More names than the count is
+    something else sharing the picture (a kept copy put back over it): never grown, as before."""
+    g = S.grow.get(hk, 0)
+    if 1 <= pst.st_nlink < 1 + g:
+        S.grow[hk] = g = pst.st_nlink - 1
+        S.stats["grow_resynced"] = S.stats.get("grow_resynced", 0) + 1
+    return pst.st_nlink == 1 + g
+
+
 def grow_picture(fs, hk, src_fd, st, old):
     """The standing picture (old: its sig) is the start of the file as it is now (st), and the file is longer: give
     the picture a second name for the change line and copy only the new tail onto it.  -> (obj, whole) for the line
@@ -1605,7 +1689,7 @@ def grow_picture(fs, hk, src_fd, st, old):
         except OSError:
             return None
         pst = os.fstat(pfd)
-        if pst.st_size != old[0] or not stat.S_ISREG(pst.st_mode) or pst.st_nlink != 1 + S.grow.get(hk, 0):
+        if pst.st_size != old[0] or not stat.S_ISREG(pst.st_mode) or not grow_links_ok(hk, pst):
             S.stats["grow_refused"] += 1
             return None
         same, whole = _same_start(src_fd, pfd, old[0])
@@ -1637,6 +1721,7 @@ def grow_picture(fs, hk, src_fd, st, old):
         S.pseq[hk] = S.seq
         S.stats["grown"] += 1
         S.stats["grown_bytes"] += st.st_size - old[0]
+        whole = whole and hk not in PIC_PROBED  # caught up by probes only (stand_catch_up): its start was not compared
         if not whole:
             S.stats["grown_probed"] += 1
         return "o:" + oid, whole
@@ -1657,6 +1742,8 @@ def make_shadow(fs, hk, src_fd, st, progress=None, path=None, any_kind=False):
     hx = hk[1:].hex()
     if not any_kind and not fs.cow and st.st_size >= PIC_BIG and pic_capped(fs, hk, path, st.st_size):
         return False                           # a whole copy of it is under PIC_GAP old: none now, the file is named
+    if not any_kind and not fs.cow and SMALL < st.st_size < PIC_BIG and pic_budget_capped(fs, hk, path, st.st_size):
+        return False                           # its copy budget is spent for now: none now, the file is named and owed
     own = src_fd is None
     if own:
         src_fd = oread(fs, hk)
@@ -1687,15 +1774,7 @@ def make_shadow(fs, hk, src_fd, st, progress=None, path=None, any_kind=False):
             if LCAP is not None:
                 LCAP.saw_copy(st.st_size, time.monotonic() - t_copy)   # the rate the lease wait is worked out from
         os.rename(tmp, shd_name(hx), src_dir_fd=fs.sfd, dst_dir_fd=fs.sfd)
-        S.shadow[hk] = sig_of(st)
-        S.grow.pop(hk, None)                   # a new picture: no grow line shares it
-        S.pseq[hk] = S.seq                     # finished: no diary line written after this one has its bytes in it
-        S.stats["pictures"] += 1
-        S.stats["picture_bytes"] += 0 if (fs.cow and done) else X.need_bytes(st)
-        if not (fs.cow and done):
-            if len(PIC_LAST) > 200000:
-                PIC_LAST.clear()
-            PIC_LAST[hk] = _now()
+        picture_placed(fs, hk, st, fs.cow and done, path)
         return True
     except OSError:
         try:
@@ -1708,6 +1787,26 @@ def make_shadow(fs, hk, src_fd, st, progress=None, path=None, any_kind=False):
             os.close(dst)
         if own:
             os.close(src_fd)
+
+
+def picture_placed(fs, hk, st, cloned, path=None):
+    """A new standing picture of the file as st says it was has just been put in place (renamed to its shd name):
+    the books that go with it.  make_shadow, and the "owedcopy" thread (owed_copy_one) under the file's lock.
+    cloned: a copy-on-write clone (it costs no room, and no copy cap or budget counts it)."""
+    S.shadow[hk] = sig_of(st)
+    S.grow.pop(hk, None)                       # a new picture: no grow line shares it
+    STAND.pop(hk, None)                        # the picture left standing for it (stand_picture) is no longer its own
+    PIC_PROBED.discard(hk)
+    S.pseq[hk] = S.seq                         # finished: no diary line written after this one has its bytes in it
+    S.stats["pictures"] += 1
+    S.stats["picture_bytes"] += 0 if cloned else X.need_bytes(st)
+    if not cloned:
+        if len(PIC_LAST) > 200000:
+            PIC_LAST.clear()
+        PIC_LAST[hk] = _now()
+        if st.st_size < PIC_BIG:
+            pic_budget_spent(pic_budget_key(fs, hk, path), st.st_size)   # a copy at a bookmark or a go-back counts too: its bytes are real
+    PIC_OWED.pop(hk, None)                     # its newest bytes have a copy now: nothing is owed for it
 
 
 def swap_still(fs, hk, size):
@@ -1728,8 +1827,92 @@ PIC_BIG = 64 << 20       # only a file this big or bigger is capped: the burn wa
 #                          source file or git object changed twice in 10 minutes must keep its in-between version
 #                          (pair gate of 3 Dec on VM 115: with every file over 4 KB capped, a go-back after rm -rf
 #                          lost 73 of 4,046 project files, and a 2 MB file edited in place could not be put back)
+PIC_OWED = {}            # file -> (fs, path): a change of it went through capped, so its newest bytes have no copy.
+#                          They get one when its gap ends (room_back's turn) or at the next bookmark, whichever comes
+#                          first (pic_owed_sweep): the versions inside one gap become one version, the last
 PIC_WHY = "it changed again within 10 minutes of its last whole copy, and one whole copy of a file is kept per 10 minutes"
+PIC_BUDGET = 128 << 20   # bytes: whole copies of ONE file under PIC_BIG come to at most this much per PIC_BUDGET_SECS
+#                          (a leaky bucket per file; the gate tunes this one number).  Files under PIC_BIG were never
+#                          capped: one of 60 MB rewritten in place every 2 s would be copied at about 1.8 GB a minute
+#                          (computed, 3 Dec).  At 128 MB a 2 MB document gets its first 64 copies at once and then one
+#                          about every 9 s, so edits made by hand keep every version.  A file's first copy is never
+#                          capped, and a capped file is owed (PIC_OWED): its newest bytes get one copy as soon as its
+#                          bucket allows, and at a bookmark at once.  No ceiling across files here: the disk floor holds
+PIC_BUDGET_SECS = 600.0
+PIC_BKT = {}             # place (pic_budget_key: disk and path, not file id) -> (bytes in its bucket, when that was
+#                          worked out (_now)); drains at PIC_BUDGET per 600 s
+PIC_WHY_B0 = "it changes often, and whole copies of one file are kept up to "
 _now = time.monotonic
+STAND = {}               # file -> the sig its standing picture is of, where a change went through capped and the
+#                          picture was left standing with a second name for the change line (stand_picture) instead
+#                          of being taken.  Not its "before" for anything (it is not in S.shadow): the next bookmark,
+#                          or its gap's end, copies the new tail onto it when the file only grew (stand_catch_up).
+PIC_PROBED = set()       # files whose standing picture was caught up by probes only: their grow lines say gs
+
+
+def pic_why_b():
+    return PIC_WHY_B0 + "%d MB per 10 minutes" % (PIC_BUDGET >> 20)
+
+
+def pic_why_capped(why):
+    """Is this unkept line's reason one of the copy caps (not a disk short of room)?"""
+    return why == PIC_WHY or str(why or "").startswith(PIC_WHY_B0)
+
+
+def pic_budget_key(fs, hk, path=None):
+    """The bucket a file's whole copies draw on: its place (its disk and its path), not its file id.  A program that
+    saves by writing a new file and renaming it over the old one gives the file a new id at every save; keyed by
+    file id, every such save was a first copy and never capped.  The file id only when no path is known.  A file
+    moved to another path starts a bucket of its own there."""
+    if not path or path == "?":
+        try:
+            path = live_path(hk)
+        except Exception:
+            path = None
+    if not path or path == "?":
+        return hk
+    return ("p", fs.mnt, path)
+
+
+def pic_budget_level(key):
+    """Bytes in this bucket now (key: pic_budget_key), or None when it has had no whole copy yet: the first copy at
+    a place is never capped."""
+    b = PIC_BKT.get(key)
+    if b is None:
+        return None
+    lvl = b[0] - (_now() - b[1]) * PIC_BUDGET / PIC_BUDGET_SECS
+    return lvl if lvl > 0 else 0.0
+
+
+def pic_budget_fits(key, size):
+    """May a whole copy of size bytes be made now from this bucket (key: pic_budget_key)?  An empty bucket always
+    takes one, so a file bigger than the budget is still copied once per drain."""
+    lvl = pic_budget_level(key)
+    return lvl is None or lvl <= 0 or lvl + size <= PIC_BUDGET
+
+
+def pic_budget_spent(key, size):
+    lvl = pic_budget_level(key) or 0.0
+    if len(PIC_BKT) > 200000:
+        PIC_BKT.clear()
+    PIC_BKT[key] = (lvl + size, _now())
+
+
+def pic_budget_capped(fs, hk, path, size):
+    """True when this file's whole copies have used its budget for now: no copy is made now.  The change goes
+    through as a capped one does (pic_capped): the diary line and status name the file and the moment, and the
+    file is owed, so its newest bytes get one copy when the bucket allows it or at a bookmark (pic_owed_sweep)."""
+    if pic_budget_fits(pic_budget_key(fs, hk, path), size):
+        return False
+    S.stats["pictures_budget_capped"] = S.stats.get("pictures_budget_capped", 0) + 1
+    if len(PIC_OWED) > 200000:
+        PIC_OWED.clear()
+    PIC_OWED[hk] = (fs, path)
+    try:
+        noroom_note(fs, hk, path, size, why=pic_why_b())
+    except Exception as ex:
+        log("pic_budget_capped: could not write it down for", path, repr(ex))
+    return True
 
 
 def pic_capped(fs, hk, path, size):
@@ -1742,11 +1925,311 @@ def pic_capped(fs, hk, path, size):
     if t is None or _now() - t >= PIC_GAP:
         return False
     S.stats["pictures_capped"] = S.stats.get("pictures_capped", 0) + 1
+    if len(PIC_OWED) > 200000:
+        PIC_OWED.clear()
+    PIC_OWED[hk] = (fs, path)
     try:
         noroom_note(fs, hk, path, size, why=PIC_WHY)
     except Exception as ex:
         log("pic_capped: could not write it down for", path, repr(ex))
     return True
+
+
+def stand_picture(fs, hk, st, old, path):
+    """The standing picture (old: its sig) cannot be grown, and the whole copy that would follow is capped (a file
+    of PIC_BIG or more copied whole under PIC_GAP ago).  Taking the picture there left nothing standing, and the next
+    copy of the file was a whole one again; on a 200 MB log that is the burn.  Instead the picture gets a second name
+    for the change line (the version before this change is all of it, so the line is marked gr with bs its size) and
+    is left standing, outside S.shadow, for stand_catch_up.  The change goes through capped as before (pic_capped:
+    PIC_OWED, the line naming the file).  -> (obj, whole) as grow_picture, or None (the caller takes the picture).
+    The caller holds the file's lock and has read S.pseq for its line."""
+    if fs.cow or old is None or st.st_size < PIC_BIG:
+        return None
+    t = PIC_LAST.get(hk)
+    if t is None or _now() - t >= PIC_GAP:
+        return None                            # not capped: the whole copy is made as before
+    hx = hk[1:].hex()
+    oid = new_oid()
+    try:
+        pst = os.stat(shd_name(hx), dir_fd=fs.sfd, follow_symlinks=False)
+        if pst.st_size != old[0] or not stat.S_ISREG(pst.st_mode):
+            return None
+        os.link(shd_name(hx), obj_name(oid), src_dir_fd=fs.sfd, dst_dir_fd=fs.sfd, follow_symlinks=False)
+    except OSError:
+        return None
+    S.grow[hk] = S.grow.get(hk, 0) + 1         # one more of its own lines shares it
+    S.shadow.pop(hk, None)
+    S.pseq.pop(hk, None)
+    STAND[hk] = tuple(old)
+    whole = hk not in PIC_PROBED
+    S.stats["stood"] = S.stats.get("stood", 0) + 1
+    pic_capped(fs, hk, path, st.st_size)       # owed, and the file named, as for any capped change
+    return "o:" + oid, whole
+
+
+def stand_catch_up(fs, hk, fd, st):
+    """A picture left standing (STAND) is the start of the file as it is now (st): copy only the new tail onto it,
+    and it is the file's standing picture again (S.shadow), so the bookmark has the file's newest bytes and its next
+    change is grown.  The same rules as grow_picture: every other name of it is one of this file's grow lines, the
+    picture is only ever written past its end, and a write while the tail is copied cuts it back.  Past
+    GROW_FULL_CMP only probes are compared: the file is then in PIC_PROBED and its grow lines say gs.  -> True when
+    caught up; False leaves the whole copy to pic_owed_sweep (a rewrite inside the old bytes, a shared picture)."""
+    old = STAND.get(hk)
+    if old is None or fs.cow or not stat.S_ISREG(st.st_mode) or st.st_size < old[0]:
+        return False
+    hx = hk[1:].hex()
+    try:
+        pfd = os.open(shd_name(hx), os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW, dir_fd=fs.sfd)
+    except OSError:
+        STAND.pop(hk, None)
+        return False
+    try:
+        pst = os.fstat(pfd)
+        if pst.st_size != old[0] or not stat.S_ISREG(pst.st_mode) or not grow_links_ok(hk, pst):
+            S.stats["stand_refused"] = S.stats.get("stand_refused", 0) + 1
+            return False
+        if fs.free() - (st.st_size - old[0]) < fs.floor:
+            return False
+        same, whole = _same_start(fd, pfd, old[0])
+        if not same:
+            S.stats["stand_not_start"] = S.stats.get("stand_not_start", 0) + 1
+            return False
+        try:
+            _copy_tail(fd, pfd, old[0], st.st_size)
+            now = os.fstat(fd)
+            if (now.st_size, now.st_mtime_ns) != (st.st_size, st.st_mtime_ns):
+                raise OSError(errno.EAGAIN, "written while its tail was copied")
+        except OSError:
+            try:
+                os.ftruncate(pfd, old[0])
+            except OSError:
+                STAND.pop(hk, None)            # cannot be cut back: never caught up again (its lines read only bs)
+            S.stats["stand_failed"] = S.stats.get("stand_failed", 0) + 1
+            return False
+        STAND.pop(hk, None)
+        S.shadow[hk] = sig_of(st)
+        S.pseq[hk] = S.seq
+        if not whole:
+            PIC_PROBED.add(hk)
+        PIC_OWED.pop(hk, None)
+        S.stats["stand_caught_up"] = S.stats.get("stand_caught_up", 0) + 1
+        S.stats["stand_caught_bytes"] = S.stats.get("stand_caught_bytes", 0) + st.st_size - old[0]
+        return True
+    finally:
+        os.close(pfd)
+
+
+def pic_owed_sweep(at_mark=False):
+    """Coalescing: a file whose changes went through capped gets one copy of its newest bytes once its gap ends,
+    and at a bookmark at once, so a go-back to the bookmark has them.  Outside bookmarks that is still at most one
+    whole copy per file per PIC_GAP.  Only a file with no standing picture is pictured here: one that has a picture
+    again got it from its own next change, and a new picture over a different standing one would drop that one with
+    no diary line.  The file's unkept row ends (kept_again) only once the copy exists.  A copy the file changed under
+    while it was made is dropped and owed again (looked at after the next gap or bookmark).  A file whose picture
+    was left standing (stand_picture) and that only grew since gets its new tail copied onto it instead, at once
+    (it costs the new bytes only); one that did not only grow gets the whole copy as above.  Returns the copies
+    made, tails included."""
+    n = 0
+    for hk, (fs, path) in list(PIC_OWED.items()):
+        t = PIC_LAST.get(hk)
+        gap_on = not at_mark and t is not None and _now() - t < PIC_GAP
+        if gap_on and hk not in STAND and pic_budget_key(fs, hk, path) not in PIC_BKT:
+            continue                           # (a file under PIC_BIG goes by its copy budget, looked at below)
+        fd = oread(fs, hk)
+        if fd is None:
+            if not oread_gone(fs, hk):
+                continue                       # not gone (too many open files, say): still owed, looked at later
+            PIC_OWED.pop(hk, None)             # gone: nothing is left to copy (room_back ends its row)
+            STAND.pop(hk, None)
+            continue
+        made = False
+        try:
+            with S.ilock(hk):
+                st = os.fstat(fd)
+                if hk in S.shadow or not stat.S_ISREG(st.st_mode) or st.st_size <= SMALL:
+                    PIC_OWED.pop(hk, None)
+                    if hk not in S.shadow:
+                        STAND.pop(hk, None)
+                    continue
+                if st.st_size < PIC_BIG:
+                    gap_on = not at_mark and not pic_budget_fits(pic_budget_key(fs, hk, path), st.st_size)   # its
+#                                                                    budget, not the gap
+                if hk in STAND and stand_catch_up(fs, hk, fd, st):
+                    made = True                # the new tail only: the picture is the file as of now
+                    n += 1
+                elif at_mark and not fs.cow and st.st_size >= PIC_BIG:
+                    # A whole copy this big is not made on the events thread at a bookmark: one of 1 GiB held it
+                    # there for the whole copy (gate of 4 Dec, r3).  The "owedcopy" thread makes it, one file at a
+                    # time, of the bytes this bookmark saw (the stamps read here, under the file's lock), and drops
+                    # it if the file is not as it was here when the copy opens it, or changes meanwhile.  Until it
+                    # exists the file stays owed and its unkept row stands, so a go-back to this bookmark names the
+                    # file as changed while it was being written, as for any capped change (decided 4 Dec).
+                    owed_later(fs, hk, path, sig_of(st))
+                    continue
+                elif gap_on:
+                    continue                   # did not only grow: the whole copy waits for its gap's end
+                elif fs.free() - X.need_bytes(st) < fs.floor:
+                    continue                   # no room: the low-disk rules decide, and the row stays
+                # any_kind: past the cap at a bookmark (one copy per bookmark).  Capped files are never on a
+                # copy-on-write disk, so it skips nothing else here.
+                elif not make_shadow(fs, hk, fd, st, path=path, any_kind=at_mark):
+                    continue
+                elif sig_of(os.fstat(fd)) != sig_of(st):
+                    S.shadow.pop(hk, None)     # written while it was copied: not a picture of any moment
+                    S.pseq.pop(hk, None)
+                    try:
+                        os.unlink(shd_name(hk[1:].hex()), dir_fd=fs.sfd)
+                    except OSError:
+                        pass
+                    PIC_OWED[hk] = (fs, path)
+                    S.stats["coalesce_torn"] = S.stats.get("coalesce_torn", 0) + 1
+                    continue
+                else:
+                    made = True
+                    n += 1
+                    S.stats["pictures_coalesced"] = S.stats.get("pictures_coalesced", 0) + 1
+        except OSError:
+            continue                           # no room after all, or it went away under us: looked at again later
+        finally:
+            os.close(fd)
+        if made:
+            kept_again(fs, hk, live_path(hk) or path)
+    return n
+
+
+# ------------------------------------------------------------------ whole copies a bookmark owes, on a thread of its own
+_OWED_LOCK = threading.Lock()
+_OWED_Q = collections.deque()        # (fs, hk, path): owed files of PIC_BIG or more a bookmark left for the thread
+_OWED_ON = set()                     # files asked for and not yet done: never asked twice
+_OWED_SIG = {}                       # file -> its stamps (sig_of) as the last bookmark that asked for it saw them
+_OWED_EV = threading.Event()
+_OWED_THREAD = [None]
+_OWED_N = [0]                        # asked for and not yet done (owed_wait)
+
+
+def owed_later(fs, hk, path, sig):
+    """Have the whole copy a bookmark owes this file made on the "owedcopy" thread (owed_copy_one), and come back
+    at once.  Called by pic_owed_sweep at a bookmark, with the file's lock held: this takes only _OWED_LOCK, which
+    the thread never holds while it waits for a file's lock.  sig: the file's stamps as this bookmark saw them; the
+    copy is made only of the file as it was then.  A later bookmark's ask gives the stamps it saw, which replace
+    these.  -> False if it was already asked for."""
+    with _OWED_LOCK:
+        _OWED_SIG[hk] = sig
+        if hk in _OWED_ON:
+            return False
+        _OWED_ON.add(hk)
+        _OWED_Q.append((fs, hk, path))
+        _OWED_N[0] += 1
+        if _OWED_THREAD[0] is None or not _OWED_THREAD[0].is_alive():
+            _OWED_THREAD[0] = threading.Thread(target=_owed_loop, name="owedcopy", daemon=True)
+            _OWED_THREAD[0].start()
+        _OWED_EV.set()
+    S.stats["owed_off_thread"] = S.stats.get("owed_off_thread", 0) + 1
+    return True
+
+
+def owed_wait(timeout=30.0):
+    """Wait until the copies owed_later() was asked for are made or dropped.  -> False if timeout came first."""
+    end = time.monotonic() + timeout
+    while _OWED_N[0] > 0:
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def _owed_loop():
+    while True:
+        with _OWED_LOCK:
+            item = _OWED_Q.popleft() if _OWED_Q else None
+            if item is None:
+                _OWED_EV.clear()
+        if item is None:
+            _OWED_EV.wait()
+            continue
+        sig, made = None, False
+        try:
+            with _OWED_LOCK:
+                sig = _OWED_SIG.get(item[1])
+            made = owed_copy_one(*item, sig)
+        except Exception as ex:
+            log("owedcopy thread: could not copy", item[2], repr(ex))
+        finally:
+            with _OWED_LOCK:
+                if not made and _OWED_SIG.get(item[1]) not in (None, sig):
+                    _OWED_Q.append(item)        # a later bookmark asked meanwhile, with newer stamps: tried for it
+                else:
+                    _OWED_ON.discard(item[1])
+                    _OWED_SIG.pop(item[1], None)
+                    _OWED_N[0] = max(0, _OWED_N[0] - 1)
+
+
+def owed_copy_one(fs, hk, path, sig):
+    """The "owedcopy" thread: one whole copy of an owed file of PIC_BIG or more, made with no lock held, so the
+    events thread goes on meanwhile.  sig: the stamps the bookmark that asked saw.  A file not as it was then when
+    the copy opens it gets no copy: those are not that bookmark's bytes, and a go-back to it would give them as if
+    they were.  The stamps are looked at again as the copy goes and once more under its lock before the copy is put
+    in place: one written meanwhile gets no copy (it is not a picture of any moment).  Either way it stays owed, for
+    the next bookmark or its gap's end, and its unkept row stands.  So does one with no room for the copy.  One that
+    got a picture of its own meanwhile, or is no longer owed, is left alone.  The unkept row ends (kept_again) once
+    the copy is in place.  -> True when the copy was made."""
+    if hk not in PIC_OWED or hk in S.shadow:
+        return False
+    fd = oread(fs, hk)
+    if fd is None:
+        return False                           # gone, or not to be opened now: pic_owed_sweep looks at it again
+    tmp, dst, made = None, -1, False
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size <= SMALL:
+            return False
+        if sig is None or sig_of(st) != sig:
+            S.stats["owed_bg_torn"] = S.stats.get("owed_bg_torn", 0) + 1
+            S.stats["owed_bg_since_mark"] = S.stats.get("owed_bg_since_mark", 0) + 1
+            return False                       # written since the bookmark: stays owed, the row stands
+        if fs.free() - X.need_bytes(st) < fs.floor:
+            S.stats["owed_bg_noroom"] = S.stats.get("owed_bg_noroom", 0) + 1
+            return False                       # no room: the low-disk rules decide, and the row stays
+
+        def still(_off):
+            if sig_of(os.fstat(fd)) != sig:
+                raise OSError(errno.EAGAIN, "written while it was copied")
+
+        tmp = fs.tmp()
+        dst = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=fs.sfd)
+        t_copy = time.monotonic()
+        X.copy_file(fd, dst, st.st_size, still)
+        if LCAP is not None:
+            LCAP.saw_copy(st.st_size, time.monotonic() - t_copy)
+        os.close(dst)
+        dst = -1
+        with S.ilock(hk):
+            if hk in S.shadow or hk not in PIC_OWED:
+                S.stats["owed_bg_moot"] = S.stats.get("owed_bg_moot", 0) + 1
+                return False
+            still(None)
+            os.rename(tmp, shd_name(hk[1:].hex()), src_dir_fd=fs.sfd, dst_dir_fd=fs.sfd)
+            tmp = None
+            picture_placed(fs, hk, st, False, path)
+            made = True
+            S.stats["pictures_coalesced"] = S.stats.get("pictures_coalesced", 0) + 1
+            S.stats["owed_bg_made"] = S.stats.get("owed_bg_made", 0) + 1
+    except OSError as ex:
+        k = "owed_bg_torn" if ex.errno == errno.EAGAIN else "owed_bg_failed"
+        S.stats[k] = S.stats.get(k, 0) + 1
+        return False
+    finally:
+        if dst >= 0:
+            os.close(dst)
+        if tmp is not None:
+            try:
+                os.unlink(tmp, dir_fd=fs.sfd)
+            except OSError:
+                pass
+        os.close(fd)
+    if made:
+        kept_again(fs, hk, live_path(hk) or path)
+    return made
 
 
 def take_shadow(fs, hk):
@@ -1756,11 +2239,75 @@ def take_shadow(fs, hk):
     S.shadow.pop(hk, None)
     S.pseq.pop(hk, None)                       # (the caller read it first, for its diary line)
     S.grow.pop(hk, None)                       # taken: nothing grows it any more
+    PIC_PROBED.discard(hk)
     try:
         os.rename(shd_name(hx), obj_name(oid), src_dir_fd=fs.sfd, dst_dir_fd=fs.sfd)
     except OSError:
         return None
     return "o:" + oid
+
+
+def grow_rebuild(src=None):
+    """At start, off the events thread: the grow counts (S.grow) are kept in memory only, so after a restart every
+    grown picture had more names than its count and was copied whole at its next change (one whole copy per file
+    per restart, then capped: its versions inside the gap were not kept).  The diary says which copies were grow
+    lines of which file: those still sharing the standing picture are counted, and where that count is every other
+    name of the picture it is the file's grow count again.  Anything else sharing the picture leaves it uncounted
+    (never grown, as before).  The diary is read a line at a time, and only lines marked gr are parsed."""
+    try:
+        src = src or (S.fss[0].root + "/journal.jsonl")
+        by_mnt = {fs.mnt: fs for fs in S.fss}
+        want = {}
+        with open(src, "rb") as f:
+            for line in f:
+                if b'"gr"' not in line:
+                    continue
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                b = e.get("before")
+                if e.get("op") != "change" or not e.get("gr") or not isinstance(b, str) or not b.startswith("o:"):
+                    continue
+                fs = by_mnt.get(e.get("fs"))
+                try:
+                    hk = fs.tag + bytes.fromhex(e.get("h") or "") if fs is not None else None
+                except ValueError:
+                    hk = None
+                if hk is None or len(hk) < 2:
+                    continue
+                want.setdefault(hk, (fs, set()))[1].add(b)
+        n = 0
+        for hk, (fs, objs) in want.items():
+            if hk not in S.shadow or S.grow.get(hk):
+                continue
+            with S.ilock(hk):
+                if hk not in S.shadow or S.grow.get(hk):
+                    continue
+                try:
+                    pst = os.stat(shd_name(hk[1:].hex()), dir_fd=fs.sfd, follow_symlinks=False)
+                except OSError:
+                    continue
+                if pst.st_nlink < 2:
+                    continue
+                k = 0
+                for o in objs:
+                    try:
+                        ost = os.stat(obj_path(o), dir_fd=fs.sfd, follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if (ost.st_dev, ost.st_ino) == (pst.st_dev, pst.st_ino):
+                        k += 1
+                if k and pst.st_nlink == 1 + k:
+                    S.grow[hk] = k
+                    n += 1
+        S.stats["grow_rebuilt"] = n
+        if n:
+            log("grow counts found again for %d files" % n)
+        return n
+    except Exception:
+        log("could not count grow lines again:", traceback.format_exc())
+        return None
 
 
 def ensure_tracker(fs, hk, fd):
@@ -2441,7 +2988,7 @@ def _settle(fs, path, hk, fd, st, who, fresh=False, since=None, mid=False):
         return
     before = bsize = bm = pn = None
     held, noroom = False, None
-    grown, whole = False, True
+    grown, whole, stood = False, True, False
     big = size > CFG["small_file_bytes"] and not nolink(path) and not fs.cow    # big: it gets a second name
     if size <= SMALL:
         data = read_all(fs, hk, size)
@@ -2478,6 +3025,9 @@ def _settle(fs, path, hk, fd, st, who, fresh=False, since=None, mid=False):
                 return
             pn = S.pseq.get(hk)
             gp = grow_picture(fs, hk, None, st, sh) if big else None
+            if gp is None and big:
+                gp = stand_picture(fs, hk, st, sh, path)
+                stood = gp is not None         # left standing, not the file as of now: no picture of now (capped)
             if gp is not None:
                 (before, whole), bsize, bm, grown = gp, sh[0], sh[1], True
             else:
@@ -2495,7 +3045,7 @@ def _settle(fs, path, hk, fd, st, who, fresh=False, since=None, mid=False):
         if not shot and not isnew:
             shot = held = writers_remain(fs, hk)
         if shot and grown:
-            if has_tr:
+            if has_tr and not stood:
                 wopen_set(hk, S.wopen.get(hk))  # the grown picture is the file as of now
         elif shot:
             try:
@@ -2762,13 +3312,17 @@ def heavy(fd, pid, fs, hk, st, retry=None):
                     return
                 old = S.shadow.get(hk)
                 grown = False
+                stood = False
                 if old is not None and hk not in S.born:
                     if not (old[0] == size and size <= CMP_MAX and files_equal(fs, hk, shd_name(hk[1:].hex()), size)):
                         pn = S.pseq.get(hk)
                         gp = grow_picture(fs, hk, fd, st, old)
+                        if gp is None:
+                            gp = stand_picture(fs, hk, st, old, path)
+                            stood = gp is not None
                         gx = {}
                         if gp is not None:
-                            b, grown = gp[0], True
+                            b, grown = gp[0], not stood
                             gx = {"gr": 1} if gp[1] else {"gr": 1, "gs": 1}
                         else:
                             b = take_shadow(fs, hk)
@@ -2805,7 +3359,8 @@ def heavy(fd, pid, fs, hk, st, retry=None):
                     journal("change", path, by, t=ev_t(st), fs=fs.mnt, h=hk[1:].hex(),
                             before=rec0[0], bs=rec0[1], bm=rec0[2], size=size, uid=st.st_uid)
                 t0 = time.monotonic()
-                made = grown or make_shadow(fs, hk, fd, st, path=path)   # grown: the picture is the file as of now
+                # grown: the picture is the file as of now.  stood: capped, nothing of now is copied (pic_capped)
+                made = grown or (not stood and make_shadow(fs, hk, fd, st, path=path))
                 S.stats["hook_wait_ms"] += int((time.monotonic() - t0) * 1000)
                 S.stats["hook_pictures"] += 1
                 if made and S.noroom and hk in S.noroom:
@@ -2978,7 +3533,7 @@ def swap_gone():
     """path -> (when, what they held) for copies let go because their file became swap space; from the diary."""
     if S.swapgone is None:
         m = {}
-        for e in read_journal():
+        for e in DIDX.lines("swap"):
             if e["op"] == "released" and e.get("swap") and e.get("path"):
                 old = m.get(e["path"])
                 m[e["path"]] = (e["t"], swap_worse(old[1] if old else None, e["swap"]))
@@ -3071,13 +3626,11 @@ def in_the_way(fs):
     (exam/REVIEW.md R30), so it is what a person can free when a file's changes go through unkept."""
     what, mark, cmd, best = None, None, None, 0
     try:
-        ents = read_journal()
-        gone = {e.get("ref") for e in ents if e["op"] == "released"}
-        pin = pinned_by_marks(ents, fs)
-        for e in ents:
-            if (e["n"] in pin and e["n"] not in gone and isinstance(e.get("before"), str) and e["before"]
-                    and e.get("path") and (e.get("bs") or 0) >= best):
-                best, what, mark = e.get("bs") or 0, e["path"], pin[e["n"]]
+        with DIDX.lock:                        # the pinned changes not let go, kept current (no whole pass)
+            DIDX.catch_up()
+            top = DIDX.biggest_pinned(fs.mnt)  # the top of a heap, not a walk of every pinned line under the lock
+            if top is not None:
+                best, what, mark = top
         if what:
             cmd = "sudo sk free " + shlex.quote(what)
     except Exception as ex:
@@ -3092,12 +3645,14 @@ def noroom_map():
     if S.noroom is None or S.nr_stale:
         if not S.fss or S.jfd < 0:
             return S.noroom if S.noroom is not None else {}    # the disks are not known yet: nothing counts as read
+        if DIDX.busy():
+            return S.noroom if S.noroom is not None else {}    # read at the next call, once the index has the diary
         with NRLOCK:
             if S.noroom is None or S.nr_stale:
                 m = {}
                 tags = {fs.mnt: fs.tag for fs in S.fss}
                 try:
-                    lines = read_journal()
+                    lines = DIDX.lines("noroom")       # only its own lines, read where they are (no whole pass)
                 except Exception as ex:
                     log("noroom_map: could not read the diary", repr(ex))
                     return S.noroom if S.noroom is not None else {}
@@ -3112,11 +3667,14 @@ def noroom_map():
                             if r is None:
                                 m[hk] = {"t": t, "last": t, "path": e.get("path"), "size": e.get("size") or 0,
                                          "fs": e["fs"], "times": 1, "unsure": 1 if e.get("unsure") else 0,
-                                         "capped": e.get("why") == PIC_WHY}
+                                         "capped": pic_why_capped(e.get("why")),
+                                         "budget": str(e.get("why") or "").startswith(PIC_WHY_B0)}
                             else:
                                 r["last"], r["times"], r["path"] = t, r["times"] + 1, e.get("path") or r["path"]
-                                r["capped"] = e.get("why") == PIC_WHY
+                                r["capped"] = pic_why_capped(e.get("why"))
+                                r["budget"] = str(e.get("why") or "").startswith(PIC_WHY_B0)
                                 r["unsure"] = r.get("unsure", 0) + (1 if e.get("unsure") else 0)
+                            m[hk]["short"] = m[hk].get("short") or not m[hk]["capped"]   # some of it for want of room
                         elif e["op"] == "held" and e.get("again"):
                             m.pop(hk, None)
                     except Exception:
@@ -3142,7 +3700,9 @@ def noroom_note(fs, hk, path, size, who=None, why=NOROOM_WHY, sure=True):
             r = m[hk] = {"t": now, "last": now, "path": path, "size": size, "fs": fs.mnt, "times": 0, "unsure": 0,
                          "by": (who or {}).get("comm")}
         r["times"] += 1
-        r["capped"] = why == PIC_WHY               # one whole copy per 10 minutes, not short of room
+        r["capped"] = pic_why_capped(why)          # a copy cap (gap or budget), not short of room
+        r["budget"] = str(why or "").startswith(PIC_WHY_B0)
+        r["short"] = r.get("short") or not r["capped"]   # some of these changes went unkept for want of room
         if not sure:
             r["unsure"] = r.get("unsure", 0) + 1       # opened; whether to be changed could not be told
         r["last"], r["path"], r["size"] = now, path, size
@@ -3206,16 +3766,19 @@ def kept_again(fs, hk, path, who=None, gone=False):
         r = S.noroom.pop(hk, None)
     if r is None:
         return
+    short = r.get("short", not r.get("capped"))   # a row from before this field: read as noroom_view reads it
+    why = {} if short else ({"capped": True, "budget": True} if r.get("budget") else {"capped": True})
     try:
         e = journal("held", path or r.get("path"), who, fs=fs.mnt, h=hk[1:].hex(), again=True, frm=r["t"],
-                    times=r.get("times"), **({"gone": True} if gone else {}))
+                    times=r.get("times"), **why, **({"gone": True} if gone else {}))
     except Exception as ex:
         # not written: after a restart the file is remembered as unkept once more, which errs toward naming it
         log("kept_again: the diary line could not be written for", path or r.get("path"), repr(ex))
         e = {"t": round(time.time(), 2)}
     if not gone:
         S.stats["kept_again"] += 1
-        S.again.append({"t": e["t"], "path": path or r.get("path"), "from": r["t"], "times": r.get("times"), "fs": fs.mnt})
+        S.again.append({"t": e["t"], "path": path or r.get("path"), "from": r["t"], "times": r.get("times"), "fs": fs.mnt,
+                        **why})                 # why its copies stopped: a copy cap is not a full disk
         del S.again[:-20]
 
 
@@ -3320,9 +3883,11 @@ def thin_rows():
     copy held (from: the file's change before it, to: its own change) and when it went.  Read from the diary once
     after a start, so a restart does not make sk status forget them."""
     if S.thin is None:
+        if DIDX.busy():
+            return []                          # read at the next call, once the index has the diary
         rows = []
         try:
-            for e in JournalPass():
+            for e in DIDX.lines("thin"):
                 if e.get("op") == "released" and e.get("thin"):
                     rows.append({"t": e.get("t"), "path": e.get("path"), "fs": e.get("fs"), "from": e.get("frm"),
                                  "to": e.get("upto"), "bytes": e.get("bytes")})
@@ -3366,9 +3931,11 @@ def room_back():
     copy of the file again, keeping begins again at this moment: a program that still has the file open gets its
     picture now (no open is coming that could ask for one), any other file gets it at its next change as usual."""
     owed_lines()
+    if PIC_OWED:
+        pic_owed_sweep()
     for hk, r in list(noroom_map().items()):
-        if r.get("capped") and hk in PIC_LAST and _now() - PIC_LAST[hk] < PIC_GAP:
-            continue                           # capped, not short of room: it stays until its 10 minutes are over
+        if hk in PIC_OWED or (r.get("capped") and hk in PIC_LAST and _now() - PIC_LAST[hk] < PIC_GAP):
+            continue                           # capped, not short of room: kept again only once its copy exists
         try:
             fs = fs_by_mnt(r["fs"])
         except Refuse:
@@ -3819,11 +4386,14 @@ def name_gone(fs, D, name, hk, who, how="delete"):
         meta = (tr.st_mode, tr.st_uid, tr.st_gid)
     elif hk in S.shadow and snap != "small":
         sh = S.shadow[hk]
+        # ct: the kept picture's change time, so a go-back to a bookmark can check a "stale" line against what the
+        # bookmark found (mark_pics, pick) instead of naming a file that came back exact (limits.html, 26 Nov F5)
         kw.update(obj="s:" + hx, size=sh[0], mt=sh[1], stale=(hk in S.stale or hk in S.wopen or hk in S.wnew),
-                  nv=1 if hk in S.novouch else None)
+                  nv=1 if hk in S.novouch else None, ct=sh[2] if len(sh) > 2 else None)
     elif hk in S.small:
         r = S.small[hk]
-        kw.update(obj=r[0], size=r[1], mt=r[2], stale=(hk in S.stale or hk in S.wopen or hk in S.wnew))
+        kw.update(obj=r[0], size=r[1], mt=r[2], stale=(hk in S.stale or hk in S.wopen or hk in S.wnew),
+                  ct=r[3] if len(r) > 3 else None)
     elif hk in S.deadrec:
         # Another name of a file whose names were all gone by the time the first removal was handled (rm -rf of a
         # folder holding two names of one small file).  It has the same kept copy; an undo makes them one file again.
@@ -4245,11 +4815,22 @@ def save_state(wait=False):
             # the old log and the new one (tee) once their diary line is on the disk.  Written twice is harmless:
             # each is the newest change of its entry, replayed in order.
         sid = "%x.%x" % (int(t0 * 1000), SELF)
-        maps = {tag: dict(getattr(S, tag)) for tag in STATE_MAPS}
-        maps["wopen"] = dict.fromkeys(maps["wopen"], 1)
-        data = marshal.dumps({"v": STATE_V, "id": sid, "seq": S.seq, "t": t0,
-                              "mnts": {fs.idx: fs.mnt for fs in S.fss}, "maps": maps})
-        del maps
+        # One map at a time (restart-peak F3, fixed after the rows of 3 Dec).  Every map is a Kept, a dict subclass,
+        # and marshal takes only plain dicts ("unmarshallable object"), so each map is copied to a plain dict, turned
+        # into bytes and the copy let go before the next: the peak is the largest single map's copy, not a copy of
+        # every map at once.  The write-down is a list of parts (state_unpack reads it back): STATE_MAGIC, then a
+        # head and one part per map in STATE_MAPS, each as its length and its marshal bytes.
+        data = [STATE_MAGIC]
+
+        def part(b):
+            data.append(struct.pack("<I", len(b)))
+            data.append(b)
+        part(marshal.dumps({"v": STATE_V, "id": sid, "seq": S.seq, "t": t0,
+                            "mnts": {fs.idx: fs.mnt for fs in S.fss}, "tags": list(STATE_MAPS)}))
+        for tag in STATE_MAPS:
+            m = getattr(S, tag)
+            part(marshal.dumps(dict.fromkeys(m, 1) if tag == "wopen" else dict(m)))
+        del m
         lg = os.open("state.log.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_APPEND, 0o600, dir_fd=fs0.sfd)
         head = marshal.dumps([("id", sid)])
         fs0.write_all(lg, struct.pack("<I", len(head)) + head)
@@ -4262,7 +4843,7 @@ def save_state(wait=False):
         SLOG.tee, SLOG.tsize = lg, 0
         SLOG.at, SLOG.resnap, SLOG.on = t0, False, True
     STATE_IDLE.clear()
-    S.stats["state_bytes"] = len(data)
+    S.stats["state_bytes"] = sum(map(len, data))
     if wait:
         return state_write(fs0, data, lg, t0)
     try:
@@ -4281,7 +4862,8 @@ def state_write(fs0, data, lg, t0, why_inline=None):
             log("the save of what exists runs on the events thread: no thread for it (%s)" % why_inline)
         fd = os.open("state.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600, dir_fd=fs0.sfd)
         try:
-            fs0.write_all(fd, data)
+            for b in data:
+                fs0.write_all(fd, b)
             os.fsync(fd)
         finally:
             os.close(fd)
@@ -4322,6 +4904,32 @@ def state_write(fs0, data, lg, t0, why_inline=None):
         STATE_IDLE.set()
 
 
+def state_unpack(raw):
+    """-> the write-down in raw as one dict {"v", "id", "seq", "t", "mnts", "maps"}, or None when it cannot be
+    trusted.  Two forms: the one save_state writes (STATE_MAGIC, then a head and one part per map, each as its length
+    and its marshal bytes), and the single marshal dict of STATE_V 1, so a write-down from before is still used."""
+    if raw[:4] != STATE_MAGIC:
+        snap = marshal.loads(raw)
+        if not isinstance(snap, dict) or snap.get("v") not in (1, STATE_V) or not isinstance(snap.get("maps"), dict):
+            return None
+        return snap
+    mv, i, parts = memoryview(raw), 4, []
+    while i + 4 <= len(raw):
+        ln = struct.unpack_from("<I", raw, i)[0]
+        if i + 4 + ln > len(raw):
+            return None                          # cut short: not trusted (it is renamed into place only whole)
+        parts.append(marshal.loads(mv[i + 4:i + 4 + ln]))
+        i += 4 + ln
+    if i != len(raw) or not parts or not all(isinstance(p, dict) for p in parts):
+        return None
+    snap, maps = parts[0], parts[1:]
+    tags = snap.pop("tags", None)
+    if snap.get("v") != STATE_V or not isinstance(tags, list) or len(tags) != len(maps):
+        return None
+    snap["maps"] = dict(zip(tags, maps))
+    return snap
+
+
 def load_state(fs0, upto=None):
     """-> what the maps held when we were last running (the full write-down plus every change noted after it),
     or None when there is nothing we can trust.  upto: the diary's last whole line at this start.  A power cut can
@@ -4331,8 +4939,8 @@ def load_state(fs0, upto=None):
     last record applied (None when the log carries no times), for pic_vouched."""
     try:
         with open(fs0.root + "/state.snap", "rb") as f:
-            snap = marshal.loads(f.read())
-        if not isinstance(snap, dict) or snap.get("v") != STATE_V:
+            snap = state_unpack(f.read())
+        if snap is None:
             return None
         if upto is not None and snap.get("seq", 0) > upto:
             log("the list of what existed was written after the diary's last line (%s > %s); not used"
@@ -4391,14 +4999,21 @@ def old_for(fs):
     if oi is None:
         return None
     ot, nt, M = bytes([oi]), fs.tag, O["maps"]
-
-    def rk(h):
-        return nt + h[1:]
-    out = {tag: {rk(k): v for k, v in M[tag].items() if k[:1] == ot}
-           for tag in ("files", "small", "shadow", "tsig", "xat", "sym", "rdev", "wopen")}
-    out["dirs"] = {rk(k): [rk(v[0]) if v[0] is not None else None] + list(v[1:])
-                   for k, v in M["dirs"].items() if k[:1] == ot}
-    out["names"] = {(rk(D), n): rk(h) for (D, n), h in M["names"].items() if D[:1] == ot}
+    tags = ("files", "small", "shadow", "tsig", "xat", "sym", "rdev", "wopen")
+    if ot == nt and len(O["mnts"]) == 1 and all(k[:1] == ot for tag in tags + ("dirs",) for k in M[tag]) \
+            and all(D[:1] == ot for D, _n in M["names"]):
+        # Only this disk was remembered, under the number it has now (restart-peak F1): every entry is already
+        # what the copy below would make, so the maps are used as they are and the largest part of the startup
+        # peak is not doubled.  The one change made to them (on_rename's names) is one no one else reads, and
+        # S.oldstate goes when gap_pass is done.
+        out = {tag: M[tag] for tag in tags + ("dirs", "names")}
+    else:
+        def rk(h):
+            return nt + h[1:]
+        out = {tag: {rk(k): v for k, v in M[tag].items() if k[:1] == ot} for tag in tags}
+        out["dirs"] = {rk(k): [rk(v[0]) if v[0] is not None else None] + list(v[1:])
+                       for k, v in M["dirs"].items() if k[:1] == ot}
+        out["names"] = {(rk(D), n): rk(h) for (D, n), h in M["names"].items() if D[:1] == ot}
     try:
         out["packs"] = {int(x[:-5]) for x in os.listdir(fs.root + "/packs") if x.endswith(".pack")}
     except (OSError, ValueError):
@@ -4583,9 +5198,7 @@ def gap_pass():
     was = S.nofloor
     S.gapclamp, S.nofloor = (lo, max(lo, S.started)), True
     done = S.old_done or {"gone": set(), "made": set(), "moved": set()}
-    where, touched, grafted = {}, set(), []
-    for key, h in S.names.items():
-        where.setdefault(h, key)
+    touched, grafted = set(), []
     moved = collections.defaultdict(list)
     for fs, D, name, hk in S.gap_moved:
         moved[hk].append((D, name))
@@ -4704,6 +5317,7 @@ def gap_pass():
             if hk in S.files:
                 settle(fs, path, hk, None, closing=False)
         gap_nobefore_lines()                        # changed, and nothing of the old content held: said so
+        want = {}
         for fs in S.fss:                            # rights, owner, extra attributes
             old = fs.old
             if old is None:
@@ -4715,22 +5329,34 @@ def gap_pass():
                 ox, cx = old["xat"].get(hk) or None, S.xat.get(hk) or None
                 if tuple(om) == tuple(cm) and ox == cx:
                     continue
-                if hk in S.dirs:
-                    if not S.dirs[hk][2]:
-                        continue
-                    D, name = hk, "."
-                else:
-                    key = where.get(hk)
-                    pd = S.dirs.get(key[0]) if key else None
-                    if pd is None or not pd[2]:
-                        continue
-                    D, name = key
-                S.files[hk] = tuple(om)
-                if ox:
-                    S.xat[hk] = ox
-                else:
-                    S.xat.pop(hk, None)
-                on_attrib(fs, D, name, hk, None)
+                want[hk] = (fs, om, ox)
+        # A name for each of those (restart-peak F2): looked up for them alone, not a second map of every name on
+        # the disk.  The passes above leave every such file's names as they found them (a gone name is put back
+        # only for its own line and taken out again; a move's new name was already there), so these are the
+        # names the old map built at the top would have given, bar which of a hard link's names comes first.
+        where = {}
+        if want:
+            for key, h in S.names.items():
+                if h in want and h not in where:
+                    where[h] = key
+        for hk, (fs, om, ox) in want.items():
+            if hk in S.dirs:
+                if not S.dirs[hk][2]:
+                    continue
+                D, name = hk, "."
+            else:
+                key = where.get(hk)
+                pd = S.dirs.get(key[0]) if key else None
+                if pd is None or not pd[2]:
+                    continue
+                D, name = key
+            S.files[hk] = tuple(om)
+            if ox:
+                S.xat[hk] = ox
+            else:
+                S.xat.pop(hk, None)
+            on_attrib(fs, D, name, hk, None)
+        del want, where
         seen = set()
         extra = [(fs, D, name, hk) for fs, D, name, hk in S.gap_moved
                  if (D, name) in moved.get(hk, ()) and hk not in S.dirs]
@@ -6280,7 +6906,7 @@ class Undoer:
                 if done:
                     self.rep["restored"] += 1
                     self.touched.add(e["path"])
-                    if e.get("stale"):
+                    if e.get("stale") and not e.get("pic_at"):   # pic_at: checked exact at the bookmark (pic_at_mark)
                         raise Notice(STALE_WHY)
                     return
             elif fd is not None:
@@ -6371,7 +6997,7 @@ class Undoer:
             raise Differs(later)
         self.rep["restored"] += 1
         self.rep["bytes"] += e.get("size") or 0
-        if e.get("stale"):
+        if e.get("stale") and not e.get("pic_at"):   # pic_at: checked exact at the bookmark (pic_at_mark)
             raise Notice(STALE_WHY)
 
     def _reborn(self, fs, pfd, name, e):
@@ -7139,9 +7765,14 @@ class DryUndoer(Undoer):
                 if fd is not None:
                     try:
                         st_ = os.fstat(fd)
-                        n = st_.st_size
-                        later = kept_later(st_, e)
-                        sha = digest_fd(fd, n)
+                        # A file with no name left (a program still holds it after its delete) cannot be given a
+                        # name back: the go-back's linkat says ENOENT and it puts back the kept picture, naming it
+                        # when that may be behind (STALE_WHY).  The preview does the same, not plan the held bytes
+                        # and say nothing (sk-late-false row, true_behind preview, 4 Dec: main rc 0, go-back rc 1).
+                        if st_.st_nlink > 0:
+                            n = st_.st_size
+                            later = kept_later(st_, e)
+                            sha = digest_fd(fd, n)
                     finally:
                         os.close(fd)
             if sha is None and obj.startswith("c:") and kept_relink(e):
@@ -7163,7 +7794,7 @@ class DryUndoer(Undoer):
             self._put(e, "file", meta, *self.shas[root])
             self.rep["restored"] += 1
             self.touched.add(e["path"])
-            if e.get("stale"):
+            if e.get("stale") and not e.get("pic_at"):   # pic_at: checked exact at the bookmark (pic_at_mark)
                 raise Notice(STALE_WHY)
             return
         why = kept_vouch(fs, obj) or nv_why(e)
@@ -7185,7 +7816,7 @@ class DryUndoer(Undoer):
             raise Differs(later)
         self.rep["restored"] += 1
         self.rep["bytes"] += e.get("size") or 0
-        if e.get("stale"):
+        if e.get("stale") and not e.get("pic_at"):   # pic_at: checked exact at the bookmark (pic_at_mark)
             raise Notice(STALE_WHY)
 
     def change(self, e):
@@ -8008,7 +8639,7 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
             return True
         except (OSError, Refuse):
             return False
-    spare, torn = set(), []
+    spare, torn, letgo = set(), [], []
     cover, unkept, told = {}, [], {}           # file -> the line whose picture puts it back; unkept changes to judge; rows said
     for key, lst in per.items():
         if lst[0].get("torn"):
@@ -8020,6 +8651,14 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
             continue
         if len(lst) > 1 and (cred[0] == 0 or all(x.get("uid") == cred[0] for x in lst)):
             k = next((i for i, x in enumerate(lst) if usable(x)), 0)
+            if k > 0 and isinstance(lst[0].get("before"), str) and lst[0]["before"]:
+                # The picture from the moment asked for was kept, then let go to make room; only a newer one is
+                # left.  Putting that one back wrote bytes from after the moment and said nothing (next-2 gate r8s,
+                # 4 Dec).  Leave the file and name it, as a torn one is.  A first change that never had a copy
+                # (no before) goes to the unkept rows as before.
+                skip.update(x["n"] for x in lst)
+                letgo.append(lst)
+                continue
             spare.add(lst[k]["n"])
             skip.update(x["n"] for x in lst[k + 1:])
             for x in lst[:k]:
@@ -8156,7 +8795,7 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                 rep["not_restored"].append({"path": "the database", "why": "the database helper failed: %s" % ex})
             nr_db = len(rep["not_restored"])
             if db_side == "refused":
-                ents, torn = [], []            # nothing moves: the reply is the refusal alone
+                ents, torn, letgo = [], [], []  # nothing moves: the reply is the refusal alone
                 for x in rep["not_restored"]:
                     x["why"] = str(x.get("why") or "").replace(
                         "The go-back did not start on the databases: nothing in them was changed",
@@ -8192,6 +8831,16 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
                     if e.get("before") and gid is not None:
                         why += ". How it was before that writing began is kept: sk undo %d puts that back" % gid
                 rep["not_restored"].append({"path": lst[-1].get("path"), "why": why})
+        for lst in letgo:
+            # Same tests as the torn rows above: somebody else's is left to them, unseen paths are counted.
+            e = lst[0]
+            if others(e):
+                left_o.append(e)
+                continue
+            if cred[0] != 0 and not (line_seen(cred, e, seen) and line_seen(cred, lst[-1], seen)):
+                hidden += 1
+                continue
+            rep["not_restored"].append({"path": lst[-1].get("path"), "why": LETGO_WHY})
         edge_told = set()
         for e in ([] if db_side == "refused" else sorted(edge, key=lambda e: e["n"])):
             if others(e):
@@ -9282,42 +9931,37 @@ def low_view(cred):
            or any(h["_"][2] is fs for h in list(S.held.values()))]
     if not low or S.jfd < 0:
         return []
-    ents = JournalPass()                       # sk status asks this too: gone through, never held whole
-    gone = {e.get("ref") for e in ents if e["op"] == "released"}
     out, seen = [], {}
     for fs in low:
-        files, objs, held, thinned, dele = {}, set(), 0, 0, 0
-        pin_, marked = pinned_by_marks(ents, fs), {}
-        for e in ents:
-            if e.get("fs") != fs.mnt:
-                continue
-            if e["op"] == "released":
-                thinned += 1 if e.get("thin") else 0
-                continue
-            if e["op"] not in ("delete", "change") or e["n"] in gone:
-                continue
-            o = e.get("obj") or e.get("before")
-            if not isinstance(o, str) or not o or o.startswith("P") or o in objs:
-                continue
-            try:
-                st = os.stat(obj_path(o), dir_fd=fs.sfd, follow_symlinks=False)
-                if o.startswith("c:") and st.st_nlink > 1:
-                    continue                           # the file is alive: the store holds nothing beyond it
-                if o.startswith("s:") and (fs.tag + bytes.fromhex(o[2:])) in S.shadow:
+        files, objs, held, dele, marked = {}, set(), 0, 0, {}
+        with DIDX.lock:                        # sk status asks this too: the diary as DIDX keeps it, no whole pass
+            DIDX.catch_up()
+            thinned = DIDX.thinned.get(fs.mnt, 0)
+            stc = DIDX.stc.setdefault(fs.mnt, {})
+            for mnt, o, path, pin, dl in list(DIDX.live.values()):    # oldest line first, as the diary
+                if not isinstance(o, str) or o in objs or mnt != fs.mnt or not o or o[0] == "P":
                     continue
-            except (OSError, ValueError):
-                continue
-            objs.add(o)
-            b = st.st_blocks * 512
-            held += b
-            dele += b if e["op"] == "delete" else 0
-            f = files.setdefault(e.get("path") or "?", [0, 0, False, set()])
-            f[0] += b
-            f[1] += 1
-            f[2] = f[2] or e["op"] == "delete"
-            f[3].add(st.st_uid)                        # whose it is: read from the kept copy itself
-            if e["n"] in pin_:
-                marked[e.get("path") or "?"] = pin_[e["n"]]
+                blocks, links, uid, _ino = stc.get(o) or DIDX.stat_of(fs, o)
+                if blocks is None:
+                    continue
+                if o.startswith("c:") and links > 1:
+                    continue                           # the file is alive: the store holds nothing beyond it
+                try:
+                    if o.startswith("s:") and (fs.tag + bytes.fromhex(o[2:])) in S.shadow:
+                        continue
+                except ValueError:
+                    continue
+                objs.add(o)
+                b = blocks * 512
+                held += b
+                dele += b if dl else 0
+                f = files.setdefault(path or "?", [0, 0, False, set()])
+                f[0] += b
+                f[1] += 1
+                f[2] = f[2] or dl
+                f[3].add(uid)                          # whose it is: read from the kept copy itself
+                if pin:
+                    marked[path or "?"] = pin
         dirs = {}
         for path, (b, n, _d, own) in files.items():
             d = dirs.setdefault(os.path.dirname(path) or "/", [0, 0, set()])
@@ -9375,6 +10019,397 @@ def low_hint(uid, gids):
     LOWHINT.clear()
     LOWHINT[k] = (time.monotonic(), v)
     return v
+
+
+# ------------------------------------------------------------------ what sk status needs from the diary, kept current
+OBJ_RECHECK = 600.0                            # every kept copy is looked at again this often (the index's own thread)
+OBJ_SETTLE = 60.0                              # a copy changed more recently is looked at again at every ask: its
+                                               # blocks are still being counted (delayed allocation; on ZFS st_blocks
+                                               # moved seconds after the write in this row's first run, 4 Dec)
+IDX_FOLLOW = 2.0                               # how often the index's own thread reads the lines written since
+_MISS = (None, 0, 0, 0)                        # a kept copy that is not in the store (let go, or a store made again)
+
+
+class DiaryIndex:
+    """What sk status asks of the diary, kept current instead of gone through again at every call.  Measured on the
+    lanes CT (4 Dec, tests/dblines/check-status-fast-linux.py): over a diary of 600,000 lines (153 MB) sk status took
+    10 to 12 s on main 014add2, because kept_view, kept_measured, low_view and in_the_way each went through the whole
+    diary again at every call (about seven passes of 1.2 s each, on the request's thread) and kept_measured looked at
+    every kept copy again (140,000 stat calls, about 1.5 s) after any new line.  A person types sk status first, and
+    ten seconds of nothing reads as broken.
+    Here the diary is read once, from where the last look stopped: at the start on the index's own thread (never the
+    events thread), then only the lines written since, by that thread every IDX_FOLLOW seconds and by whoever asks.
+    A diary written again (expire moves JGEN) or replaced is read again from its first line.  A last line still
+    being written (or cut short) is left for the next look unless it already reads whole: a reader going through
+    the whole diary counts it then too, and the next line written after half a line starts with a newline (S.jtorn).
+    A kept copy is looked at (stat) at every ask while it changed in the last OBJ_SETTLE seconds, then once more
+    when a new line names it, when a delete line names its file,
+    after a go-back (an undo line: it can make a kept copy a live file's second name again), when the diary is read
+    again from its start, and every OBJ_RECHECK seconds from the index's own thread.  Before 4 Dec any new line made
+    every copy be looked at again; a store change that no line names is now seen at the latest OBJ_RECHECK later.
+    A test that puts its own diary in place (read_journal replaced) gets the index rebuilt from it at every look."""
+
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.thread = None                     # the index's own thread, once started
+        self.swept = 0.0
+        self.sweeping = None                   # (disk, thing) named while a sweep was out (its result is older)
+        self.stgen = 0                         # moves when every look is dropped (a sweep out then is thrown away)
+        self._reset()
+
+    def _reset(self):
+        self.gen = self.ino = None
+        self.off = 0                           # bytes of the diary read so far (whole lines only)
+        self.end_n = 0                         # the number of the newest line read
+        self.built = False                     # the diary read to its end at least once since this reset
+        self.live = {}                         # line number -> (disk, kept thing, path, bookmark, delete?) for every
+                                               # change or delete line that holds a copy nobody let go of
+        self.gone = set()                      # let go before their own line was read (never seen; kept exact)
+        self.refs = {}                         # disk -> {kept thing: how many live lines name it}
+        self.things = collections.Counter()    # disk -> live lines
+        self.oldest = None                     # the oldest moment the diary reaches (kept_view's oldest)
+        self.mark = 0                          # the newest bookmark's number (a mark or undo line)
+        self.since = {}                        # disk -> files (h) changed since that bookmark (pinned_by_marks)
+        self.pinc = {}                         # disk -> {line: bs}: before-pictures a bookmark holds (the path and
+                                               # the bookmark are live[line]'s own: one record per line, not two)
+        self.pheap = {}                        # disk -> heap of -(bs << PIN_SHIFT | line) over pinc, one int each;
+                                               # let-go lines leave it lazily (biggest_pinned, _drop)
+        self.thinned = collections.Counter()   # disk -> in-between versions let go to make room (low_view)
+        self.offs = {"noroom": [], "thin": [], "swap": []}    # where the lines noroom_map, thin_rows, swap_gone read are
+        self.canon = {}                        # one copy of each disk and path string, however many lines name it
+        self._unlook()
+
+    def _unlook(self):
+        self.stc = {}                          # disk -> {kept thing: (blocks, links, owner, inode)}: what stat said
+        self.fresh = set()                     # (disk, thing) named by a line read since its last look
+        self.cold = True                       # nothing looked at yet: the index's thread looks at all of them
+        self.stgen += 1
+
+    # --- reading
+    def _src(self):
+        """(path of the diary, or None) and whether a test put its own diary in place."""
+        if read_journal is not _READ_JOURNAL:
+            return None, True
+        try:
+            return S.fss[0].root + "/journal.jsonl", False
+        except (AttributeError, IndexError):
+            return None, False
+
+    def catch_up(self):
+        """Read the lines written since the last look.  Call with self.lock held."""
+        path, test = self._src()
+        if test:
+            self._reset()
+            for e in read_journal():
+                self._take(e, -1)
+            self.built = True
+            return
+        if path is None:
+            self._reset()
+            return
+        try:
+            f = open(path, "rb")
+        except OSError:
+            self._reset()
+            return
+        with f:
+            st = os.fstat(f.fileno())
+            if self.gen != JGEN[0] or self.ino != (st.st_dev, st.st_ino) or st.st_size < self.off:
+                self._reset()
+                self.gen, self.ino = JGEN[0], (st.st_dev, st.st_ino)
+            if st.st_size == self.off:
+                self.built = True
+                return
+            f.seek(self.off)
+            off, rest = self.off, b""
+            while True:
+                chunk = f.read(4 << 20)
+                if not chunk:
+                    break
+                buf = rest + chunk if rest else chunk
+                cut = buf.rfind(b"\n") + 1
+                pos = 0
+                while pos < cut:
+                    nl = buf.index(b"\n", pos) + 1
+                    self._line(buf[pos:nl], off)
+                    off += nl - pos
+                    pos = nl
+                rest = buf[cut:]
+            if rest and self._line(rest, off):
+                off += len(rest)               # it reads whole: a reader of the whole diary counts it too
+            self.off = off
+            self.built = True
+
+    def _line(self, raw, off):
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            return False
+        try:
+            self._take(e, off)
+        except Exception:
+            pass                               # one line that does not fit must not hide the lines after it
+        return True
+
+    def _take(self, e, off):
+        op, n = e["op"], e["n"]
+        if n > self.end_n:
+            self.end_n = n
+        if op not in QUIET_OPS and (self.oldest is None or e["t"] < self.oldest):
+            self.oldest = e["t"]
+        mnt = e.get("fs")
+        if isinstance(mnt, str):
+            mnt = self.canon.setdefault(mnt, mnt)
+        if op in ("unprotected", "held"):
+            self._off("noroom", e, off)
+        elif op == "released":
+            ref = e.get("ref")
+            x = self.live.pop(ref, None)
+            if x is not None:
+                self._drop(ref, x)
+            elif isinstance(ref, int) and ref > n:
+                self.gone.add(ref)
+            if e.get("thin"):
+                self.thinned[mnt] += 1
+                self._off("thin", e, off)
+            if e.get("swap") and e.get("path"):
+                self._off("swap", e, off)
+        elif op in ("mark", "undo"):
+            self.mark = n
+            self.since = {}
+            if op == "undo":
+                self._unlook()                 # a go-back can make a kept copy a live file's second name again
+        elif op in ("delete", "change"):
+            h, mark = e.get("h"), 0
+            if op == "change" and h and mnt is not None:
+                s = self.since.setdefault(mnt, set())
+                if self.mark and h not in s:
+                    mark = self.mark           # the state at that bookmark is this line's before-picture (R30)
+                s.add(h)
+            if isinstance(h, str):
+                for o in ("c:" + h, "s:" + h):     # its file's second name or picture may hold it alone now
+                    self._dirty(mnt, o)
+            o = e.get("obj") or e.get("before")
+            if o and n not in self.gone:
+                p = e.get("path")
+                if isinstance(p, str):
+                    p = self.canon.setdefault(p, p)
+                self.live[n] = (mnt, o, p, mark, op == "delete")
+                self.things[mnt] += 1
+                if isinstance(o, str):
+                    r = self.refs.setdefault(mnt, {})
+                    r[o] = r.get(o, 0) + 1
+                    self._dirty(mnt, o)
+                b = e.get("before")
+                if mark and isinstance(b, str) and b and p:
+                    bs = e.get("bs") or 0
+                    if isinstance(bs, float):
+                        bs = int(bs)
+                    if isinstance(bs, int) and bs >= 0 and isinstance(n, int) and 0 < n < PIN_LINE:
+                        self.pinc.setdefault(mnt, {})[n] = bs     # (a size below 0 was never named before either)
+                        heapq.heappush(self.pheap.setdefault(mnt, []), -((bs << PIN_SHIFT) | n))
+
+    def _off(self, kind, e, off):
+        self.offs[kind].append(off if off >= 0 else e)
+
+    def _dirty(self, mnt, o):
+        """A line names this kept thing: what stat said of it before may be old."""
+        c = self.stc.get(mnt)
+        if c is not None:
+            c.pop(o, None)
+        if not self.cold and o in self.refs.get(mnt, ()):
+            self.fresh.add((mnt, o))           # the index's thread looks at it again soon
+        if self.sweeping is not None:
+            self.sweeping.add((mnt, o))
+
+    def _drop(self, n, x):
+        mnt, o = x[0], x[1]
+        self.things[mnt] -= 1
+        if isinstance(o, str):
+            r = self.refs.get(mnt)
+            if r is not None and o in r:
+                r[o] -= 1
+                if r[o] <= 0:
+                    del r[o]
+                    c = self.stc.get(mnt)
+                    if c is not None:
+                        c.pop(o, None)
+                    self.fresh.discard((mnt, o))
+        p = self.pinc.get(mnt)
+        if p and p.pop(n, None) is not None:
+            h = self.pheap.get(mnt)
+            if h is not None and len(h) > 2 * len(p) + 64:
+                h[:] = [-((bs << PIN_SHIFT) | k) for k, bs in p.items()]    # mostly let-go lines: build it again
+                heapq.heapify(h)
+
+    def biggest_pinned(self, mnt):
+        """(bytes, path, bookmark) of the biggest before-picture a bookmark holds on this disk, the newest line
+        among equal ones (what the walk over every pinned line chose before 4 Dec), or None.  Call with self.lock
+        held.  Lines let go since they were pushed leave the heap's top here, so an ask costs one heap pop per line
+        let go, not a walk of every pinned line (150,000 at 50 bookmarks: tests/dblines/check-diaryindex-pinned-linux.py)."""
+        p = self.pinc.get(mnt) or {}
+        h = self.pheap.get(mnt)
+        while h:
+            v = -h[0]
+            n, bs = v & (PIN_LINE - 1), v >> PIN_SHIFT
+            x = self.live.get(n)
+            if x is not None and p.get(n) == bs:
+                return bs, x[2], x[3]
+            heapq.heappop(h)
+        return None
+
+    def busy(self):
+        """True while the index's own thread has not yet read the diary to its end after a start (or after the
+        diary was written again) and the caller is the events thread or the permission thread: those never wait
+        for it.  On main, noroom_map's first read went through the whole diary on the events thread (room_back)."""
+        return (self.thread is not None and not self.built
+                and threading.current_thread().name in ("MainThread", "perm"))
+
+    def lines(self, kind):
+        """The lines of one kind ("noroom": unprotected and held, "thin" and "swap": released), oldest first, read
+        again from the diary where they are (they are few; the index does not hold them)."""
+        with self.lock:
+            self.catch_up()
+            offs = list(self.offs[kind])
+            path, test = self._src()
+            if test or not offs:
+                return [x for x in offs if isinstance(x, dict)]
+            out = []
+            try:
+                with open(path, "rb") as f:
+                    for o in offs:
+                        f.seek(o)
+                        try:
+                            out.append(json.loads(f.readline()))
+                        except ValueError:
+                            pass
+            except OSError:
+                pass
+            return out
+
+    # --- the kept copies themselves
+    @staticmethod
+    def _look(fs, o):
+        """(what stat says, whether it may be kept): a copy changed in the last OBJ_SETTLE seconds is not kept."""
+        try:
+            st = os.stat(obj_path(o), dir_fd=fs.sfd, follow_symlinks=False)
+        except (OSError, ValueError, TypeError):
+            return _MISS, True
+        return (st.st_blocks, st.st_nlink, st.st_uid, st.st_ino), time.time() - st.st_ctime > OBJ_SETTLE
+
+    def stat_of(self, fs, o):
+        """(blocks, links, owner, inode) of a kept thing on this disk; blocks None when it is not in the store.
+        Call with self.lock held."""
+        c = self.stc.setdefault(fs.mnt, {})
+        r = c.get(o)
+        if r is None:
+            r, keep = self._look(fs, o)
+            if keep:
+                c[o] = r
+                self.fresh.discard((fs.mnt, o))
+        return r
+
+    def measured(self, fs):
+        """kept_measured for one disk: each kept copy once, by its blocks (and a shared copy's blocks once).
+        Call with self.lock held."""
+        by_ino = {}
+        for o in self.refs.get(fs.mnt, ()):
+            b, links, _uid, ino = self.stat_of(fs, o)
+            if b is None:
+                continue
+            if o.startswith("c:") and links > 1:
+                continue                           # the file is alive: the store holds nothing beyond it
+            if o.startswith("s:"):
+                try:
+                    if (fs.tag + bytes.fromhex(o[2:])) in S.shadow:
+                        continue
+                except ValueError:
+                    continue
+            if b > by_ino.get(ino, -1):
+                by_ino[ino] = b                    # several names of one copy: its blocks once (the newest look)
+        return sum(by_ino.values()) * 512
+
+    def sweep(self, every):
+        """Look at the kept copies again off the lock (every one, or only those named since their last look), and
+        put in each result whose thing no line named meanwhile.  The index's own thread."""
+        with self.lock:
+            if every:
+                todo = [(fs, list(self.refs.get(fs.mnt, ()))) for fs in list(S.fss)]
+                self.fresh = set()
+            else:
+                by = {fs.mnt: fs for fs in S.fss}
+                todo = collections.defaultdict(list)
+                for mnt, o in self.fresh:
+                    if mnt in by:
+                        todo[by[mnt]].append(o)
+                todo = list(todo.items())
+                self.fresh = set()
+            self.sweeping, gen = set(), self.stgen
+        got = {}
+        try:
+            for fs, objs in todo:
+                got[fs.mnt] = [(o,) + self._look(fs, o) for o in objs]
+        finally:
+            with self.lock:
+                named, self.sweeping = self.sweeping, None
+                if gen == self.stgen:
+                    for mnt, d in got.items():
+                        r = self.refs.get(mnt, {})
+                        c = self.stc.setdefault(mnt, {})
+                        for o, v, keep in d:
+                            if o in r and (mnt, o) not in named:
+                                if keep:
+                                    c[o] = v
+                                else:
+                                    self.fresh.add((mnt, o))   # still settling: looked at again next round
+                    if every:
+                        self.swept, self.cold = time.monotonic(), False
+
+    def loop(self):
+        """The index's own thread: the first read at the start, then the lines written since every IDX_FOLLOW
+        seconds, and every kept copy looked at again every OBJ_RECHECK seconds (or when a go-back dropped them)."""
+        self.thread = threading.current_thread()
+        said = False
+        while True:
+            try:
+                if S.fss and S.jfd >= 0:
+                    with self.lock:
+                        if self.end_n != S.seq or self.gen != JGEN[0]:
+                            self.catch_up()
+                        if not said and self.built:
+                            said = True
+                            mem_phase("diary read by its index (%d lines, %d holding a copy)"
+                                      % (self.end_n, len(self.live)))
+                    # the first reads sk status (and the events thread) would otherwise make, here, off both
+                    # (outside self.lock: noroom_map takes NRLOCK first, then this lock)
+                    if S.noroom is None or S.nr_stale:
+                        noroom_map()
+                    if S.thin is None:
+                        thin_rows()
+                    if S.swapgone is None and (S.swapf or S.nopic):
+                        swap_gone()
+                    if self.cold or time.monotonic() - self.swept > OBJ_RECHECK:
+                        self.sweep(True)
+                    elif self.fresh:
+                        self.sweep(False)
+            except Exception:
+                log("diary index:", traceback.format_exc())
+            time.sleep(IDX_FOLLOW)
+
+
+PIN_SHIFT = 44                                 # a pinned line's heap key: its bytes above, its line number below
+PIN_LINE = 1 << PIN_SHIFT
+DIDX = DiaryIndex()
+
+
+def kept_now():
+    """sk status: per disk, the kept things and the bytes they take, and the oldest moment the diary reaches
+    (kept_view without its five biggest, from DIDX: no pass through the diary)."""
+    with DIDX.lock:
+        DIDX.catch_up()
+        per = {fs.mnt: {"kept": DIDX.measured(fs), "things": DIDX.things.get(fs.mnt, 0)} for fs in S.fss}
+        return per, DIDX.oldest
+
 
 
 def fs_view(per):
@@ -9466,7 +10501,9 @@ def sweep_store(fs, gone=None):
     """Runs before this disk is watched, so nothing else is touching its store yet.
 
     gone: a list to add each removed store name to (kind/xx/name), for the SK_DEBUG_NAMEBACK log line."""
-    refs = {o for m, o in refs_of(read_journal()) if m == fs.mnt}
+    # gone through once, never held whole: at every start, before the walk (a diary of 900,000 lines held as a
+    # list is over 1 GB; 118 MB took 637 MB on 26 Nov, see iter_journal)
+    refs = {o for m, o in refs_of(JournalPass()) if m == fs.mnt}
     # copies of things we knew when we were last running stay until gap_pass has compared: a thing removed while
     # we were not running has no diary line yet, and its copy here is the only way back
     known = {h[1:].hex() for h in fs.old["files"]} if fs.old is not None else set()
@@ -9984,22 +11021,38 @@ def relieve(fs, need=0, coming=None):
     if fs.free() >= target:
         return 0
     began = time.monotonic()
-    ents = read_journal()
-    gone = {e.get("ref") for e in ents if e["op"] == "released"}
-    thinned = {e.get("ref") for e in ents if e["op"] == "released" and e.get("thin") and e.get("fs") == fs.mnt}
+    # gone through twice, never held whole (a diary of 900,000 lines held as a list is over 1 GB, see
+    # iter_journal).  Both passes run inside this one call on the events thread, where every mark line is
+    # written, so no mark can land between them; the second pass stops at the line count the first one saw.
+    gone, thinned, marks, seen = set(), set(), [], 0
+    for e in JournalPass():
+        seen += 1
+        op = e["op"]
+        if op == "released":
+            gone.add(e.get("ref"))
+            if e.get("thin") and e.get("fs") == fs.mnt:
+                thinned.add(e.get("ref"))
+        elif op in ("mark", "undo"):
+            marks.append(e["n"])
     per, left_over = {}, []
     # A picture a bookmark points at never gives way: the state at a bookmark (sk mark, or the one an undo hands
     # back) is the before-picture of the file's first change after it.  exam/REVIEW.md R30.
-    marks = sorted(e["n"] for e in ents if e["op"] in ("mark", "undo"))
+    marks.sort()
     last_n, pin = {}, set()
-    for e in ents:
+    j = 0
+    for e in JournalPass():
+        j += 1
+        if j > seen:
+            break
         if e["op"] == "change" and e.get("fs") == fs.mnt and e.get("h"):
             i = bisect.bisect_right(marks, last_n.get(e["h"], -1))
             if i < len(marks) and marks[i] < e["n"]:
                 pin.add(e["n"])
             last_n[e["h"]] = e["n"]
             if isinstance(e.get("before"), str) and e["before"] and e["n"] not in gone:
-                per.setdefault(e["h"], []).append(e)
+                # only what let_go and thin_note read is kept of the line
+                per.setdefault(e["h"], []).append({"n": e["n"], "t": e.get("t"), "before": e["before"],
+                                                   "path": e.get("path")})
             elif e["n"] in thinned and isinstance(e.get("before"), str) and e["before"].startswith("o:"):
                 left_over.append(obj_path(e["before"]))
     for name in left_over:                     # let go of before a stop, its unlink never landed: asked for again
@@ -10500,6 +11553,111 @@ def open_sweep(force=False):
     return n
 
 
+MARK_PIC_FILES = 4096        # held files a bookmark checks against their picture (mark_pics); past it, named as before
+MARK_CMP_ONE = 1 << 20       # up to this size such a file is also compared byte for byte with its picture...
+MARK_CMP_BYTES = 64 << 20    # ...up to this much in all at one bookmark
+
+
+def _read_all(fd, n):
+    out, off = [], 0
+    while off < n:
+        b = os.pread(fd, min(1 << 20, n - off), off)
+        if not b:
+            break
+        out.append(b)
+        off += len(b)
+    return b"".join(out)
+
+
+def _as_its_picture(fs, hk, rec, sh, budget):
+    """Is the file, now, its picture?  -> (its stamps, bytes read) or None.  The stamps (size, modified and changed
+    time, as as_pictured checks them) must be the picture's; a file up to MARK_CMP_ONE (and inside the budget) must
+    also hold the picture's bytes, and still have the same stamps after it was read."""
+    fd = opath(fs, hk)
+    if fd is None:
+        return None
+    try:
+        cur = sig_of(os.fstat(fd))
+    finally:
+        os.close(fd)
+    small = rec is not None and tuple(rec[1:4]) == cur
+    if not small and not (sh is not None and tuple(sh[:3]) == cur):
+        return None
+    size = cur[0]
+    if size > MARK_CMP_ONE or size > budget:
+        return cur, 0
+    fd = oread(fs, hk)
+    if fd is None:
+        return None
+    try:
+        now = _read_all(fd, size + 1)
+        if small:
+            same = now == fs.pack_get(rec[0])
+        else:
+            kfd = os.open(shd_name(hk[1:].hex()), os.O_RDONLY | os.O_CLOEXEC, dir_fd=fs.sfd)
+            try:
+                same = now == _read_all(kfd, size + 1)
+            finally:
+                os.close(kfd)
+        again = sig_of(os.fstat(fd))
+    finally:
+        os.close(fd)
+    return (cur, size) if same and again == cur else None
+
+
+def mark_pics():
+    """At a bookmark: the files whose picture a go-back would put back saying "a later change was not caught in time"
+    (STALE_WHY: held open for writing, made empty and opened for writing, or being written when the service stopped;
+    S.wopen, S.wnew, S.stale) and that are, right now, their picture -> {disk: {file: [size, modified, changed]}}.
+    Checked here, never assumed: the stamps are the picture's (the as_pictured check), and a file up to MARK_CMP_ONE
+    is also read and compared byte for byte.  pick() gives a go-back to this bookmark the delete lines whose kept
+    picture carries these very stamps (pic_at_mark): those come back as the file was at the bookmark, and are not
+    named (site/limits.html: "some go-backs list files that did come back exact ...", break test 26 Nov F5; gate
+    held2 3 Dec, a4 on xfs, 2 of 2).  A file written since its picture (S.wdirty), one that cannot be looked at,
+    one whose bytes differ, or one past MARK_PIC_FILES is left out, so its line is named as before."""
+    out, n, budget = {}, 0, MARK_CMP_BYTES
+    tags = {f.tag: f for f in S.fss}
+    seen = set()
+    for src in (S.wopen, S.stale, S.wnew):
+        for hk in list(src):
+            if hk in seen or hk in S.wdirty:
+                continue
+            seen.add(hk)
+            rec, sh = S.small.get(hk), S.shadow.get(hk)
+            fs = tags.get(hk[:1])
+            if (rec is None and sh is None) or fs is None:
+                continue
+            if n >= MARK_PIC_FILES:
+                S.stats["mark_pic_unchecked"] += 1
+                continue
+            n += 1
+            try:
+                r = _as_its_picture(fs, hk, rec, sh, budget)
+            except (OSError, KeyError, TypeError, ValueError):
+                r = None
+            if r is None:
+                continue
+            budget -= r[1]
+            out.setdefault(fs.mnt, {})[hk[1:].hex()] = list(r[0])
+    return out
+
+
+def pic_at_mark(sel, mk):
+    """A go-back to the bookmark mk (its diary line): a delete line that says its kept picture may be behind
+    ("stale", STALE_WHY), whose picture carries the very stamps the bookmark found the file with (mark_pics), puts the
+    file back as it was at the bookmark.  Such a line gets pic_at, and the go-back does not name it.  A line or a
+    bookmark with no stamps (written before this, or a file the bookmark could not check) is named as before."""
+    pic = (mk or {}).get("pic")
+    if not isinstance(pic, dict):
+        return
+    for e in sel:
+        if e.get("op") != "delete" or not e.get("stale") or e.get("ct") is None:
+            continue
+        rec = (pic.get(e.get("fs")) or {}).get(e.get("h"))
+        if isinstance(rec, list) and len(rec) == 3 and rec == [e.get("size"), e.get("mt"), e.get("ct")]:
+            e["pic_at"] = mk["n"]
+
+
 def open_check():
     """At a bookmark.  A still-open file whose stamps no longer match its picture although no content-changed event
     came (written through a memory mapping, or the event was dropped) counts as written since its picture."""
@@ -10715,6 +11873,7 @@ def pick(req, uid):
             return None, "That bookmark does not exist.", None, None
         mt = next((e["t"] for e in ents if e["n"] == m), None)
         sel = [e for e in ents if e["n"] > m and back_line(e, m, mt, None)]
+        pic_at_mark(sel, next((e for e in ents if e["n"] == m and e["op"] == "mark"), None))
         label = "bookmark m%d" % m
         dbt = mt
         for e in ents:
@@ -10796,7 +11955,7 @@ class BackScan:
 
     def reset(self):
         self.off, self.ino, self.lines, self.last_n, self.unordered = 0, None, 0, None, False
-        self.mt = None
+        self.mt, self.mk = None, None          # the bookmark's time and its own line (pic_at_mark reads its "pic")
         self.sel, self.pend, self.undo_dbt = [], [], []
         self.shut, self.fold_open = set(), {}
         self.released = {}
@@ -10848,6 +12007,8 @@ class BackScan:
             if n == self.mark:
                 if self.mt is None:
                     self.mt = t
+                if self.mk is None and op == "mark":
+                    self.mk = e
                 pend, self.pend = self.pend, []
                 for x in pend:
                     self._take(x)
@@ -10899,6 +12060,7 @@ class BackScan:
             self._take(x)
         self.pend = []
         if self.mark is not None:
+            pic_at_mark(self.sel, self.mk)     # as pick(): a stale delete line the bookmark vouched for is not named
             label, dbt = "bookmark m%d" % self.mark, self.mt
             for d in self.undo_dbt:
                 if d >= (self.mt or 0):
@@ -10998,6 +12160,7 @@ def handle_ctl(kind, args):
         drain()
         return True
     if kind == "mark":
+        t_mark = time.monotonic()
         drain(bounded=True)
         fold_close(force=True)                 # moves not written one by one so far: the diary says so before this bookmark
         if S.mkq:
@@ -11011,7 +12174,9 @@ def handle_ctl(kind, args):
         x = mod_drain()
         if S.modhot:
             mod_sweep(force=True)
-        e = journal("mark", None, None)
+        if PIC_OWED:
+            pic_owed_sweep(at_mark=True)       # files changed inside their copy gap: the bookmark gets their bytes
+        e = journal("mark", None, None, pic=mark_pics() or None)
         S.mod_clear = (x, e["n"])
         S.mark_n, S.mark_t = e["n"], e["t"]
         S.mkdone.clear()                       # torn for the bookmark before this one; for this one nothing is yet
@@ -11030,6 +12195,9 @@ def handle_ctl(kind, args):
                 fs = next((f for f in S.fss if f.tag == hk[:1]), None)
                 if fs is not None and as_pictured(fs, hk) is True:
                     S.mkpic[hk] = (mp[0], e["n"])
+        dt = round(time.monotonic() - t_mark, 3)   # how long this bookmark held the events thread (a go-back's own
+        S.stats["mark_secs_last"] = dt             # "now" bookmark comes this same way)
+        S.stats["mark_secs_max"] = max(S.stats.get("mark_secs_max", 0), dt)
         return {"ok": True, "mark": e["n"], "t": e["t"]}
     if kind == "undo":
         req, cred = args
@@ -12094,7 +13262,7 @@ def request(req, uid, gids, note=None):
     if cmd == "lowhint":
         return {"ok": True, "low": low_hint(uid, gids)}
     if cmd == "status":
-        per, oldest, _, _ = kept_view() if S.fss and S.jfd >= 0 else ({}, None, [], 0)
+        per, oldest = kept_now() if S.fss and S.jfd >= 0 else ({}, None)
         nk, prot = not_kept_view()
         nk_hidden = 0
         if uid != 0:
@@ -12356,7 +13524,7 @@ def timer_loop():
                 ctl("young", wait=False)
             if n % 5 == 0 and S.held:
                 retry_held()
-            if n % 25 == 6 and S.watching and (S.noroom is None or S.noroom or S.owed):
+            if n % 25 == 6 and S.watching and (S.noroom is None or S.noroom or S.owed or PIC_OWED):
                 ctl("roomback", wait=False)     # where room came back, keeping begins again
             if n % 25 == 12 and S.watching:
                 ctl("nopic", wait=False)
@@ -12524,6 +13692,7 @@ def main():
                                               else (lcap_stop(), os._exit(0))))
     signal.signal(signal.SIGINT, lambda *a: (lcap_stop(), os._exit(0)))
     sys.setswitchinterval(0.0005)
+    mem_phase("begun")
     load_conf()
     global LCAP
     try:
@@ -12541,6 +13710,7 @@ def main():
     MOD_FD = X.fanotify_init(X.FAN_CLASS_NOTIF | X.FAN_CLOEXEC | X.FAN_UNLIMITED_QUEUE | X.FAN_UNLIMITED_MARKS
                              | X.FAN_REPORT_DFID_NAME_TARGET)
     build_policy()
+    mem_phase("rules built")
     threading.Thread(target=perm_loop, daemon=True, name="perm").start()
     threading.Thread(target=qwatch_loop, daemon=True, name="qwatch").start()
     threading.Thread(target=WHO.loop, daemon=True, name="procs").start()
@@ -12553,12 +13723,14 @@ def main():
     if ADAPTER_ERR:
         log("helpers for Docker and services did not load:", ADAPTER_ERR)
     sync_mounts()
+    mem_phase("disks taken up")
     if not S.fss:
         log("no disk of a kind ScriptKitty can watch was found")
         lcap_stop()
         sys.exit(1)
     drain()
     S.scanning = False
+    mem_phase("startup walk done")
     if S.gap_from is not None:
         # We were off for a while.  When we remember what existed (the state file), compare and write down what
         # happened in that time with the copies we already held as the way back.  Without it: name what changed
@@ -12585,6 +13757,7 @@ def main():
             "wrote down %d things that happened in that time" % wrote if wrote is not None
             else "%d things changed in that time" % len(paths)))
         S.gap_from, S.gap_paths = None, []
+        mem_phase("time not running written down")
     for fs in S.fss:
         fs.old = None
     S.oldstate = None
@@ -12597,6 +13770,11 @@ def main():
     gc.collect()
     gc.freeze()
     log("startup objects set aside from the collector: %d (%.1f s)" % (gc.get_freeze_count(), time.time() - t0))
+    try:
+        X.libc.malloc_trim(0)                   # restart-peak F4: what the walk and the old state freed goes back now
+    except (AttributeError, OSError):
+        pass
+    mem_phase("old state let go")
     if adapters:
         try:
             adapters.KEEP_HOURS = lambda: CFG["keep_hours"]
@@ -12605,14 +13783,20 @@ def main():
             threading.Thread(target=db_lines_loop, name="dblines", daemon=True).start()
         except Exception:
             log("helpers for Docker and services did not start:", traceback.format_exc())
+    mem_phase("helpers started")
     S.gate_on = True
     S.watching = True
     journal("start", None, None, disks=[fs.mnt for fs in S.fss], version=VERSION)
     if save_state(wait=True):
         log("wrote down what exists (%d names, %.1f MB, %d ms)"
             % (len(S.names), S.stats["state_bytes"] / 1e6, S.stats["state_ms"]))
+    TRIM_AT[0] = 0.0
+    trim_heap()                                 # and what the first write-down's marshal buffer held
+    mem_phase("what exists written down")
     log("caught up; watching", ", ".join(fs.mnt for fs in S.fss))
+    threading.Thread(target=grow_rebuild, daemon=True, name="growcount").start()
     threading.Thread(target=mount_watch, daemon=True, name="mounts").start()
+    threading.Thread(target=DIDX.loop, daemon=True, name="diaryidx").start()   # never on the events thread
     notify_loop()
 
 

@@ -1427,7 +1427,11 @@ def print_noroom(r, st):
     for x in rows[-3:]:
         n_ = x.get("times") or 1
         u_ = min(n_, x.get("unsure") or 0)     # opens ScriptKitty could not tell apart: never called a change (R50)
-        if x.get("capped"):
+        if x.get("budget"):
+            say(st("No copy is being kept of %s since %s: it changes often, and whole copies of one file are kept up "
+                   "to a set amount per 10 minutes. Its newest version is covered again within minutes, and at once "
+                   "at a bookmark." % (x.get("path"), clock(x.get("t"))), "yellow"))
+        elif x.get("capped"):
             say(st("No copy is being kept of %s since %s: it changes often, and one whole copy of a file this big "
                    "(%s) is kept per 10 minutes." % (x.get("path"), clock(x.get("t")), hsize(x.get("size"))), "yellow"))
         else:
@@ -1455,8 +1459,14 @@ def print_noroom(r, st):
         say(st("  ...and %s more with no room for a copy (sk status --json lists them)" % plural(more, "file", "files"), "dim"))
         say()
     for x in (r.get("kept_again") or [])[-3:]:
-        say("%s is being kept again since %s. What changed in it from %s until then was not kept (there was no room on the disk)." % (
-            x.get("path"), clock(x.get("t")), clock(x.get("from"))))
+        if x.get("budget"):
+            why = "it changed often, and whole copies of one file are kept up to a set amount per 10 minutes"
+        elif x.get("capped"):
+            why = "it changed often, and one whole copy of a file this big is kept per 10 minutes"
+        else:
+            why = "there was no room on the disk"
+        say("%s is being kept again since %s. What changed in it from %s until then was not kept (%s)." % (
+            x.get("path"), clock(x.get("t")), clock(x.get("from")), why))
         say()
     # In-between versions let go to make room (relieve), said when it happens, not first at a go-back (E6)
     th = r.get("thinned_files") or {}
