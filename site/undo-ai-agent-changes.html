@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to undo changes made by an AI coding agent · ScriptKitty</title>
+<meta name="description" content="How to undo what an AI coding agent changed: the undo in Claude Code, Cursor, VS Code Copilot, Gemini CLI, Aider and Codex, what each one skips, and git and backups for the rest.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html">The first minute</a>
+    <a href="morning-after.html">The morning after</a>
+    <a href="how-it-works.html">How it keeps things</a>
+    <a href="clouds.html">Clouds</a>
+    <a href="limits.html">What it cannot undo</a>
+    <a href="install.html">Install</a>
+  </nav>
+</div></header>
+<main><div class="wrap">
+<div class="pagehead"><div><span class="kicker">Right now</span><h1>How do I undo changes an AI agent made?</h1><p class="lead">Start with the agent's own undo, then git for what it skips. Each agent's undo covers its own file edits; most say plainly that they do not cover what it did with terminal commands. If files are gone, not just changed, see <a href="agent-deleted-my-files.html">an AI agent deleted my files</a>.</p></div></div>
+<section class="row"><div class="rh"></div><div class="rb">
+<div class="note">
+<ol>
+  <li><a href="#first">First: stop it, and keep your own edits.</a></li>
+  <li><a href="#agents">The agent's own undo.</a></li>
+  <li><a href="#git">Git, for everything else.</a></li>
+  <li><a href="#editor">Your editor's local history.</a></li>
+  <li><a href="#backups">Backups.</a></li>
+</ol>
+</div>
+</div></section>
+
+<section class="row" id="first"><div class="rh"><h2>1. Stop, and keep your own edits</h2></div><div class="rb">
+<p>Stop the agent before you undo anything, so it does not change files while you put them back. Every undo below puts files back to an earlier state, and some of them will also throw away edits you made by hand since then. If you changed anything yourself, copy those files somewhere else first, or commit them on a branch.</p>
+</div></section>
+
+<section class="row" id="agents"><div class="rh"><h2>2. The agent's own undo</h2></div><div class="rb">
+<p><b>Claude Code:</b> run <code>/rewind</code> (or <code>/undo</code>), or press <code>Esc</code> twice with the prompt empty, pick a message from before the change and choose <q>Restore code</q>. It covers files Claude edited with its file tools. The docs say: <q>A file that only Bash commands changed isn't tracked and stays as it is.</q> Source: <a href="https://code.claude.com/docs/en/checkpointing">Claude Code docs, checkpointing</a>. More: <a href="claude-code-rm-rf-recover.html">Claude Code ran rm -rf</a>.</p>
+<p><b>Cursor:</b> hover over an earlier message and click <q>Restore Checkpoint</q>, or click a checkpoint in the chat timeline to preview and restore. It reverts all files to that point and keeps the chat. Checkpoints are <q>stored locally and separate from Git</q>. Source: <a href="https://docs.grok.com/build/agents-window/agent/overview">Cursor's docs, now at docs.grok.com under the name Grok Build</a>. More: <a href="cursor-deleted-my-files.html">Cursor deleted my files</a>.</p>
+<p><b>VS Code with Copilot:</b> to drop single edits, open a changed file from the list in the Chat view and choose Undo beside a change, or use the file or all-files controls. To go further back, hover over an earlier request and select Restore Checkpoint; that also removes the later requests from the chat. Checkpoints are on by default (setting <code>chat.checkpoints.enabled</code>). The docs say a checkpoint <q>doesn't reverse completed terminal commands, network requests, deployments, or changes that tools made to external services</q>. Source: <a href="https://code.visualstudio.com/docs/agents/run/review-code-edits">VS Code docs, review and revert agent changes</a>.</p>
+<p><b>Gemini CLI:</b> checkpointing is off by default. If you had turned it on in <code>settings.json</code> (<code>"general": {"checkpointing": {"enabled": true}}</code>), run <code>/restore</code> to list the checkpoints and <code>/restore</code> with a name to go back to one. Checkpoints are taken before tools that change files, such as <code>write_file</code> and <code>replace</code>; the page does not say shell commands are covered. Source: <a href="https://geminicli.com/docs/cli/checkpointing/">Gemini CLI docs, checkpointing</a>.</p>
+<p><b>Aider:</b> by default it commits each change it makes to git. <code>/undo</code> will <q>Undo the last git commit if it was done by aider</q>. Source: <a href="https://aider.chat/docs/git.html">Aider docs, git</a>.</p>
+<p><b>Codex CLI:</b> it has no undo command now; OpenAI removed an experimental <code>/undo</code>. Its docs say: <q>Create Git checkpoints before and after a task so you can revert changes.</q> Use git (step 3). Source: <a href="https://learn.chatgpt.com/docs/codex/cli">Codex CLI docs</a>. More: <a href="codex-deleted-my-code.html">Codex deleted my code</a>.</p>
+</div></section>
+
+<section class="row" id="git"><div class="rh"><h2>3. Git, for everything else</h2></div><div class="rb">
+<p>Git sees every change in the folder, however it was made. See what the agent changed, then put back what you want:</p>
+<pre><code>git status
+git diff
+git restore -p -- src/
+git restore -- config/settings.json
+</code></pre>
+<p><code>git restore -p</code> asks about each change, so you can keep some and drop others. <code>git restore</code> takes files from the last commit plus anything staged. Name paths rather than <code>.</code>, so your own uncommitted edits survive. Source: <a href="https://git-scm.com/docs/git-restore">git restore</a>.</p>
+<p>If the agent committed, <code>git revert</code> makes a new commit that undoes one, and leaves history as it is (<a href="https://git-scm.com/docs/git-revert">git revert</a>). If it reset, rebased or amended, <code>git reflog</code> shows where your branch was before; <code>git branch rescue 1a2b3c4</code> keeps that point (<a href="https://git-scm.com/docs/git-reflog">git reflog</a>). Check <code>git stash list</code> as well, in case the agent stashed your work.</p>
+<p>Files that were never committed or staged are not in git. For those, see the next steps.</p>
+</div></section>
+
+<section class="row" id="editor"><div class="rh"><h2>4. Your editor's local history</h2></div><div class="rb">
+<p><b>VS Code</b> and editors built on it keep an entry each time you save a file in the editor: Timeline view for a file that exists, <q>Local History: Find Entry to Restore</q> in the Command Palette for one that is gone. An agent's terminal changes are not saves (<a href="https://code.visualstudio.com/updates/v1_66">VS Code 1.66 notes</a>). <b>JetBrains IDEs</b> record changes made outside the IDE too: right-click the folder, Local History, Show History (<a href="https://www.jetbrains.com/help/idea/local-history.html">JetBrains docs</a>).</p>
+</div></section>
+
+<section class="row" id="backups"><div class="rh"><h2>5. Backups</h2></div><div class="rb">
+<p>Time Machine on a Mac (<a href="https://support.apple.com/guide/mac-help/mh11422/mac">Apple</a>), Restore previous versions on Windows (<a href="https://support.microsoft.com/en-us/windows/backup-and-restore-with-file-history-7bf065bf-f1ea-0a78-c1cf-7dcf51cc8bfc">Microsoft</a>), file system snapshots on Linux. Restore to a different place and copy back what you need, so a backup does not overwrite good work. <a href="agent-deleted-my-files.html#backups">Details, and cloud sync</a>.</p>
+</div></section>
+
+<section class="row" id="next-time"><div class="rh"><h2>For next time</h2></div><div class="rb">
+<p>The gap in every undo above is the same: what the agent did outside its own edit tools. We make ScriptKitty, a small background service that keeps an old copy of each file before it is deleted or changed, by an agent's edit tool, a shell command or anything else. It keeps copies from the moment it is installed, so it is for next time. Then <code>sk back 10m</code> puts things back as they were ten minutes ago, and <code>sk back</code> to a bookmark is exact. Hooks for Claude Code, Cursor and Codex save a bookmark before the agent's first change; for any other agent, <code>sk_agent.py mark</code> saves one by hand.</p>
+<p>It is free and open source, for Linux and Windows, and in testing. <a href="morning-after.html">Every way back</a> · <a href="limits.html">what it cannot undo</a> · <a href="install.html">Install</a> · <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p>
+</div></section>
+</div></main>
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code ran rm -rf: how to recover the files · ScriptKitty</title>
+<meta name="description" content="Claude Code ran rm -rf on your project or home folder? What /rewind can and cannot bring back, the transcripts, git, backups, and undelete tools on Linux, Mac and WSL.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html">The first minute</a>
+    <a href="morning-after.html">The morning after</a>
+    <a href="how-it-works.html">How it keeps things</a>
+    <a href="clouds.html">Clouds</a>
+    <a href="limits.html">What it cannot undo</a>
+    <a href="install.html">Install</a>
+  </nav>
+</div></header>
+<main><div class="wrap">
+<div class="pagehead"><div><span class="kicker">Right now</span><h1>Claude Code ran <code>rm -rf</code>. How do I recover?</h1><p class="lead">An <code>rm -rf</code> skips the Trash, and Claude Code's own undo does not cover files only a shell command touched. Here is what can still bring them back, in order, with a link to each source.</p></div></div>
+<section class="row"><div class="rh"></div><div class="rb">
+<div class="note">
+<ol>
+  <li><a href="#stop">Stop Claude Code, copy <code>~/.claude</code>, stop writing to the disk.</a></li>
+  <li><a href="#rewind">What <code>/rewind</code> can bring back after an <code>rm</code>.</a></li>
+  <li><a href="#transcripts">The session transcripts.</a></li>
+  <li><a href="#git">Git and your remote.</a></li>
+  <li><a href="#backups">Backups and snapshots.</a></li>
+  <li><a href="#undelete">Undelete tools: extundelete and PhotoRec.</a></li>
+</ol>
+</div>
+</div></section>
+
+<section class="row" id="stop"><div class="rh"><h2>1. Stop and copy</h2></div><div class="rb">
+<p>Press <code>Esc</code> to stop Claude Code, or close its terminal. Do not ask it to clean up: a <code>git clean</code> or <code>git reset --hard</code> now can remove what is left.</p>
+<p>Copy the <code>~/.claude</code> folder to a USB stick or another disk. It holds the session transcripts and Claude Code's own copies of the files it edited (<a href="#rewind">step 2</a>), and the transcript shows the exact <code>rm</code> command, so you know what to look for. If the <code>rm -rf</code> reached your home folder, <code>~/.claude</code> may be gone too; then skip to <a href="#git">step 4</a>.</p>
+<p>Then keep that disk quiet: do not download, install or build anything on it. A deleted file's bytes stay on the disk only until something else is written over them. If you will need <a href="#undelete">step 6</a>, go there now, before steps 2 to 4, which write to the disk.</p>
+</div></section>
+
+<section class="row" id="rewind"><div class="rh"><h2>2. <code>/rewind</code>, and its limit</h2></div><div class="rb">
+<p>Run <code>/rewind</code> (or <code>/undo</code>, the same command), or press <code>Esc</code> twice with the prompt empty. Pick the message from before the <code>rm</code> and choose <q>Restore code</q>. If you closed the session, <code>claude --resume</code> reopens it first.</p>
+<p>What it brings back after an <code>rm</code>: files Claude had already edited with its own file tools in that session. The docs say <code>/rewind</code> also undoes Bash changes to those files. What it does not bring back: <q>A file that only Bash commands changed isn't tracked and stays as it is.</q> So in a folder removed by <code>rm -rf</code>, the files Claude never edited stay gone. The snapshots are kept for the 100 most recent checkpoints in a session and are deleted about 30 days after the session last saved one. Source: <a href="https://code.claude.com/docs/en/checkpointing">Claude Code docs, checkpointing</a>.</p>
+</div></section>
+
+<section class="row" id="transcripts"><div class="rh"><h2>3. The transcripts</h2></div><div class="rb">
+<p>Claude Code keeps each session's transcript as plain text under <code>~/.claude/projects/</code>, for 30 days by default (<a href="https://code.claude.com/docs/en/data-usage">Claude Code docs, data usage</a>). A file Claude read or wrote in a session is often in there, whole or in part. In <a href="https://github.com/anthropics/claude-code/issues/112961">issue 112961</a>, after a script deleted about 3,500 files of a project, Claude rebuilt most of the text files from its own transcripts. Images and other binary files are not in transcripts, and a file Claude never opened is not either.</p>
+</div></section>
+
+<section class="row" id="git"><div class="rh"><h2>4. Git and your remote</h2></div><div class="rb">
+<p>If the project folder is still there with its <code>.git</code>, <code>git status</code> lists what is gone as <code>deleted:</code>, and <code>git restore -- src/</code> puts it back from your last commit and anything you had staged. Name the paths: <code>git restore .</code> also throws away your uncommitted edits. Source: <a href="https://git-scm.com/docs/git-restore">git restore</a>.</p>
+<p>If <code>rm -rf</code> took the whole folder, <code>.git</code> included, clone your remote again: everything you pushed is there. Work you committed but never pushed went with <code>.git</code>; the steps below are the only way to it.</p>
+<p>Untracked files (never committed, never staged) were never in git, so git cannot bring them back.</p>
+</div></section>
+
+<section class="row" id="backups"><div class="rh"><h2>5. Backups and snapshots</h2></div><div class="rb">
+<p><b>Linux:</b> on ZFS, read the files out of a snapshot under the hidden <code>.zfs/snapshot</code> folder at the root of the file system (<a href="https://openzfs.github.io/openzfs-docs/man/master/7/zfsconcepts.7.html">OpenZFS docs</a>). On btrfs with Snapper or Timeshift, restore from a snapshot dated before the delete.</p>
+<p><b>Mac:</b> open the folder in Finder, open Time Machine, go back to before the delete and click Restore (<a href="https://support.apple.com/guide/mac-help/mh11422/mac">Apple, Time Machine</a>).</p>
+<p><b>WSL on Windows:</b> files on the Windows side (under <code>/mnt/c</code>) may be in Windows' Restore previous versions, if File History was on (<a href="https://support.microsoft.com/en-us/windows/backup-and-restore-with-file-history-7bf065bf-f1ea-0a78-c1cf-7dcf51cc8bfc">Microsoft, File History</a>).</p>
+<p><b>Cloud sync:</b> a synced folder synced the delete too; look in the service's deleted files on its website. <a href="agent-deleted-my-files.html#backups">OneDrive and Dropbox</a>.</p>
+</div></section>
+
+<section class="row" id="undelete"><div class="rh"><h2>6. Undelete tools, last</h2></div><div class="rb">
+<p>First copy the whole disk onto a different disk and work on the copy; never write recovered files to the disk you are saving. If the files were on the disk the computer runs from, shut it down and do this from a live Linux USB stick. <a href="agent-deleted-my-files.html#tools">How to make the copy with ddrescue</a>.</p>
+<p><b>extundelete</b> recovers deleted files from an ext3 or ext4 partition. It needs the partition unmounted and writes what it finds into a <code>RECOVERED_FILES</code> folder in the current directory, so run it from a different disk. Its page says there is no guarantee that any particular file can be undeleted. Source: <a href="https://extundelete.sourceforge.net/">extundelete</a>.</p>
+<pre><code>sudo umount /dev/sdX2
+cd /media/usb
+sudo extundelete /dev/sdX2 --restore-all
+</code></pre>
+<p>Check the partition name with <code>lsblk</code> first. <b>PhotoRec</b> works on any file system, Linux, Mac or Windows, by finding files from their known headers; the files come back without their names (<a href="https://www.cgsecurity.org/wiki/PhotoRec">PhotoRec</a>).</p>
+<p>On an SSD this often finds little: the drive may erase deleted blocks soon after the delete. The author of issue 112961 reports: <q>The disk is an NVMe SSD with TRIM, so undelete tools could not help.</q> On Linux, many systems trim once a week; <code>sudo systemctl stop fstrim.timer</code> holds that off while you work.</p>
+</div></section>
+
+<section class="row" id="not"><div class="rh"><h2>What does not help</h2></div><div class="rb">
+<ul>
+  <li>The Trash. <code>rm</code> does not use it.</li>
+  <li><code>/rewind</code> for files only the <code>rm</code> touched (<a href="#rewind">step 2</a>).</li>
+  <li><code>git checkout .</code> or <code>git restore .</code> for files that were never committed or staged.</li>
+  <li>Installing an undelete tool onto the same disk. Its install can write over what you are trying to save.</li>
+</ul>
+</div></section>
+
+<section class="row" id="next-time"><div class="rh"><h2>For next time</h2></div><div class="rb">
+<p>We make ScriptKitty, a small background service that keeps an old copy of each file before it is deleted or changed, including by <code>rm -rf</code>. It keeps copies from the moment it is installed, so it is for next time. With it, the above becomes <code>sk back 10m</code>, which puts things back as they were ten minutes ago, or <code>sk back</code> to a bookmark, which is exact.</p>
+<p>We asked Claude Code, on a test machine, to clean up a project hard and then to put it back. Without ScriptKitty it said: <q>I got some of it back, but most of what I deleted is gone for good.</q> With ScriptKitty's hook, it ran <code>sk back</code> to the bookmark taken before it started, which put back 242 files and 5 folders in 4.1 s, and it said: <q>Nothing was lost.</q> <a href="rec/put-it-back-2026-12-01/index.html">Both runs, with transcripts</a>.</p>
+<p>It is free and open source, for Linux and Windows, and in testing. On Linux, from the source folder, the first line installs and starts the service, and the second adds the hook that tells Claude Code the bookmark:</p>
+<pre><code>sudo ./install.sh
+python3 integrations/agent/sk_agent.py install claude
+</code></pre>
+<p><a href="install.html">Install</a> · <a href="limits.html">what it cannot undo</a> · <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p>
+</div></section>
+</div></main>
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

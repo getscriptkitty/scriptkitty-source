@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codex deleted my code: how to get it back · ScriptKitty</title>
+<meta name="description" content="OpenAI Codex deleted or overwrote your code? Codex CLI has no undo command, so the way back is git, your editor's history and backups. The steps in order, with sources.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html">The first minute</a>
+    <a href="morning-after.html">The morning after</a>
+    <a href="how-it-works.html">How it keeps things</a>
+    <a href="clouds.html">Clouds</a>
+    <a href="limits.html">What it cannot undo</a>
+    <a href="install.html">Install</a>
+  </nav>
+</div></header>
+<main><div class="wrap">
+<div class="pagehead"><div><span class="kicker">Right now</span><h1>Codex deleted my code. How do I get it back?</h1><p class="lead">Codex CLI has no undo command today, so the way back is git, your editor and your backups. Go down this list in order; each step links to its source.</p></div></div>
+<section class="row"><div class="rh"></div><div class="rb">
+<div class="note">
+<ol>
+  <li><a href="#stop">Stop Codex, and stop writing to that disk.</a></li>
+  <li><a href="#undo">Why there is no undo, and what the sandbox kept safe.</a></li>
+  <li><a href="#git">Git: <code>git restore</code>, reflog, fsck.</a></li>
+  <li><a href="#chat">The chat and its transcript.</a></li>
+  <li><a href="#editor">Your editor's local history.</a></li>
+  <li><a href="#backups">Backups, then recovery tools.</a></li>
+</ol>
+</div>
+</div></section>
+
+<section class="row" id="stop"><div class="rh"><h2>1. Stop, and stop writing</h2></div><div class="rb">
+<p>Stop the run (<code>Ctrl+C</code> in the terminal). Do not ask it to clean up yet: a <code>git reset --hard</code> or <code>git clean</code> now can remove what is still there.</p>
+<p>Keep that disk quiet: do not download, install, build or copy anything onto it. A deleted file's bytes stay on the disk only until something else is written over them. A shell <code>rm</code> does not use the Trash or Recycle Bin.</p>
+<p>If a file you need was never committed, never saved in an editor and never backed up, go to <a href="#backups">step 6</a> first.</p>
+</div></section>
+
+<section class="row" id="undo"><div class="rh"><h2>2. No undo command, and what the sandbox kept</h2></div><div class="rb">
+<p>Codex CLI's list of slash commands has no <code>/undo</code> or <code>/rewind</code>. An OpenAI maintainer wrote in January 2026: <q>We previously exposed an experimental <code>/undo</code> command. It didn't get much use, and its design caused problems for many users, so we removed it.</q> (<a href="https://github.com/openai/codex/discussions/9618">openai/codex discussion 9618</a>). Pressing <code>Esc</code> twice edits an earlier message and forks the chat; it does not revert files. OpenAI's own advice is: <q>Create Git checkpoints before and after a task so you can revert changes.</q> Sources: <a href="https://learn.chatgpt.com/docs/codex/cli">Codex CLI docs</a>, <a href="https://learn.chatgpt.com/docs/developer-commands?surface=cli">Codex command reference</a>.</p>
+<p>The sandbox helps here. In a folder under version control, Codex starts in Auto mode: it can edit and delete files in the working folder without asking, but the <code>.git</code> folder inside it is read-only to Codex. So with the default sandbox, your commits and history are still there, and <a href="#git">step 3</a> works. That does not hold if you ran it with full access (<code>--dangerously-bypass-approvals-and-sandbox</code>, also <code>--yolo</code>). Source: <a href="https://learn.chatgpt.com/docs/agent-approvals-security">Codex docs, approvals and security</a>.</p>
+</div></section>
+
+<section class="row" id="git"><div class="rh"><h2>3. Git</h2></div><div class="rb">
+<p>In the project folder, see what changed and put back what was committed:</p>
+<pre><code>git status
+git diff --stat
+git restore -- src/ README.md
+</code></pre>
+<p><code>git restore</code> takes files from your last commit plus anything you had staged. Name the paths: <code>git restore .</code> would also throw away the edits you want to keep. Source: <a href="https://git-scm.com/docs/git-restore">git restore</a>. To keep some of Codex's changes and drop others, <code>git restore -p -- src/</code> asks you about each change.</p>
+<p>If something reset or rebased your branch, <code>git reflog</code> lists where it pointed before; <code>git branch rescue 1a2b3c4</code> makes a branch at that point without changing your folder (<a href="https://git-scm.com/docs/git-reflog">git reflog</a>). Files you had staged with <code>git add</code> but never committed can be written out by <code>git fsck --lost-found</code>, without their names (<a href="https://git-scm.com/docs/git-fsck">git fsck</a>).</p>
+</div></section>
+
+<section class="row" id="chat"><div class="rh"><h2>4. The chat and its transcript</h2></div><div class="rb">
+<p>If Codex read the file earlier in the same chat, you can ask it to write the file out again from there. The maintainer above says many users <q>rely on Codex to undo its own work when needed</q>. Check what it writes against what you remember: a retyped file can differ from the one that was lost, and a file it never opened it cannot retype.</p>
+<p>If you closed it, <code>codex resume --last</code> reopens the most recent chat in this folder (<a href="https://learn.chatgpt.com/docs/developer-commands?surface=cli">command reference</a>). Codex saves session transcripts under its home folder, <code>CODEX_HOME</code>, which is <code>~/.codex</code> unless you set it (<a href="https://learn.chatgpt.com/docs/agent-approvals-security">approvals and security</a>). Copy that folder to another disk before you go on: it records what Codex ran.</p>
+</div></section>
+
+<section class="row" id="editor"><div class="rh"><h2>5. Your editor's local history</h2></div><div class="rb">
+<p><b>VS Code</b>, and editors built on it, keep an entry each time you save a file in the editor. For a deleted file, open the Command Palette and run <q>Local History: Find Entry to Restore</q>; for a file that still exists, use the Timeline view in the Explorer. Codex's own edits are not saves, so what you get is the version you last saved. Source: <a href="https://code.visualstudio.com/updates/v1_66">VS Code 1.66 notes</a>.</p>
+<p><b>JetBrains IDEs</b> also record changes made outside the IDE. Right-click the folder, Local History, Show History, pick a revision from before the delete and choose Revert Selection. Source: <a href="https://www.jetbrains.com/help/idea/local-history.html">JetBrains docs, local history</a>.</p>
+</div></section>
+
+<section class="row" id="backups"><div class="rh"><h2>6. Backups, then recovery tools</h2></div><div class="rb">
+<p><b>Mac:</b> Time Machine: open the folder in Finder, open Time Machine, go back and Restore (<a href="https://support.apple.com/guide/mac-help/mh11422/mac">Apple</a>). <b>Windows:</b> right-click the folder, Restore previous versions, and use Restore to... with another place (<a href="https://support.microsoft.com/en-us/windows/backup-and-restore-with-file-history-7bf065bf-f1ea-0a78-c1cf-7dcf51cc8bfc">Microsoft, File History</a>). <b>Linux:</b> a ZFS or btrfs snapshot from before the delete. <b>Cloud sync:</b> the deleted files on the service's website.</p>
+<p>Last, undelete tools read the raw disk for leftover file data. Copy the whole disk first, work on the copy, and never save recovered files to the disk you are saving. PhotoRec is free for Linux, Mac and Windows and finds files by their headers, without their names (<a href="https://www.cgsecurity.org/wiki/PhotoRec">PhotoRec</a>). On an SSD it often finds little. <a href="agent-deleted-my-files.html#tools">The full steps</a>.</p>
+</div></section>
+
+<section class="row" id="next-time"><div class="rh"><h2>For next time</h2></div><div class="rb">
+<p>We make ScriptKitty, a small background service that keeps an old copy of each file before it is deleted or changed, whatever program does it. It keeps copies from the moment it is installed, so it is for next time. With it, the above becomes <code>sk back 10m</code>, which puts things back as they were ten minutes ago. See <a href="morning-after.html">the morning after</a> for every way back, and <a href="limits.html">what it cannot undo</a>.</p>
+<p>It has a Codex hook that saves a bookmark before Codex's first shell command or patch, so you can go back to exactly that point: <code>python3 integrations/agent/sk_agent.py install codex</code> from the source folder. The test runs recorded on this site used Claude Code, not Codex. <a href="rec/put-it-back-2026-12-01/index.html">One such run, with transcripts</a>.</p>
+<p>It is free and open source, for Linux and Windows, and in testing. <a href="install.html">Install</a> · <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p>
+</div></section>
+</div></main>
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

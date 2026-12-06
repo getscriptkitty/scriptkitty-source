@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cursor deleted my files: how to get them back · ScriptKitty</title>
+<meta name="description" content="Cursor's agent deleted files or a folder? The steps in order, on Windows, Mac and Linux: stop it, Restore Checkpoint, local history, git, backups, and recovery tools last.">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img class="px" src="img/cat.png" alt="" width="32" height="32">ScriptKitty</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="first-minute.html">The first minute</a>
+    <a href="morning-after.html">The morning after</a>
+    <a href="how-it-works.html">How it keeps things</a>
+    <a href="clouds.html">Clouds</a>
+    <a href="limits.html">What it cannot undo</a>
+    <a href="install.html">Install</a>
+  </nav>
+</div></header>
+<main><div class="wrap">
+<div class="pagehead"><div><span class="kicker">Right now</span><h1>Cursor deleted my files. How do I get them back?</h1><p class="lead">Go down this list in order. It works on Windows, Mac and Linux, and each step links to the documentation it comes from. If you use another agent, <a href="agent-deleted-my-files.html">the general page</a> has the same steps.</p></div></div>
+<section class="row"><div class="rh"></div><div class="rb">
+<div class="note">
+<ol>
+  <li><a href="#stop">Stop the agent, and stop writing to that disk.</a></li>
+  <li><a href="#checkpoint">Restore a checkpoint.</a></li>
+  <li><a href="#history">The editor's local history.</a></li>
+  <li><a href="#git">Git.</a></li>
+  <li><a href="#backups">Backups: File History, Time Machine, snapshots, cloud sync.</a></li>
+  <li><a href="#tools">Recovery tools, after copying the disk.</a></li>
+</ol>
+</div>
+</div></section>
+
+<section class="row" id="stop"><div class="rh"><h2>1. Stop, and stop writing</h2></div><div class="rb">
+<p>Stop the agent's run in the chat. Do not ask it to tidy up yet: a <code>git reset --hard</code> or <code>git clean</code> run now can remove what is still there.</p>
+<p>Then keep that disk quiet. Do not download, install, build or copy anything onto it. A deleted file's bytes stay on the disk only until something else is written over them.</p>
+<p>Look in the Recycle Bin or Trash once. A delete made in the file explorer goes there; a delete made with a terminal command (<code>rm</code>, <code>del</code>, <code>Remove-Item</code>) does not.</p>
+<p>If a file you need was never committed, never saved in the editor, never backed up and never synced, go to <a href="#tools">step 6</a> first. Steps 2 to 4 write to the disk.</p>
+</div></section>
+
+<section class="row" id="checkpoint"><div class="rh"><h2>2. Restore a checkpoint</h2></div><div class="rb">
+<p>Cursor's agent makes checkpoints by itself. Its docs say: <q>Agent automatically creates them before making significant changes, capturing the state of all modified files.</q> To use one, hover over a message from before the damage and click <q>Restore Checkpoint</q>, or click a checkpoint in the chat timeline to preview your files at that point and then restore.</p>
+<p>Know what it does. Restoring reverts all files to that state, so copy anything you changed since then to another folder first. It reverts files only: <q>it does not remove messages from the conversation.</q> Checkpoints are <q>stored locally and separate from Git</q>, so a restore does not touch your commits. The page does not say whether a file the agent removed with a terminal command is covered, so do not count on it: if the file is not back after the restore, go to the next step.</p>
+<p>Source: <a href="https://docs.grok.com/build/agents-window/agent/overview">the agent page of Cursor's docs</a>. Cursor's docs links on cursor.com now lead to docs.grok.com, where the product is called Grok Build (checked 6 Dec 2026).</p>
+<p>If the agent read the file earlier in the same chat, you can ask it to write the file out again from there. Compare what it writes with what you remember: a retyped file can differ from the one that was lost.</p>
+</div></section>
+
+<section class="row" id="history"><div class="rh"><h2>3. The editor's local history</h2></div><div class="rb">
+<p>Cursor is built on VS Code and keeps the same local history: an entry each time you save a file in the editor. For a deleted file, open the Command Palette (<code>Ctrl+Shift+P</code>, or <code>Cmd+Shift+P</code> on a Mac) and run <q>Local History: Find Entry to Restore</q>, then pick the file. For a file that still exists, its entries are in the Timeline view in the Explorer. A change the agent made from the terminal is not a save, so what you get back is the version last saved in the editor. Source: <a href="https://code.visualstudio.com/updates/v1_66">VS Code 1.66 notes, local history</a>.</p>
+</div></section>
+
+<section class="row" id="git"><div class="rh"><h2>4. Git</h2></div><div class="rb">
+<p>In the project folder, <code>git status</code> lists the tracked files that are gone as <code>deleted:</code>. Put them back by name:</p>
+<pre><code>git status
+git restore -- src/ README.md
+</code></pre>
+<p>Name the paths: <code>git restore .</code> would also throw away your uncommitted edits to files that still exist. If they show under <q>Changes to be committed</q>, the agent ran <code>git rm</code>; use <code>git restore --staged --worktree -- src/</code>. Source: <a href="https://git-scm.com/docs/git-restore">git restore</a>.</p>
+<p>If the agent reset or rebased, <code>git reflog</code> shows where your branch pointed before; <code>git branch rescue 1a2b3c4</code> makes a branch at that point without changing your folder (<a href="https://git-scm.com/docs/git-reflog">git reflog</a>). Files you had staged with <code>git add</code> but never committed can still be written out by <code>git fsck --lost-found</code>, without their names (<a href="https://git-scm.com/docs/git-fsck">git fsck</a>). Files git never saw need the next steps.</p>
+</div></section>
+
+<section class="row" id="backups"><div class="rh"><h2>5. Backups</h2></div><div class="rb">
+<p><b>Windows:</b> in File Explorer, right-click the folder that held the files and choose Restore previous versions. This lists File History backups and restore points if either was on. Pick a version from before the delete and use Restore to... with another place: Microsoft warns a plain Restore replaces the folder and <q>the replacement can't be undone</q>. Source: <a href="https://support.microsoft.com/en-us/windows/backup-and-restore-with-file-history-7bf065bf-f1ea-0a78-c1cf-7dcf51cc8bfc">Microsoft, File History</a>.</p>
+<p><b>Mac:</b> open the folder in Finder, open Time Machine, go back to before the delete, select the items and click Restore. Source: <a href="https://support.apple.com/guide/mac-help/mh11422/mac">Apple, Time Machine</a>.</p>
+<p><b>Linux:</b> if your file system takes snapshots (ZFS, or btrfs with Snapper or Timeshift), copy the files out of one dated before the delete. <a href="agent-deleted-my-files.html#backups">More on snapshots</a>.</p>
+<p><b>Cloud sync:</b> if the folder synced to OneDrive or Dropbox, the delete synced too, but the website keeps deleted files for a while: the Recycle bin on OneDrive's site (<a href="https://support.microsoft.com/en-us/office/restore-deleted-files-or-folders-in-onedrive-949ada80-0026-4db3-a953-c99083e6a84f">Microsoft</a>), Deleted files on dropbox.com (<a href="https://help.dropbox.com/delete-restore/recover-deleted-files-folders">Dropbox</a>).</p>
+</div></section>
+
+<section class="row" id="tools"><div class="rh"><h2>6. Recovery tools, last</h2></div><div class="rb">
+<p>Undelete tools read the raw disk for leftover file data. Copy the whole disk to a different disk first and work on the copy, and never save what you recover onto the disk you are recovering from. <a href="agent-deleted-my-files.html#tools">How to make the copy</a>.</p>
+<p>PhotoRec is free for Windows, Mac and Linux. It finds files by their known headers, so the files come back without their names. Its page says: <q>you must not choose to write the recovered files to the same partition they were stored on.</q> Source: <a href="https://www.cgsecurity.org/wiki/PhotoRec">PhotoRec</a>.</p>
+<p>On an SSD this often finds little, because the drive may erase deleted blocks soon after the delete.</p>
+</div></section>
+
+<section class="row" id="not"><div class="rh"><h2>What does not help</h2></div><div class="rb">
+<ul>
+  <li>Asking the agent to <q>undo</q> after the chat is gone. It can only retype what is still in the conversation.</li>
+  <li><code>git restore</code> for a file that was never committed or staged. Git has no copy of it.</li>
+</ul>
+</div></section>
+
+<section class="row" id="next-time"><div class="rh"><h2>For next time</h2></div><div class="rb">
+<p>We make ScriptKitty, a small background service that keeps an old copy of each file before it is deleted or changed, including deletes made from a terminal. It keeps copies from the moment it is installed, so it is for next time. Then most of the above becomes <code>sk back 10m</code>, which puts things back as they were ten minutes ago. See <a href="morning-after.html">the morning after</a> for every way back, and <a href="limits.html">what it cannot undo</a>.</p>
+<p>It also has a Cursor hook that saves a bookmark before the agent's first change, so you can go back to exactly that point: <code>python3 integrations/agent/sk_agent.py install cursor</code> from the source folder. The test runs recorded on this site used Claude Code, not Cursor. <a href="rec/put-it-back-2026-12-01/index.html">One such run, with transcripts</a>.</p>
+<p>It is free and open source, for Windows and Linux, and in testing. <a href="install.html">Install</a> · <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p>
+</div></section>
+</div></main>
+<footer class="bottom">
+  <div class="band" role="img" aria-label="The cat's room at night"></div>
+  <div class="wrap"><p class="price">Free for everybody.</p><p>ScriptKitty · open source, <a href="https://github.com/getscriptkitty/scriptkitty-source">the code is on GitHub</a></p></div>
+</footer>
+</body>
+</html>

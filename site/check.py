@@ -42,6 +42,60 @@ CITED = {"agent-deleted-my-files.html": {
     "https://www.makerchecker.ai/incidents/aid-2025-0010/",
     "https://airisk.mit.edu/ai-incidents/1719-anthropic-s-claude-code-ai-agent-reportedly-deleted",
 }}
+
+# The four help pages, one per search, cite their own sources (added 6 Dec 2026).
+CITED['cursor-deleted-my-files.html'] = {
+    "https://code.visualstudio.com/updates/v1_66",
+    "https://docs.grok.com/build/agents-window/agent/overview",
+    "https://git-scm.com/docs/git-fsck",
+    "https://git-scm.com/docs/git-reflog",
+    "https://git-scm.com/docs/git-restore",
+    "https://help.dropbox.com/delete-restore/recover-deleted-files-folders",
+    "https://support.apple.com/guide/mac-help/mh11422/mac",
+    "https://support.microsoft.com/en-us/office/restore-deleted-files-or-folders-in-onedrive-949ada80-0026-4db3-a953-c99083e6a84f",
+    "https://support.microsoft.com/en-us/windows/backup-and-restore-with-file-history-7bf065bf-f1ea-0a78-c1cf-7dcf51cc8bfc",
+    "https://www.cgsecurity.org/wiki/PhotoRec",
+}
+CITED['claude-code-rm-rf-recover.html'] = {
+    "https://code.claude.com/docs/en/checkpointing",
+    "https://code.claude.com/docs/en/data-usage",
+    "https://extundelete.sourceforge.net/",
+    "https://git-scm.com/docs/git-restore",
+    "https://github.com/anthropics/claude-code/issues/112961",
+    "https://openzfs.github.io/openzfs-docs/man/master/7/zfsconcepts.7.html",
+    "https://support.apple.com/guide/mac-help/mh11422/mac",
+    "https://support.microsoft.com/en-us/windows/backup-and-restore-with-file-history-7bf065bf-f1ea-0a78-c1cf-7dcf51cc8bfc",
+    "https://www.cgsecurity.org/wiki/PhotoRec",
+}
+CITED['codex-deleted-my-code.html'] = {
+    "https://code.visualstudio.com/updates/v1_66",
+    "https://git-scm.com/docs/git-fsck",
+    "https://git-scm.com/docs/git-reflog",
+    "https://git-scm.com/docs/git-restore",
+    "https://github.com/openai/codex/discussions/9618",
+    "https://learn.chatgpt.com/docs/agent-approvals-security",
+    "https://learn.chatgpt.com/docs/codex/cli",
+    "https://learn.chatgpt.com/docs/developer-commands?surface=cli",
+    "https://support.apple.com/guide/mac-help/mh11422/mac",
+    "https://support.microsoft.com/en-us/windows/backup-and-restore-with-file-history-7bf065bf-f1ea-0a78-c1cf-7dcf51cc8bfc",
+    "https://www.cgsecurity.org/wiki/PhotoRec",
+    "https://www.jetbrains.com/help/idea/local-history.html",
+}
+CITED['undo-ai-agent-changes.html'] = {
+    "https://aider.chat/docs/git.html",
+    "https://code.claude.com/docs/en/checkpointing",
+    "https://code.visualstudio.com/docs/agents/run/review-code-edits",
+    "https://code.visualstudio.com/updates/v1_66",
+    "https://docs.grok.com/build/agents-window/agent/overview",
+    "https://geminicli.com/docs/cli/checkpointing/",
+    "https://git-scm.com/docs/git-reflog",
+    "https://git-scm.com/docs/git-restore",
+    "https://git-scm.com/docs/git-revert",
+    "https://learn.chatgpt.com/docs/codex/cli",
+    "https://support.apple.com/guide/mac-help/mh11422/mac",
+    "https://support.microsoft.com/en-us/windows/backup-and-restore-with-file-history-7bf065bf-f1ea-0a78-c1cf-7dcf51cc8bfc",
+    "https://www.jetbrains.com/help/idea/local-history.html",
+}
 OUTSIDE = re.compile(r"(?i)\b(https?:|ftp:|mailto:|data:|javascript:)|(?<![:\w])//[\w.-]")
 # The one script allowed: the game's own file, loaded once by the game's own page.
 SCRIPT_OK = {"play/index.html": "game.js"}
@@ -170,6 +224,8 @@ ROWS = [
     ("r_uncited_on_recovery_page", {"agent-deleted-my-files.html": CITED_PAGE.replace("issues/10077", "issues/10078")}, False),
     ("r_cited_as_src", {"agent-deleted-my-files.html": CITED_PAGE.replace("<a href=", "<img src=")}, False),
     ("r_cited_with_more_attrs", {"agent-deleted-my-files.html": CITED_PAGE.replace('">x', '" ping="https://example.com/">x')}, False),
+    ("r_help_page_source_on_home", {"index.html": '<!doctype html><title>t</title><a href="https://docs.grok.com/build/agents-window/agent/overview">x</a>\n'}, False),
+    ("r_help_page_source_on_its_page_passes", {"cursor-deleted-my-files.html": '<!doctype html><title>t</title><a href="https://docs.grok.com/build/agents-window/agent/overview">x</a>\n'}, True),
     ("r_release_link_on_other_page", {"index.html": '<!doctype html><title>t</title><a href="%s">x</a>\n' % RELEASES}, False),
     ("r_release_other_file_on_install", {"install.html": '<!doctype html><title>t</title><pre><code>curl -fsSL %s/releases/latest/download/other.sh</code></pre>\n' % PUBLIC_REPO}, False),
 ]
