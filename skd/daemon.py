@@ -25,6 +25,14 @@ subprocess._USE_VFORK = False          # Python would otherwise start programs w
 subprocess._USE_POSIX_SPAWN = False    # and the child's first open would wait for us forever (measured: probe run 1)
 import base64, bisect, collections, errno, fcntl, gc, hashlib, heapq, itertools, json, marshal, os, queue, re, shlex, select, shutil, signal, socket, stat, struct, sys, threading, time, traceback
 from concurrent.futures import ThreadPoolExecutor
+# Everything the service imports later, inside a function, is loaded here, before the kernel hook exists.  A module
+# loaded later opens its file on a disk we may cover, and that open waits for the perm thread's answer.  A compiled
+# one (.so) is opened by dlopen, which Python runs WITHOUT letting go of its global lock, so the perm thread can
+# never answer it: the service stops answering every open until the watchdog kills it.  Measured on a real Linux PC,
+# 6 Dec (Python 3.14.4, where hmac loads _hmac.so; on 3.13 it loads only hmac.py): the first preview or go-back of
+# every start, at _promise_mac's "import hmac", main thread in fanotify_get_response, every other thread waiting
+# for the lock, killed 3 s later, 13 times of 13.  Same family as subprocess._USE_VFORK above.
+import grp, hmac, pickle, pwd, zlib
 try:
     import tomllib
 except ImportError:
@@ -37,6 +45,11 @@ try:
     ADAPTER_ERR = None
 except Exception:
     adapters, ADAPTER_ERR = None, traceback.format_exc()
+if adapters:
+    try:
+        import cloud           # adapters imports it at a go-back's end (undo_settle): loaded now, before the hook (above)
+    except Exception:
+        pass
 
 VERSION = "0.2"
 DB_LINE, DB_OWN = "db.change", "db.own"      # adapters.DB_LINE / DB_OWN: a database change as a line of the diary
