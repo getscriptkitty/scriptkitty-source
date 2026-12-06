@@ -699,8 +699,15 @@ class Platform:
                 # owner (or root), not a right to write. A clone carries the kept file's mode, so a kept 0444 file
                 # (read-only) made a clone the caller could not reopen for writing unless it was root (a checker's nit
                 # on row m6, measured: tests/mac/check-mac-clone-readonly.py).
-                wf = os.open(_name_of(dst), os.O_RDONLY | nf, dir_fd=_fd_of(dst))
+                wf = os.open(_name_of(dst), os.O_RDONLY | nf | getattr(os, "O_NONBLOCK", 0), dir_fd=_fd_of(dst))
                 try:
+                    # The name was made a moment ago in the person's folder, and the person may rename anything over it
+                    # between the clone and this open (a hard link to another person's file, a fifo): only the clone
+                    # just made gets an owner and a mode, never what was swapped in (6 Dec).
+                    nst = os.fstat(wf)
+                    if not _stat.S_ISREG(nst.st_mode) or nst.st_nlink != 1 or nst.st_uid not in (st.st_uid, os.geteuid()):
+                        raise PermissionError("something else was put at %s while ScriptKitty made it, so ScriptKitty "
+                                              "did not touch it" % _name_of(dst))
                     _same_owner(wf, st)
                     os.fchmod(wf, _stat.S_IMODE(st.st_mode) & 0o777)     # as copy_into: no set-id bit is handed on
                     with contextlib.suppress(OSError, NotImplementedError):
@@ -876,9 +883,10 @@ class Platform:
 
     def digest(self, path, limit=VERIFY_HASH_MAX):
         """-> {size, mtime_ns, dev, ino, sha} of a plain file (sha None above `limit`, said in VERIFY_HASH_MAX's
-        comment), or None when it is not there.  Opened with no link followed.  Streaming: 1 MiB at a time."""
+        comment), or None when it is not there.  Opened with no link followed and without waiting (a fifo put at the
+        name would keep the open waiting for a writer forever: hosted Mac 6 Dec, mac-shared).  Streaming: 1 MiB at a time."""
         try:
-            fd = _osopen(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            fd = _osopen(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
         except (FileNotFoundError, NotADirectoryError):
             return None
         return _digest_fd(fd, limit)
@@ -888,7 +896,7 @@ class Platform:
         nf = getattr(os, "O_NOFOLLOW", 0)
         if self.lstat(dst) is None:
             self.makedirs(os.path.dirname(dst), 0o755)
-            rf = _osopen(src, os.O_RDONLY | nf)
+            rf = _osopen(src, os.O_RDONLY | nf | getattr(os, "O_NONBLOCK", 0))
             try:
                 st = os.fstat(rf)
                 wf = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | nf, _stat.S_IMODE(st.st_mode) or 0o600)
@@ -901,7 +909,12 @@ class Platform:
             finally:
                 os.close(rf)
             return
-        with os.fdopen(_osopen(src, os.O_RDONLY | nf), "rb") as s, open(dst, "r+b") as d:
+        nb = getattr(os, "O_NONBLOCK", 0)
+        dfd = os.open(dst, os.O_RDWR | nb)          # without waiting: a fifo at the name would wait for a reader
+        if not _stat.S_ISREG(os.fstat(dfd).st_mode):
+            os.close(dfd)
+            raise PermissionError("that is not a plain file, so ScriptKitty did not write it")
+        with os.fdopen(_osopen(src, os.O_RDONLY | nf | nb), "rb") as s, os.fdopen(dfd, "r+b") as d:
             d.seek(0)
             d.truncate()
             shutil.copyfileobj(s, d)
@@ -4283,7 +4296,9 @@ class GuardedPlatform:
     def _open(self, path, flags, mode=0o600):
         fd, name = self._at(path)
         try:
-            return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0), mode, dir_fd=fd)
+            # O_NONBLOCK: the person can swap a fifo in at the name during their go-back, and an open that waits for
+            # its other end holds the one go-back lock, so every other person's undo was refused (hosted Mac 6 Dec)
+            return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0), mode, dir_fd=fd)
         except (OSError, NotImplementedError) as e:
             raise self._blocked(e)
         finally:
@@ -4517,8 +4532,10 @@ class GuardedPlatform:
         fd, name = self._at(dst)
         try:
             try:
-                wf = os.open(name, os.O_WRONLY | nf, dir_fd=fd)
+                wf = os.open(name, os.O_WRONLY | nf | getattr(os, "O_NONBLOCK", 0), dir_fd=fd)   # a fifo: see _open
             except (OSError, NotImplementedError) as e:
+                if getattr(e, "errno", None) == errno.ENXIO:       # a fifo nobody reads
+                    raise PermissionError("that is not a plain file, so ScriptKitty did not write it")
                 raise self._blocked(e)
             try:
                 tst = os.fstat(wf)
@@ -4562,12 +4579,29 @@ class GuardedPlatform:
             self._close(fd)
 
     def digest(self, path, limit=VERIFY_HASH_MAX):
+        """As Platform.digest; for a person's own go-back or preview, a file that is not theirs (a hard link they made
+        to another person's or root's file, at a place in their home or as the kept version of one) is not hashed: no
+        SHA-256, so neither the preview's "already as it was" nor a sha256 it shows can tell them what such a file
+        holds (hosted Mac 6 Dec, mac-shared A9: right and wrong guesses of the owner's secret answered differently)."""
         if not self._mine(path):
-            return self._p.digest(path, limit)
-        try:
-            fd = self._open(path, os.O_RDONLY)
-        except (FileNotFoundError, NotADirectoryError):
-            return None
+            if self._admin or not isinstance(path, StorePath):
+                return self._p.digest(path, limit)
+            try:
+                fd = _osopen(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+            except (FileNotFoundError, NotADirectoryError):
+                return None
+        else:
+            try:
+                fd = self._open(path, os.O_RDONLY)
+            except (FileNotFoundError, NotADirectoryError):
+                return None
+        if not self._admin:
+            try:
+                if os.fstat(fd).st_uid != self._owner()[0]:
+                    limit = -1                       # _digest_fd: no SHA-256 for a file above the limit
+            except OSError:
+                os.close(fd)
+                raise
         return _digest_fd(fd, limit)
 
     def copy_into(self, src, dst):
@@ -4775,9 +4809,24 @@ class Control:
         self.lag = lag              # the service's queue (Lag); None in a check's own engine with no queue
         self.home_of = home_of or (lambda uid: pwd.getpwuid(uid).pw_dir)
         self.tail = DiaryTail(eng.diary.path, eng.keep, eng.p.now)
+        # A6 (6 Dec): one go-back at a time per person, not per Mac. The uids whose undo or go-back is running, under
+        # undo_lock: a person's is refused only while their own or root's runs; root's while anyone's runs.
         self.undo_lock = threading.Lock()
+        self.undo_uids = set()
         self.live = 0
         self.live_lock = threading.Lock()
+
+    def _undo_begin(self, uid):
+        """True and uid marked running, or False: this person's own, or root's, undo is running (root: anyone's)."""
+        with self.undo_lock:
+            if uid in self.undo_uids or 0 in self.undo_uids or (uid == 0 and self.undo_uids):
+                return False
+            self.undo_uids.add(uid)
+            return True
+
+    def _undo_end(self, uid):
+        with self.undo_lock:
+            self.undo_uids.discard(uid)
 
     # --- who may see what
     def scope(self, uid):
@@ -4910,14 +4959,14 @@ class Control:
                                "open Terminal and run: sudo sk undo %d" % target["id"])
             if target["cloud_who"] == "other":
                 return _refuse("Another person on this Mac made this change; it can be undone from their window.")
-        if not self.undo_lock.acquire(False):
+        if not self._undo_begin(uid):
             return _refuse("Another undo is still running. Try again when it has finished.")
         try:
             if target.get("_cloud"):
                 return self._cloud_undo(recs, target)
             return self._do_undo(uid, home, target)
         finally:
-            self.undo_lock.release()
+            self._undo_end(uid)
 
     def _cloud_undo(self, recs, target):
         """The window puts a burst of cloud calls back, by the same path `sudo sk undo N` takes (cloud_put_back, newest
@@ -5184,7 +5233,7 @@ class Control:
         pv = promise_read(req.get("promise"), who=uid)
         unread = pv is None and req.get("promise") is not None
         pv = pv if promise_ties(pv, T, only) else None
-        if not self.undo_lock.acquire(False):
+        if not self._undo_begin(uid):
             return _refuse("Another undo is still running. Try again when it has finished.")
         try:
             n_press = max([x["n"] for x in self.eng.diary.read()] or [0])
@@ -5199,7 +5248,7 @@ class Control:
                 r["promise_unchecked"] = PROMISE_UNCHECKED
             return r
         finally:
-            self.undo_lock.release()
+            self._undo_end(uid)
 
     # --- the socket
     def _one(self, conn):

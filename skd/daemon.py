@@ -7307,7 +7307,8 @@ class DryUndoer(Undoer):
                     elif stat.S_ISREG(st.st_mode):
                         fd = X.open_ro(x["at"], os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
                         try:
-                            row["sha256"] = digest_fd(fd, st.st_size)
+                            if self._theirs(fd):     # never the SHA-256 of another account's file
+                                row["sha256"] = digest_fd(fd, st.st_size)
                         finally:
                             os.close(fd)
                 except OSError:
@@ -7334,15 +7335,26 @@ class DryUndoer(Undoer):
         out.sort(key=lambda r: r["path"])
         return out
 
-    @staticmethod
-    def _holds(p, x):
-        """Does the regular file at p now hold exactly the kept bytes x (same size, same SHA-256)?"""
+    def _theirs(self, fd):
+        """Is the file open on fd a plain file of the person asking (or is the asker root)?  The preview reads a file
+        by its name after its place was checked (may), so another account's file renamed onto that name in between is
+        opened here; what it holds is never compared or hashed for someone it is not theirs (two-account Linux row
+        tests/linux/check-linux-shared-preview.py, 6 Dec, way S: a right guess of root's 0600 file said "already
+        holds those bytes", a wrong one did not; the Linux shape of mac-shared A9)."""
+        st = os.fstat(fd)
+        return stat.S_ISREG(st.st_mode) and (self.cred[0] == 0 or st.st_uid == self.cred[0])
+
+    def _holds(self, p, x):
+        """Does the regular file at p now hold exactly the kept bytes x (same size, same SHA-256)?  Never for a file
+        that is not the asker's (_theirs)."""
         try:
             st = os.lstat(p)
             if not stat.S_ISREG(st.st_mode) or st.st_size != x.get("size"):
                 return False
             fd = X.open_ro(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
             try:
+                if not self._theirs(fd):
+                    return False
                 return digest_fd(fd, st.st_size) == x.get("sha")
             finally:
                 os.close(fd)
@@ -7391,7 +7403,8 @@ class DryUndoer(Undoer):
                 try:
                     fd = X.open_ro(q, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
                     try:
-                        row["sha256"] = digest_fd(fd, st.st_size)
+                        if self._theirs(fd):         # never the SHA-256 of another account's file
+                            row["sha256"] = digest_fd(fd, st.st_size)
                     finally:
                         os.close(fd)
                 except OSError:
