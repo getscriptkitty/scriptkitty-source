@@ -10404,8 +10404,8 @@ class DiaryIndex:
                             self.catch_up()
                         if not said and self.built:
                             said = True
-                            mem_phase("diary read by its index (%d lines, %d holding a copy)"
-                                      % (self.end_n, len(self.live)))
+                            mem_phase("diary read by its index (%d line%s, %d holding a copy)"
+                                      % (self.end_n, "" if self.end_n == 1 else "s", len(self.live)))
                     # the first reads sk status (and the events thread) would otherwise make, here, off both
                     # (outside self.lock: noroom_map takes NRLOCK first, then this lock)
                     if S.noroom is None or S.nr_stale:
