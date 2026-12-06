@@ -81,6 +81,8 @@ CITED['codex-deleted-my-code.html'] = {
     "https://www.cgsecurity.org/wiki/PhotoRec",
     "https://www.jetbrains.com/help/idea/local-history.html",
 }
+# The try button: opens the public repo in a codespace on the visitor's own GitHub account (merge of lane/codespace, 12-05).
+CITED['install.html'] = {"https://codespaces.new/getscriptkitty/scriptkitty-source?quickstart=1"}
 CITED['undo-ai-agent-changes.html'] = {
     "https://aider.chat/docs/git.html",
     "https://code.claude.com/docs/en/checkpointing",

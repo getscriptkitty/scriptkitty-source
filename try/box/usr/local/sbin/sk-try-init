@@ -6,4 +6,12 @@ mount -o remount,rw /sys/fs/cgroup 2>/dev/null
 for f in /etc/hosts /etc/hostname /etc/resolv.conf; do
   if mountpoint -q "$f"; then t=$(cat "$f"); umount "$f" && printf '%s\n' "$t" > "$f"; fi
 done
+# In a GitHub codespace (.devcontainer/devcontainer.json sets SK_TRY_MODE) there is no console: the editor's
+# terminal is the shell. So no shell on the console, and setup writes to the journal instead of the console.
+if [ "$SK_TRY_MODE" = codespace ]; then
+  rm -f /etc/systemd/system/multi-user.target.wants/sk-shell.service
+  mkdir -p /etc/systemd/system/sk-try.service.d
+  printf '[Service]\nStandardOutput=journal\nStandardError=journal\n' > /etc/systemd/system/sk-try.service.d/codespace.conf
+  touch /etc/sk-try-codespace
+fi
 exec /sbin/init "$@"

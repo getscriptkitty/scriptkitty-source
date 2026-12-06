@@ -3,8 +3,10 @@
 # Run:    see README.md (the run line, and what its flags let the box do)
 FROM debian:trixie-slim
 ENV container=docker LANG=C.UTF-8
+# EXTRA_PKGS: empty for the plain box; .devcontainer/devcontainer.json adds what a codespace's editor needs.
+ARG EXTRA_PKGS=""
 RUN apt-get update \
- && apt-get install -y --no-install-recommends systemd systemd-sysv python3 e2fsprogs mount util-linux procps ca-certificates \
+ && apt-get install -y --no-install-recommends systemd systemd-sysv python3 e2fsprogs mount util-linux procps ca-certificates $EXTRA_PKGS \
  && rm -rf /var/lib/apt/lists/* \
  && find /etc/systemd/system /lib/systemd/system -path '*.wants/*' \( -name 'systemd-tmpfiles-*' -o -name 'getty*' -o -name 'systemd-logind*' -o -name 'apt-*' -o -name 'e2scrub*' -o -name 'fstrim*' -o -name 'dpkg-*' \) -delete
 # ScriptKitty itself: the public source at SK_REF, unpacked untouched; install.sh runs from it at first boot.

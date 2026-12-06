@@ -29,6 +29,11 @@
 <p><strong>If you use Claude Code or another AI agent that keeps a growing session log:</strong> the release from 3 Dec keeps a whole copy of that log each time it grows, which can fill a disk in hours. Right after installing, run <code>sudo sk forget ~/.claude/projects</code> (and the same for any folder with a log that grows all day). A fix is being made; <a href="limits.html">limits</a> has the details.</p>
 </div>
 </div></section>
+<section class="row"><div class="rh"><h2>Try it first</h2></div><div class="rb">
+<p>Nothing to install: a throwaway box with ScriptKitty running over a sample project. A pretend agent deletes three folders and rewrites a file, and <code>sk back 2m</code> puts them back.</p>
+<div class="cta"><a href="https://codespaces.new/getscriptkitty/scriptkitty-source?quickstart=1">Open in GitHub Codespaces →</a></div>
+<p>It runs on GitHub's machines, not yours, and uses the free Codespaces hours of your own GitHub account.</p>
+</div></section>
 <section class="row"><div class="rh"><h2>Windows</h2></div><div class="rb">
 <p><span class="tag t-test">In testing</span> The Setup program has been run, as described here, on Windows 11 in a test machine, not yet on a person's own PC. It needs 64-bit Windows. Setup 0.2.728, a test build, has also run without its screens on Windows 10 22H2 in a test machine. There 200 of 200 files came back in a race test, 100 of 100 renames over a file worked, and 60 of 60 writes to a file another program held went through once it let go. The screens below were seen on Windows 11.</p>
 <p>The Setup file is not signed yet, because a signing certificate costs money and we have not bought one. That is why Windows stops it twice before it starts. Both stops are expected. This is what they say and what to click.</p>

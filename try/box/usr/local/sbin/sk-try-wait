@@ -1,0 +1,10 @@
+#!/bin/sh
+# Codespace only: wait (up to 120 s) until ~/shop is on its own disk and ScriptKitty answers, then say so.
+i=0
+while [ $i -lt 120 ]; do
+  if mountpoint -q /root/shop && sk status >/dev/null 2>&1; then echo "try box ready: ScriptKitty is running over /root/shop"; exit 0; fi
+  if systemctl is-failed -q sk-try.service 2>/dev/null; then break; fi
+  sleep 1; i=$((i+1))
+done
+echo "try box: setup did not finish. What it said:"; journalctl -b -u sk-try -u scriptkitty --no-pager -o cat | tail -15
+exit 0

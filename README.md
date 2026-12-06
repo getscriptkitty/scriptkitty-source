@@ -21,6 +21,9 @@ docker run --rm -it --network none --cap-add SYS_ADMIN --cap-add DAC_READ_SEARCH
 
 The flags give ScriptKitty's service inside the box root-level powers over this computer for as long as the box runs, and no folder of yours is mounted in it.
 
+**Or try the same box with nothing installed:** [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/getscriptkitty/scriptkitty-source?quickstart=1)
+It runs on GitHub's machines, not yours, and uses the free Codespaces hours of your own GitHub account. Open a terminal in it and follow the two steps it prints.
+
 In testing: [what it can't undo yet](https://sk.scriptkitty.info/limits).
 
 ---

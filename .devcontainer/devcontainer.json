@@ -1,0 +1,49 @@
+// Try ScriptKitty in a GitHub codespace: the same throwaway box as try/ (try/README.md), on GitHub's machine.
+// Open it: https://codespaces.new/getscriptkitty/scriptkitty-source?quickstart=1
+{
+  "name": "ScriptKitty try box",
+  "build": {
+    "context": "../try",
+    "dockerfile": "../try/Dockerfile",
+    // The codespace's editor runs its own server in the box; it needs the C++ runtime. The plain try box does not.
+    "args": { "EXTRA_PKGS": "libstdc++6" }
+  },
+  // Keep the box's own start (sk-try-init, then systemd), as `docker run sk-try` does.
+  "overrideCommand": false,
+  // Tells sk-try-init there is no console: no shell on it, the editor's terminal is the shell.
+  "containerEnv": { "SK_TRY_MODE": "codespace" },
+  // The same powers as the docker run line in try/README.md, and nothing more. Not --privileged.
+  // No --network none here: the editor reaches the box over the network.
+  "runArgs": [
+    "--cap-add=SYS_ADMIN",
+    "--cap-add=DAC_READ_SEARCH",
+    "--security-opt=apparmor=unconfined",
+    "--device=/dev/loop-control",
+    "--device-cgroup-rule=b 7:* rwm"
+  ],
+  "remoteUser": "root",
+  "containerUser": "root",
+  // Do not run the box's login script just to read its environment.
+  "userEnvProbe": "none",
+  // Open the editor only after ~/shop has its disk and ScriptKitty is running (or the box says why not).
+  "postStartCommand": "/usr/local/sbin/sk-try-wait",
+  "waitFor": "postStartCommand",
+  "hostRequirements": { "cpus": 2 },
+  "customizations": {
+    "codespaces": { "openFiles": ["try/CODESPACE.md"] },
+    "vscode": {
+      "settings": {
+        // The terminal is a login shell in ~/shop without the box's powers, like sk-shell.service in the docker box:
+        // only ScriptKitty's own service holds SYS_ADMIN and DAC_READ_SEARCH.
+        "terminal.integrated.profiles.linux": {
+          "try box": {
+            "path": "/usr/bin/setpriv",
+            "args": ["--bounding-set=-sys_admin,-dac_read_search,-mknod,-sys_module,-sys_rawio", "--no-new-privs", "/bin/bash", "--login"]
+          }
+        },
+        "terminal.integrated.defaultProfile.linux": "try box",
+        "terminal.integrated.cwd": "/root/shop"
+      }
+    }
+  }
+}
