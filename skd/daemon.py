@@ -10479,6 +10479,18 @@ PIN_LINE = 1 << PIN_SHIFT
 DIDX = DiaryIndex()
 
 
+def sorted_in_steps(base, add, step=5000):
+    """sorted(base + add), for a base already in order, without one sort over all of it: a single sort holds the
+    global lock until it ends, and over the first walk's few hundred thousand keys that was the events thread's
+    longest wait (status-fast gate, 6 Dec: main_gap 0.137 s on the Pi).  Sorted a step at a time and merged, the
+    lock is let go of all along (a test machine, 300,000 keys: one sort 0.40 s with a 0.405 s wait; in steps of
+    5,000 0.46 s with a 0.004 s wait)."""
+    parts = [sorted(add[i:i + step]) for i in range(0, len(add), step)]
+    if base:
+        parts.append(base)
+    return list(heapq.merge(*parts))
+
+
 class LowSum:
     """low_view's walk over the diary index for one nearly-full disk, kept between calls and moved by what changed
     since.  Measured 6 Dec (tests/dblines/check-status-fast-linux.py, 600,000 lines): with the walk made again at
@@ -10593,7 +10605,7 @@ class LowSum:
         n, b, p, dl, uid, pin = rec
         f = self.files.get(p)
         if f is None:
-            f = self.files[p] = [0, 0, 0, collections.Counter(), {}, set(), None]
+            f = self.files[p] = [0, 0, 0, collections.Counter(), None, set(), None]
         f[0] += sign * b
         f[1] += sign
         self.held += sign * b
@@ -10603,6 +10615,8 @@ class LowSum:
         if sign > 0:
             f[3][uid] += 1                     # whose it is: read from the kept copy itself
             f[5].add(n)
+            if pin and f[4] is None:
+                f[4] = {}                      # a file's bookmarks: made only once one of its lines has one
             if pin:
                 f[4][n] = pin
         else:
@@ -10610,7 +10624,8 @@ class LowSum:
             if f[3][uid] <= 0:
                 del f[3][uid]
             f[5].discard(n)
-            f[4].pop(n, None)
+            if f[4]:
+                f[4].pop(n, None)
         touched.add(p)
 
     def _apply(self, touched):
@@ -10621,7 +10636,8 @@ class LowSum:
             if f is None:
                 continue
             old = f[6]
-            new = (f[0], frozenset(f[3]), min(f[5])) if f[1] > 0 else None
+            # owners as a sorted tuple, not a frozenset: 48 bytes for one owner instead of 216, once per file
+            new = (f[0], tuple(sorted(f[3])), min(f[5])) if f[1] > 0 else None
             if new is None and old is None:
                 del self.files[p]
                 continue
@@ -10664,7 +10680,7 @@ class LowSum:
                 del self.dirs[d]
         if len(rm) + len(add) > 2000:          # the first walk, or much moved: sort once
             drop = set(rm)
-            self.order = sorted([k for k in self.order if k not in drop] + add)
+            self.order = sorted_in_steps([k for k in self.order if k not in drop], add)
         else:
             for k in rm:
                 i = bisect.bisect_left(self.order, k)
