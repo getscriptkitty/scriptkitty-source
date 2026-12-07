@@ -21,7 +21,7 @@ whose skd/cli.py predates this, for the old-client row; skipped when not given).
 CONTROL: main a294013 as REPO fails fresh_no_red, fresh_rc0, fresh_line, fresh_line_under_head, places_one_line,
 verbose_flag, preview_line, json_row, lost_and_line and age_words (it prints the red "(anything older)" row and the
 paragraph naming every place, exit 1), and passes the other 6: tests/first-words-control-20261205.txt."""
-import argparse, atexit, contextlib, importlib.util, io, json, os, re, shutil, sys, tempfile, time
+import argparse, atexit, contextlib, errno, importlib.util, io, json, os, re, shutil, sys, tempfile, time
 
 R = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OLD = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -60,7 +60,50 @@ if W is None:
     print("FAIL scratch: no writable folder outside the churn folders (set SK_ROW_SCRATCH)")
     sys.exit(1)
 print("info scratch=%s" % W)
-atexit.register(shutil.rmtree, W, True)
+
+
+def drop_scratch():
+    """Remove the scratch folder.  First close what this row still holds open inside it (the journal file, the stand-in
+    disk's two folder handles); then rmtree up to 5 times, 0.2 s apart, and on each try that leaves the folder say what
+    it still held and the first error; last, rmdir it and say why not when that fails."""
+    fds = []
+    st = getattr(daemon, "S", None)
+    if st is not None:
+        fds.append(getattr(st, "jfd", None))
+    fs = globals().get("FS")
+    if fs is not None:
+        fds += [getattr(fs, "sfd", None), getattr(fs, "mfd", None)]
+    for fd in fds:
+        if isinstance(fd, int) and fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+    errs = []
+
+    def note(fn, path, exc):
+        ex = exc[1] if isinstance(exc, tuple) else exc
+        errs.append("%s %s %s" % (getattr(fn, "__name__", fn), path, errno.errorcode.get(getattr(ex, "errno", None), ex)))
+
+    kw = {"onexc": note} if sys.version_info >= (3, 12) else {"onerror": note}
+    for i in range(5):
+        shutil.rmtree(W, **kw)
+        if not os.path.lexists(W):
+            return
+        try:
+            held = sorted(os.listdir(W))
+        except OSError as ex:
+            held = ["<listdir %s>" % errno.errorcode.get(ex.errno, ex.errno)]
+        print("info scratch_retry=%d held=%s first_err=%s" % (i + 1, held[:8], errs[:1]), flush=True)
+        del errs[:]
+        time.sleep(0.2)
+    try:
+        os.rmdir(W)
+    except OSError as ex:
+        print("info scratch_left=%s %s" % (W, errno.errorcode.get(ex.errno, ex.errno)), flush=True)
+
+
+atexit.register(drop_scratch)
 open(W + "/.disposable", "w").close()
 JPATH = W + "/journal.jsonl"
 MNT = W + "/disk"
