@@ -190,31 +190,26 @@ try:
     else:
         check("b6_backstop: with the mount table hidden from the walk, the count, the top's place and the paths hold",
               False, "no mounts_under here")
-    # b8: the child that reads the folders under the mounts hangs on a lock another thread held at the fork (as the
-    # events or statesave thread may); the walk still ends, counts the same, and leaves the mount point unlearned.
-    import threading, time
+    # b8: the helper that reads the folders under the mounts hangs (as one stuck on an open might); the walk
+    # still ends, counts the same, and leaves the mount point unlearned.
+    import time
     if hasattr(X, "COVERED_WAIT"):
-        kw, held, taken, release = X.COVERED_WAIT, threading.Lock(), threading.Event(), threading.Event()
+        kw = X.COVERED_WAIT
         X.COVERED_WAIT, X._covered_stuck_until = 1.0, 0.0
-        th = threading.Thread(target=lambda: (held.acquire(), taken.set(), release.wait(), held.release()), daemon=True)
-        th.start()
-        taken.wait()
-        X._covered_child_hook = lambda: held.acquire()
+        X._covered_child_hook = "import time\ntime.sleep(3600)\n"
         try:
             t0 = time.monotonic()
             n8, peak8, S8, th8 = walk()
             took8 = time.monotonic() - t0
         finally:
             X._covered_child_hook, X.COVERED_WAIT, X._covered_stuck_until = None, kw, 0.0
-            release.set()
-            th.join()
         bad8 = [p for p in places(S8) if p is None or p.startswith(VIEW + "/")]
         try:
             os.waitpid(-1, os.WNOHANG)
             left8 = True
         except ChildProcessError:
             left8 = False
-        check("b8_stuck_child: a child hung on a lock held at the fork, the walk ends, counts the same, mnt/view unlearned",
+        check("b8_stuck_child: a hung child, the walk ends, counts the same, mnt/view unlearned",
               n8 == n0 and took8 < 1.0 + 30 and S8.stats.get("mount_points_unlearned", 0) >= 1 and not bad8
               and not left8, "count %d (no bind %d), %.1f s, unlearned %d, %d bad paths, child left %s"
               % (n8, n0, took8, S8.stats.get("mount_points_unlearned", 0), len(bad8), left8))

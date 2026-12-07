@@ -3,7 +3,8 @@
 Everything OS-specific lives here so the same daemon logic can sit on another OS's facility later
 (see DESIGN.md, port map). Nothing in this file reads command text or talks to a model.
 """
-import bisect, ctypes, errno, fcntl, json, math, os, re, select, struct, threading
+import bisect, ctypes, errno, fcntl, json, math, os, pickle, re, select, struct, subprocess, sys, threading, time
+import stat as _st
 
 libc = ctypes.CDLL(None, use_errno=True)
 
@@ -1486,77 +1487,84 @@ def umount(path, fd=None):
 
 CLONE_NEWNS, MS_REC, MS_PRIVATE = 0x00020000, 16384, 1 << 18
 
-# covered_dirs' child is forked from a process with other threads (events, statesave) running.  A lock one of them
-# held at the fork is held forever in the child's copy, so a child can hang where it touches one (the allocator,
-# the import lock, a logging or ctypes lock).  The parent never waits on it unbounded: after COVERED_WAIT seconds
-# it kills the child by pid, reaps it, and answers {} (the walk then counts the names in mount_points_unlearned).
-# After a hang it answers {} at once for COVERED_BACKOFF seconds, so a folder-move scan that asks again does not
-# wait again each time.
+# covered_dirs reads the folders under mount points in a helper process of its own: a fresh Python started from
+# this one's interpreter (subprocess: the new program replaces the copy at once), never a fork of this process that
+# keeps running.  A forked copy of a large service shares its memory only until the service touches its objects
+# again (every reference count is a write), and then each touched page is copied: measured, a 771 MB process and
+# its fork ended at 754 + 753 MB.  The helper is single-threaded and starts small, so it can make the mount
+# namespace (unshare(CLONE_NEWNS) is refused to a process with other threads) without counting twice.
+# The paths go in on its command line, the answer comes back on its standard output (pickle, protocol below).
+# The parent never waits on it unbounded: after COVERED_WAIT seconds it kills the helper, reaps it, and answers {}
+# (the walk then counts the names in mount_points_unlearned).  After a hang it answers {} at once for
+# COVERED_BACKOFF seconds, so a folder-move scan that asks again does not wait again each time.
 COVERED_WAIT = 10.0
 COVERED_BACKOFF = 300.0
+COVERED_PROTO = 4
 _covered_stuck_until = 0.0
-_covered_child_hook = None          # checks only: runs first in the child (a row makes it hang on a held lock)
+_covered_child_hook = None          # checks only: Python source text the helper runs first (a row makes it hang)
+_COVERED_HELPER = ("import sys\n"
+                   "sys.path.insert(0, sys.argv[1])\n"
+                   "import sysx\n"
+                   "sysx._covered_child(sys.argv[2], sys.argv[3:])\n")
 
 
-def covered_dirs(paths):
+def _covered_child(hook, paths):
+    """The helper's side of covered_dirs: run the hook (if any), make a private mount namespace, take the mounts at
+    paths off, and write [(index, handle, os.stat_result, {xattr name: value})] for the folders to fd 1."""
+    if hook:
+        exec(hook, {"__name__": "covered_hook"})
+    out = []
+    if libc.unshare(CLONE_NEWNS) == 0 and libc.mount(b"none", b"/", None, MS_REC | MS_PRIVATE, None) == 0:
+        for p in paths:
+            bp = os.fsencode(p)
+            for _ in range(64):                  # mounted there more than once: each comes off in turn
+                if libc.umount2(bp, MNT_DETACH | UMOUNT_NOFOLLOW) != 0:
+                    break
+        for i, p in enumerate(paths):
+            try:
+                st = os.lstat(p)
+                if not _st.S_ISDIR(st.st_mode):
+                    continue
+                xa = {}
+                try:
+                    for a in os.listxattr(p, follow_symlinks=False):
+                        xa[a] = os.getxattr(p, a, follow_symlinks=False)
+                except OSError:
+                    pass
+                out.append((i, handle_of(path=p), st, xa))
+            except OSError:
+                pass
+    data = memoryview(pickle.dumps(out, protocol=COVERED_PROTO))
+    while data:
+        data = data[os.write(1, data):]
+
+
+def covered_dirs(paths, friends=None):
     """The folder each mount point in paths covers -> {path: (handle, os.stat_result, {xattr name: value})}, for
     folders only.  While a mount sits on it, a folder's path and its handle both lead to the mount's top, so it is
-    read in a child process with a mount namespace of its own (made private first, so nothing it does reaches this
+    read in a helper process with a mount namespace of its own (made private first, so nothing it does reaches this
     one), where the mounts are taken off.  This process's mounts are never touched.  {} where no namespace can be
-    made (not root, or not allowed here), or where the child gave no answer in COVERED_WAIT seconds (it is killed):
-    the caller then learns nothing about these folders."""
+    made (not root, or not allowed here), or where the helper gave no answer in COVERED_WAIT seconds (it is killed):
+    the caller then learns nothing about these folders.  friends: a set the helper's pid is in while it runs (the
+    service answers its opens at once)."""
     global _covered_stuck_until
-    import pickle
-    import signal
-    import stat as _st
-    import time
     paths = sorted(set(paths), key=len)          # outer mounts first: taking one off takes off what is inside it
     if not paths:
         return {}
     if time.monotonic() < _covered_stuck_until:
         return {}
     hook = _covered_child_hook
-    r, w = os.pipe()
+    argv = [os.fsencode(sys.executable or "/usr/bin/python3"), b"-I", b"-S", b"-B", b"-c", _COVERED_HELPER.encode(),
+            os.fsencode(os.path.dirname(os.path.abspath(__file__))), (hook or "").encode()]
+    argv += [os.fsencode(p) for p in paths]
     try:
-        pid = os.fork()
-    except OSError:
-        os.close(r)
-        os.close(w)
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                cwd="/", close_fds=True)
+    except (OSError, ValueError, subprocess.SubprocessError):
         return {}
-    if pid == 0:
-        code = 1
-        try:
-            os.close(r)
-            if hook is not None:
-                hook()
-            out = {}
-            if libc.unshare(CLONE_NEWNS) == 0 and libc.mount(b"none", b"/", None, MS_REC | MS_PRIVATE, None) == 0:
-                for p in paths:
-                    bp = os.fsencode(p)
-                    for _ in range(64):                  # mounted there more than once: each comes off in turn
-                        if libc.umount2(bp, MNT_DETACH | UMOUNT_NOFOLLOW) != 0:
-                            break
-                for p in paths:
-                    try:
-                        st = os.lstat(p)
-                        if not _st.S_ISDIR(st.st_mode):
-                            continue
-                        xa = {}
-                        try:
-                            for a in os.listxattr(p, follow_symlinks=False):
-                                xa[a] = os.getxattr(p, a, follow_symlinks=False)
-                        except OSError:
-                            pass
-                        out[p] = (handle_of(path=p), st, xa)
-                    except OSError:
-                        pass
-            data = memoryview(pickle.dumps(out))
-            while data:
-                data = data[os.write(w, data):]
-            code = 0
-        finally:
-            os._exit(code)
-    os.close(w)
+    if friends is not None:
+        friends.add(proc.pid)
+    r = proc.stdout.fileno()
     got, done = [], False
     end = time.monotonic() + COVERED_WAIT
     try:
@@ -1565,27 +1573,30 @@ def covered_dirs(paths):
         while True:
             left = end - time.monotonic()
             if left <= 0 or not pl.poll(max(1, int(left * 1000))):
-                break                            # no answer in time: the child is stuck (or very slow)
+                break                            # no answer in time: the helper is stuck (or very slow)
             b = os.read(r, 1 << 16)
             if not b:
                 done = True
                 break
             got.append(b)
     finally:
-        os.close(r)
+        proc.stdout.close()
         if not done:
             try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
+                proc.kill()
+            except OSError:
                 pass
         try:
-            os.waitpid(pid, 0)                   # after SIGKILL this returns at once: the child cannot block it
+            proc.wait()                          # after SIGKILL this returns at once: the helper cannot block it
         except ChildProcessError:
             pass
+        if friends is not None:
+            friends.discard(proc.pid)
     if not done:
         _covered_stuck_until = time.monotonic() + COVERED_BACKOFF
         return {}
     try:
-        return pickle.loads(b"".join(got)) if got else {}
+        rows = pickle.loads(b"".join(got)) if got else []
+        return {paths[i]: (h, st, xa) for i, h, st, xa in rows}
     except Exception:
         return {}

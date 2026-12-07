@@ -5502,11 +5502,11 @@ def scan_dir(fs, top, top_hk):
                         # (mounts_under), and the walk does not go in.  The mount point is still a real folder of
                         # its parent (an rm -r of the parent after an umount must be undoable), but its path and
                         # its handle both lead to the mount's top, so the folder underneath is read in a namespace
-                        # of a child process with the mounts taken off (X.covered_dirs).  Where that cannot be done,
+                        # of a helper process with the mounts taken off (X.covered_dirs).  Where that cannot be done,
                         # its name is not learned (counted), rather than learned under the mount's top.
                         S.stats["mounts_skipped"] += 1
                         if covered is None:
-                            covered = X.covered_dirs(mpts)
+                            covered = X.covered_dirs(mpts, FRIENDS)       # its opens are answered at once
                         under = covered.get(child)
                         if under is None:
                             S.stats["mount_points_unlearned"] += 1
