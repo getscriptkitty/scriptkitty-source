@@ -9666,23 +9666,13 @@ def groups(entries):
     return out
 
 
-class DiarySnap:
-    """The diary as it was when this was made, gone through more than once without being held.  sk and sk status
-    ask for the latest lines (request "list"); that read the whole diary as one list and kept every line in its
-    group: 300,000 lines (81 MB, a go-back of 100,000 files after their rm -rf) took 460 MB more at every call
-    (measured on the lanes CT, 6 Dec; on a real PC one sk took the service from 0.84 to 1.57 GB).  The file is opened
-    once and read only up to the size it had then, so each pass sees the same lines even while new ones are written
-    (a diary written again by expire is a new file: this one still reads the old)."""
-    def __init__(self):
-        self.f, self.size, self.ents = None, 0, None
-        if read_journal is not _READ_JOURNAL:
-            self.ents = read_journal()         # a test put its own diary in place
-            return
-        try:
-            self.f = open(S.fss[0].root + "/journal.jsonl", "rb")
-            self.size = os.fstat(self.f.fileno()).st_size
-        except (OSError, IndexError):
-            self.f = None
+class GroupRead:
+    """Lines of the diary read where they are, from the places the diary index kept for each group (DIDX.goffs):
+    request "list" and "show" read only the lines of the groups they answer with, not the whole diary.  Before 7 Dec
+    each call read the whole diary twice: after a go-back of about 100,000 files, with a diary of 1.15 M lines
+    (267 MB), a plain sk took 7.8 to 8.2 s at a full core on a real PC (7 Dec)."""
+    def __init__(self, f, ents):
+        self.f, self.ents = f, ents
 
     def __enter__(self):
         return self
@@ -9691,28 +9681,43 @@ class DiarySnap:
         if self.f is not None:
             self.f.close()
 
-    def raw(self):
-        """(number of the line in the file, the line as written) for each line."""
+    def lines(self, offs):
+        """The lines at the places in offs, parsed (a test's own diary: its own lines, not copies)."""
         if self.ents is not None:
-            yield from enumerate(self.ents)
+            for i in offs:
+                yield self.ents[i]
             return
-        if self.f is None:
+        f = self.f
+        if f is None:
             return
-        self.f.seek(0)
-        pos = 0
-        for i, line in enumerate(self.f):
-            pos += len(line)
-            if pos > self.size:
-                break                          # written after the snapshot was taken
-            yield i, line
-
-    def load(self, raw):
-        if self.ents is not None:
-            return raw
-        try:
-            return json.loads(raw)
-        except ValueError:
-            return None
+        i, n = 0, len(offs)
+        while i < n:
+            # a run of lines near each other (a group's lines mostly follow one another): one read, one parse
+            j = i + 1
+            while j < n and j - i < 4096 and offs[j] - offs[j - 1] < 65536:
+                j += 1
+            start = offs[i]
+            f.seek(start)
+            buf = f.read(offs[j - 1] - start) + f.readline()
+            parts = []
+            for k in range(i, j):
+                pos = offs[k] - start
+                end = buf.find(b"\n", pos)
+                parts.append(buf[pos:] if end < 0 else buf[pos:end])
+            del buf
+            try:
+                got = json.loads(b"[" + b",".join(parts) + b"]")
+            except ValueError:
+                got = []
+                for x in parts:                # one line that does not read: the others still do
+                    try:
+                        got.append(json.loads(x))
+                    except ValueError:
+                        pass
+            del parts
+            yield from got
+            del got
+            i = j
 
 
 def destroys(e):
@@ -9722,38 +9727,8 @@ def destroys(e):
                 or (e["op"] == "adapter" and e.get("destructive")))
 
 
-def diary_groups(snap):
-    """groups()'s pass over a DiarySnap, keeping no line: -> (the groups in the order made, each with no lines,
-    {group id: how many lines}, {group id: its last line's number}, the ids of the groups with a line that takes
-    something away, the go-back closing lines, the group id of each line of the file (-1: in none))."""
-    order, count, last, maybe, undos = [], {}, {}, set(), []
-    which = array.array("q")
-    cur = [-1]
-
-    def lines():
-        for i, raw in snap.raw():
-            which.append(-1)
-            e = snap.load(raw)
-            if e is None:
-                continue
-            if e["op"] == "undo":
-                undos.append(e)
-            cur[0] = i
-            yield e
-    for g, e in _grouping(lines(), False):
-        gid = g["id"]
-        which[cur[0]] = gid                    # _grouping answers each line before it reads the next
-        if gid not in count:
-            count[gid] = 0
-            order.append(g)
-        count[gid] += 1
-        last[gid] = max(last.get(gid, e["n"]), e["n"])
-        if gid not in maybe and destroys(e):
-            maybe.add(gid)
-    return order, count, last, maybe, undos, which
-
-
 LIST_UNREAD = ("obj", "mt", "ct", "pm", "x", "lo", "stale", "nv", "w", "u", "t", "off", "ghost")
+LIST_UNREAD_SET = frozenset(LIST_UNREAD)
 
 
 def slim_line(e):
@@ -9761,79 +9736,101 @@ def slim_line(e):
     cloud_view, attr_dir): the fields in LIST_UNREAD go, and meta keeps its first two (owner_of reads meta[1]).  A
     delete line goes from about 1.8 KB to 1.2 KB once read.  A field summarize() starts to read must leave
     LIST_UNREAD."""
-    for k in LIST_UNREAD:
-        e.pop(k, None)
+    for k in LIST_UNREAD_SET.intersection(e):
+        del e[k]
     m_ = e.get("meta")
     if isinstance(m_, list) and len(m_) > 2:
         e["meta"] = m_[:2]
     return e
 
 
-def group_lines(snap, which, count, want, done, slim=False):
-    """The second pass: the lines of the groups in want only, each group handed to done(group id, its lines) as
-    soon as its last line is read, so only the groups still being read are held.  slim: each line cut by
-    slim_line (for summarize only)."""
-    held = {}
-    if not want:
-        return
-    for i, raw in snap.raw():
-        gid = which[i] if i < len(which) else -1
-        if gid not in want:
-            continue
-        e = snap.load(raw)
-        if e is None:
-            continue
-        if slim:
-            e = slim_line(dict(e) if snap.ents is not None else e)   # a test's own diary is not changed
-        lst = held.setdefault(gid, [])
-        lst.append(e)
-        if len(lst) == count[gid]:
-            done(gid, held.pop(gid))
+class GcPause:
+    """The cyclic collector stays off while a request builds and drops one group's lines (a go-back's 100,000 are as
+    many dicts, freed by their counts when the group is summarized, never by the collector).  Left on, the dicts
+    alive in the middle of the call each time a collection runs make it look at them, and every few such passes one
+    goes over every object the service holds (the diary index's groups too: the startup freeze does not cover them),
+    holding the global lock: 1 to 2 full passes of about 0.1 s each in every `sk` after a go-back of 100,000 files
+    (1,000,000-line diary, 7 Dec).  Counted, so two requests at once leave it off until both are done; it is turned
+    back on only if it was on when the first came in."""
+    lock = threading.Lock()
+    n = 0
+    was_on = False
+
+    def __enter__(self):
+        with GcPause.lock:
+            if GcPause.n == 0:
+                GcPause.was_on = gc.isenabled()
+                gc.disable()
+            GcPause.n += 1
+        return self
+
+    def __exit__(self, *_a):
+        with GcPause.lock:
+            GcPause.n -= 1
+            if GcPause.n == 0 and GcPause.was_on:
+                gc.enable()
+        return False
 
 
-def list_view(snap, uid, gids, since, every, limit):
-    """request "list": the groups, newest last, as groups() and summarize() make them, from two passes over the
-    diary instead of the diary held in full.  A group that cannot be in the answer is never read again: one before
-    since, one the caller may not see, and unless every is asked one of ScriptKitty's own go-backs or one with no
-    line that takes something away (summarize would call it not destructive).  -> (the rows, the database groups
-    counted and not named)."""
-    order, count, last, maybe, undos, which = diary_groups(snap)
-    want, db_hidden = {}, 0
-    for g in order:
-        if g["t1"] < since:
-            continue
-        u = goback_after(g["key"], last[g["id"]], undos)   # a go-back's own line belongs to whoever asked for it
-        if g["key"] and g["key"][0] == "db" and uid != 0:
-            db_hidden += 1                     # a database change is root's: counted, never named, for anybody else
-            continue
-        if not (uid == 0 or mine(g, uid) or (u is not None and u.get("by") == uid)):
-            continue
-        if not every and (g["id"] not in maybe or (g["key"] is not None and g["key"][0] == "sk")):
-            continue
-        want[g["id"]] = (g, u)
+def list_view(uid, gids, since, every, limit):
+    """request "list": the groups, newest last, as groups() and summarize() make them, from the diary index's
+    grouping (DIDX keeps it current as the diary is written) instead of the diary gone through again.  A group that
+    cannot be in the answer is never read: one before since, one the caller may not see, and unless every is asked
+    one of ScriptKitty's own go-backs or one with no line that takes something away (summarize would call it not
+    destructive).  The rest are read and summarized newest first until limit are in the answer (the answer is the
+    newest limit in time order, so an older one could not be in it).  -> (the rows, the database groups counted and
+    not named)."""
+    want, db_hidden = [], 0
+    with DIDX.lock:
+        rd = DIDX.group_read()
+        undos = DIDX.gundos
+        for g in DIDX.gorder:
+            if g["t1"] < since:
+                continue
+            gid = g["id"]
+            u = goback_after(g["key"], DIDX.glast[gid], undos)   # a go-back's own line belongs to whoever asked for it
+            if g["key"] and g["key"][0] == "db" and uid != 0:
+                db_hidden += 1                 # a database change is root's: counted, never named, for anybody else
+                continue
+            if not (uid == 0 or mine(g, uid) or (u is not None and u.get("by") == uid)):
+                continue
+            if not every and (gid not in DIDX.gmaybe or (g["key"] is not None and g["key"][0] == "sk")):
+                continue
+            offs = DIDX.goffs[gid]
+            want.append((dict(g, ws=list(g["ws"])), u, offs, len(offs)))   # as they are now: lines read later add nothing
+    want.sort(key=lambda w: (w[0]["t0"], w[0]["id"]))
     gs = []
-
-    def done(gid, ents):
-        g, u = want[gid]
-        s_ = summarize(dict(g, e=ents), (uid, gids))
-        if u is not None and u.get("before"):
-            s_["before_mark"] = u["before"]    # `back` to this bookmark takes that go-back back
-        if every or (s_["destructive"] and not s_["by_sk"]):
-            gs.append(s_)
-    group_lines(snap, which, count, want, done, slim=True)
-    gs.sort(key=lambda g: (g["t0"], g["id"]))      # time order: a database line is written when it is read, so its number can come late
+    with rd, GcPause():
+        for g, u, offs, k in reversed(want):
+            if 0 < limit <= len(gs):
+                break
+            ents = [slim_line(dict(e) if rd.ents is not None else e) for e in rd.lines(offs[:k])]   # a test's own diary is not changed
+            s_ = summarize(dict(g, e=ents), (uid, gids))
+            del ents
+            if u is not None and u.get("before"):
+                s_["before_mark"] = u["before"]    # `back` to this bookmark takes that go-back back
+            if every or (s_["destructive"] and not s_["by_sk"]):
+                gs.append(s_)
+    gs.reverse()                               # time order: a database line is written when it is read, so its number can come late
     return gs[-limit:], db_hidden
 
 
-def one_group(snap, gid):
+def one_group(gid):
     """request "show": (the group numbered gid with its lines, its go-back closing line), or (None, None)."""
-    order, count, last, maybe, undos, which = diary_groups(snap)
-    g = next((g for g in order if g["id"] == gid), None)
-    if g is None:
-        return None, None
-    got = []
-    group_lines(snap, which, count, {gid: g}, lambda _, ents: got.extend(ents))
-    return dict(g, e=got), goback_after(g["key"], last[gid], undos)
+    with DIDX.lock:
+        rd = DIDX.group_read()
+        try:
+            g = DIDX.gby.get(gid)
+        except TypeError:
+            g = None                           # an id that cannot be a group's
+        if g is None:
+            rd.__exit__()
+            return None, None
+        gid = g["id"]
+        offs = DIDX.goffs[gid]
+        g, offs, u = dict(g, ws=list(g["ws"])), offs[:len(offs)], goback_after(g["key"], DIDX.glast[gid], DIDX.gundos)
+    with rd, GcPause():
+        return dict(g, e=list(rd.lines(offs))), u
 
 
 def group_ids(want):
@@ -9853,59 +9850,73 @@ def group_ids(want):
     return out
 
 
-def _grouping(entries, keep):
-    """groups()'s one pass.  keep: each group keeps its lines (g["e"]) and the pass yields (group, new) per line; else
-    it yields (group, line) and keeps nothing."""
-    open_, last = {}, None
-    for e in entries:
+class Grouper:
+    """groups()'s grouping, one line at a time, kept between calls by whoever holds it (the diary index keeps one
+    current, so request "list" does not group the whole diary again at every call).  keep: each group keeps its lines
+    (g["e"])."""
+
+    def __init__(self, keep):
+        self.keep, self.open_, self.last = keep, {}, None
+
+    def feed(self, e):
+        """-> (the group this line is in, whether the line began it), or None for a line in no group."""
         if e["op"] in QUIET_OPS:
-            continue
+            return None
         w = e.get("w")
         rec = WHO.ids.get(w) or {}
         comm = rec.get("comm")
         g = None
         if e["op"] == "adapter" and e.get("kind") == DB_OWN:
-            continue                       # a change our own go-back made in a database: never a line of its own
+            return None                    # a change our own go-back made in a database: never a line of its own
         if e["op"] == "adapter" and e.get("kind") == DB_LINE:
             # one transaction in one database = one line, numbered with the rest; it is not folded into the file
             # lines of the same seconds (and `last` is left as it was, so the next file line is not folded into it)
             key = ("db", e.get("xid"), e.get("db"))
-            g = open_.get(key)
+            g = self.open_.get(key)
             new = g is None
             if new:
                 g = {"id": e["n"], "t0": e["t"], "t1": e["t"], "key": key, "e": [], "ws": []}
-                open_[key] = g
-            if keep:
+                self.open_[key] = g
+            if self.keep:
                 g["e"].append(e)
             g["t0"], g["t1"] = min(g["t0"], e["t"]), max(g["t1"], e["t"])
-            yield (g, new) if keep else (g, e)
-            continue
+            return g, new
         if w == SELF_ID:
             key = ("sk", e.get("u"))
         elif e.get("off"):
             key = ("off",)                 # happened while we were not running: its own group, nobody to name
         elif w is None or rec.get("sid") is None or comm in MEDIATORS:
             key = None
-            if last is not None and abs(e["t"] - last["t1"]) <= 2.0:
-                g = last
+            if self.last is not None and abs(e["t"] - self.last["t1"]) <= 2.0:
+                g = self.last
             else:
                 key = ("m", comm)
         else:
             key = (rec["sid"], rec.get("pgid"))
         new = False
         if g is None:
-            g = open_.get(key)
+            g = self.open_.get(key)
             if g is None or e["t"] - g["t1"] > GAP:
                 g = {"id": e["n"], "t0": e["t"], "t1": e["t"], "key": key, "e": [], "ws": []}
-                open_[key] = g
+                self.open_[key] = g
                 new = True
-        if keep:
+        if self.keep:
             g["e"].append(e)
         g["t0"], g["t1"] = min(g["t0"], e["t"]), max(g["t1"], e["t"])
         if w and w not in g["ws"]:
             g["ws"].append(w)
-        last = g
-        yield (g, new) if keep else (g, e)
+        self.last = g
+        return g, new
+
+
+def _grouping(entries, keep):
+    """groups()'s one pass.  keep: each group keeps its lines (g["e"]) and the pass yields (group, new) per line; else
+    it yields (group, line) and keeps nothing."""
+    gr = Grouper(keep)
+    for e in entries:
+        r = gr.feed(e)
+        if r is not None:
+            yield r if keep else (r[0], e)
 
 
 def owner_of(e):
@@ -10340,6 +10351,16 @@ class DiaryIndex:
         self.thinned = collections.Counter()   # disk -> in-between versions let go to make room (low_view)
         self.offs = {"noroom": [], "thin": [], "swap": []}    # where the lines noroom_map, thin_rows, swap_gone read are
         self.canon = {}                        # one copy of each disk and path string, however many lines name it
+        # request "list"'s grouping (groups() without the lines), kept current as the diary is read (see list_view)
+        self.gr = Grouper(False)
+        self.gorder = []                       # the groups in the order made, each with no lines
+        self.gby = {}                          # group id -> its group
+        self.goffs = {}                        # group id -> where each of its lines starts in the diary (bytes; a
+                                               # test's own diary: the line's place in its list)
+        self.glast = {}                        # group id -> the number of its newest line
+        self.gmaybe = set()                    # ids of the groups with a line that takes something away
+        self.gundos = []                       # the go-back closing lines
+        self.tents = None                      # a test's own diary, as read at the last look
         self._unlook()
 
     def _unlook(self):
@@ -10364,8 +10385,10 @@ class DiaryIndex:
         path, test = self._src()
         if test:
             self._reset()
-            for e in read_journal():
+            self.tents = read_journal()
+            for i, e in enumerate(self.tents):
                 self._take(e, -1)
+                self._group(e, i)
             self.built = True
             return
         if path is None:
@@ -10413,7 +10436,53 @@ class DiaryIndex:
             self._take(e, off)
         except Exception:
             pass                               # one line that does not fit must not hide the lines after it
+        self._group(e, off)
         return True
+
+    def _group(self, e, off):
+        """One line into request "list"'s grouping: the same groups groups() makes, kept as the diary grows."""
+        try:
+            if e["op"] == "undo":
+                self.gundos.append(e)
+            r = self.gr.feed(e)
+            if r is None:
+                return
+            g, new = r
+            gid = g["id"]
+            if new:
+                self.gorder.append(g)
+                self.gby[gid] = g
+                self.goffs[gid] = array.array("q")
+            self.goffs[gid].append(off)
+            n = e["n"]
+            if n > self.glast.get(gid, n - 1):
+                self.glast[gid] = n
+            if gid not in self.gmaybe and destroys(e):
+                self.gmaybe.add(gid)
+        except Exception:
+            pass                               # one line that does not fit must not hide the lines after it
+
+    def group_read(self):
+        """Catch up, and -> a GroupRead over the diary file this index read: the lines at the places in goffs, parsed.
+        Call with self.lock held; the GroupRead may be used after it is let go (the file stays open, so a diary
+        written again since, a new file, is not mixed in)."""
+        path, test = self._src()
+        if test or path is None:
+            self.catch_up()
+            return GroupRead(None, self.tents if test else [])
+        f = None
+        for _ in range(3):
+            self.catch_up()
+            if f is not None:
+                f.close()
+            try:
+                f = open(path, "rb")
+            except OSError:
+                return GroupRead(None, [])
+            st = os.fstat(f.fileno())
+            if self.ino == (st.st_dev, st.st_ino) and st.st_size >= self.off:
+                break                          # the file the index read (else it was written again since: once more)
+        return GroupRead(f, None)
 
     def _take(self, e, off):
         op, n = e["op"], e["n"]
@@ -14098,8 +14167,7 @@ def request(req, uid, gids, note=None):
     if cmd == "list":
         since = req.get("since") or 0
         db_ok = db_lines_sync(uid == 0)             # database changes become lines of the diary first (None: no database kept)
-        with DiarySnap() as snap:
-            gs, db_hidden = list_view(snap, uid, gids, since, bool(req.get("all")), int(req.get("limit") or 30))
+        gs, db_hidden = list_view(uid, gids, since, bool(req.get("all")), int(req.get("limit") or 30))
         out_ = {"ok": True, "groups": gs}
         if db_hidden:
             out_["db_hidden"] = db_hidden
@@ -14107,8 +14175,7 @@ def request(req, uid, gids, note=None):
             out_["db_note"] = "The database changes could not be read just now, so none are listed. Try again in a moment."
         return out_
     if cmd == "show":
-        with DiarySnap() as snap:
-            g, u = one_group(snap, req.get("id"))
+        g, u = one_group(req.get("id"))
         if g is None or (uid != 0 and not mine(g, uid) and not (u is not None and u.get("by") == uid)):
             return {"ok": False, "say": "There is nothing numbered %s in the list." % req.get("id")}
         keys = ("n", "t", "op", "path", "to", "size", "bs", "how", "why", "lost", "stale", "what", "kind", "key", "k",
