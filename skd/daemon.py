@@ -11105,7 +11105,7 @@ _SYNC_THREAD = [None]
 _SYNC_J = [False]                    # the diary asked to be written out too (jsync_later)
 _DROP_LOCK = threading.Lock()
 _DROP_Q = collections.deque()        # (fs, name, bytes): copies relieve() let go of, unlinked on the "drop" thread
-_DROP_ON = set()                     # (store fd, name) asked for and not yet unlinked: never asked twice
+_DROP_ON = {}                        # (store fd, name) -> bytes: asked for and not yet unlinked (the one being unlinked too)
 _DROP_EV = threading.Event()
 _DROP_THREAD = [None]
 
@@ -11203,7 +11203,7 @@ def drop_later(fs, name, nbytes):
         key = (fs.sfd, name)
         if key in _DROP_ON:
             return False
-        _DROP_ON.add(key)
+        _DROP_ON[key] = nbytes
         _DROP_Q.append((fs, name, nbytes))
         fs.dropping = getattr(fs, "dropping", 0) + nbytes
         fs.drop_n = getattr(fs, "drop_n", 0) + 1
@@ -11214,10 +11214,34 @@ def drop_later(fs, name, nbytes):
     return True
 
 
+def _on_way(fs):
+    """The let-go copies on this disk still in obj/: (name, bytes) of each drop asked for whose unlink has not landed."""
+    with _DROP_LOCK:
+        todo = [(n, nb) for (sfd, n), nb in _DROP_ON.items() if sfd == fs.sfd]
+    out = []
+    for n, nb in todo:
+        try:
+            os.stat(n, dir_fd=fs.sfd, follow_symlinks=False)
+        except OSError:
+            continue                           # landed: fs.free() has it now
+        out.append((n, nb))
+    return tuple(sorted(out))
+
+
 def room_soon(fs):
-    """The room on this disk once the unlinks drop_later() was asked for have landed.  They wait behind nothing
-    but each other now, so the bytes counted here are on their way, not parked behind a syncfs."""
-    return fs.free() + getattr(fs, "dropping", 0)
+    """The room on this disk once the unlinks drop_later() was asked for have landed.  A copy counts while it is still
+    in obj/, read before and after fs.free(): when no unlink landed in between, free plus those copies is exact.
+    fs.dropping fell only after the unlink had landed (and after sync_later), so in between the same bytes were
+    counted twice and relieve() could stop one copy short.  Only the events thread asks for drops, and it is the
+    thread that reads this, so no new drop appears between the two looks."""
+    for _ in range(20):
+        a = _on_way(fs)
+        f = fs.free()
+        b = _on_way(fs)
+        if a == b:
+            return f + sum(nb for _, nb in a)
+    log("room_soon: unlinks kept landing while the room was read; counting the larger")
+    return f + sum(nb for _, nb in a)        # never less than there is: letting one too few go is the safe side
 
 
 def drop_wait(fs, timeout=30.0):
@@ -11250,7 +11274,7 @@ def _drop_loop():
         if last:                                 # one syncfs once this disk's queue is through, not one per copy: a
             sync_later(fs)                       # syncfs slows the next unlink in jbd2.  Asked before drop_n falls,
         with _DROP_LOCK:                         # so a drop_wait then a sync_wait always sees it
-            _DROP_ON.discard((fs.sfd, name))
+            _DROP_ON.pop((fs.sfd, name), None)
             fs.dropping = max(0, getattr(fs, "dropping", 0) - nb)
             fs.drop_n = max(0, getattr(fs, "drop_n", 0) - 1)
         if S.held:
