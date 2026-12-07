@@ -270,8 +270,8 @@ def main():
         trees = ([("main " + BASE, ctl)] if ctl else []) + [("this", R)]
         got = {}
         for label, tree in trees:
-            if label == "this" and time.time() - made_at < 65:
-                time.sleep(65 - (time.time() - made_at))   # every copy older than OBJ_SETTLE, as a store mostly is
+            if time.time() - made_at < 65:   # both trees, control too: every copy older than OBJ_SETTLE, as a store
+                time.sleep(65 - (time.time() - made_at))   # mostly is
             J = T + "/j-" + label.split()[0]
             os.makedirs(J + "/packs")
             shutil.copyfile(T + "/journal.jsonl", J + "/journal.jsonl")
