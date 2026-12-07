@@ -21,7 +21,7 @@ whose skd/cli.py predates this, for the old-client row; skipped when not given).
 CONTROL: main a294013 as REPO fails fresh_no_red, fresh_rc0, fresh_line, fresh_line_under_head, places_one_line,
 verbose_flag, preview_line, json_row, lost_and_line and age_words (it prints the red "(anything older)" row and the
 paragraph naming every place, exit 1), and passes the other 6: tests/first-words-control-20261205.txt."""
-import argparse, contextlib, importlib.util, io, json, os, re, sys, tempfile, time
+import argparse, atexit, contextlib, importlib.util, io, json, os, re, shutil, sys, tempfile, time
 
 R = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OLD = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -40,7 +40,28 @@ def check(name, ok, detail=""):
     (NOK.__setitem__(0, NOK[0] + 1) if ok else fails.append(name))
 
 
-W = tempfile.mkdtemp(prefix="firstwords.")
+def scratch():
+    """A scratch folder whose files the client does not count as churn (/tmp/, /var/tmp/, /var/cache/ at the top, or a
+    hidden cache folder): under such a folder c.txt is folded into the caches count and the rows test the path, not the
+    go-back.  The first that is writable and not churn of: SK_ROW_SCRATCH, the tree under test, the working folder, the
+    temp folder."""
+    for base in (os.environ.get("SK_ROW_SCRATCH"), R, os.getcwd(), tempfile.gettempdir()):
+        if not base or cli.is_churn(os.path.abspath(base) + "/firstwords.x/disk/home/c.txt"):
+            continue
+        try:
+            return tempfile.mkdtemp(prefix="firstwords.", dir=base)
+        except OSError:
+            continue
+    return None
+
+
+W = scratch()
+if W is None:
+    print("FAIL scratch: no writable folder outside the churn folders (set SK_ROW_SCRATCH)")
+    sys.exit(1)
+print("info scratch=%s" % W)
+atexit.register(shutil.rmtree, W, True)
+open(W + "/.disposable", "w").close()
 JPATH = W + "/journal.jsonl"
 MNT = W + "/disk"
 os.makedirs(MNT + "/.sk/tmp")

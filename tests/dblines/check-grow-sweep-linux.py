@@ -217,10 +217,24 @@ def goback_preview(p, mark_n):
     return (rows[0].get("sha256") if len(rows) == 1 else None), lines, rows
 
 
+def store_bytes_settled(tries=40):
+    """store_bytes() once it stops moving: st_blocks lags the writes on some file systems (ZFS until its txg syncs),
+    so sync and read again until two reads in a row agree.  -> (bytes, settled)."""
+    last = None
+    for _ in range(tries):
+        os.sync()
+        n = store_bytes()
+        if n == last:
+            return n, True
+        last = n
+        time.sleep(0.5)
+    return last, False
+
+
 # ---- 1. the big log: 200 MB, +16 KiB every 2 s, a bookmark every 20 s, for 5 minutes; a restart half-way
 BASE = MB << 20
 p, fd, hk = start("transcript", BASE)
-cost0 = store_bytes()
+cost0 = store_bytes()                    # printed only: on ZFS it can read near 0 here (st_blocks not yet synced)
 hows, marks, slow = [], [], []
 restarted = rebuilt = None
 for i in range(150):
@@ -240,7 +254,10 @@ for i in range(150):
         marks.append((e["n"], sha_file(p), os.path.getsize(p)))
         slow.append(dt)
 final = os.path.getsize(p)
-cost = store_bytes() - cost0 + BASE
+cost, settled = store_bytes_settled()    # the whole store: the first copy and every grow line's
+print("info cost0 (read right after the first copy)=%.1f MB settled=%s" % (cost0 / 1e6, settled))
+check("sweep control: the settled store holds about the first whole copy (a lagging read would be far under)",
+      cost >= 0.95 * BASE, "store=%.1f MB" % (cost / 1e6))
 check("sweep: every append of the log is grown, before and after the restart",
       hows.count("grown") == 150, "how=%s" % {h: hows.count(h) for h in set(hows)})
 check("sweep control: right after the restart the picture's names are more than its count (it would not grow)",
