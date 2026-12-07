@@ -1416,6 +1416,11 @@ def cmd_mark(ctx, args):
         return bad
     if not ctx.json:
         say("m%s" % r.get("mark"))
+        # A file a program holds open that this bookmark could not keep as it is now (too big to copy in time, or
+        # written while it was copied): named on stderr, so a script reading the bookmark's number is not misled.
+        for x in r.get("not_kept") or []:
+            print("Not kept at this bookmark: %s (%s). A program is still writing it; a go-back to m%s names it."
+                  % (x.get("path"), x.get("why"), r.get("mark")), file=sys.stderr)
     return 0
 
 

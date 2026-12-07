@@ -194,6 +194,16 @@ HELD_PIC_SECS = 2.0          # a picture taken as a held file's last name goes (
                              # the 5 s gate wait.  The line then keeps "c:" and a later write is named, never passed as
                              # "as it was".  A clone (btrfs, xfs) is not a copy and is not timed.  1 GiB took about 3.6 s
                              # on an ext4 VM, so a held file of more than about half a GiB falls back on such a disk.
+MARK_COPY_SECS = 30.0        # at a bookmark asked for by sk mark, on a disk where a picture is a full copy: a file some
+                             # program holds open, written since its picture and past OPEN_PIC_MAX, is copied in a
+                             # thread of its own (mark_copy_run) while events and opens go on.  The bookmark is written
+                             # when the copy is in.  A copy is given up when the speed measured so far says it would
+                             # take longer than this, or when the file is written while it is copied; the file is then
+                             # named by sk mark and stays marked as written before the bookmark, as before.
+MARK_COPY_FIRST = 64 << 20   # speed is judged once this much is copied (or 1 s has gone)
+MARK_COPY_SYNC = 128 << 20   # the copy is pushed to the disk every this many bytes: it never piles up a disk's worth of
+                             # unwritten pages that every other writer would then wait behind
+MARK_DEFER = object()        # handle_ctl("mark") -> this: the bookmark is written when its copies are in (mark_finish)
 CTL = queue.Queue()
 ctl_r, ctl_w = os.pipe()
 os.set_blocking(ctl_w, False)                  # a full pipe must never stop a thread that answers the kernel
@@ -1130,6 +1140,11 @@ class State:
         self.nr_stale = False                 # a disk was added after the no-room map was read: read the diary once more
         self.wtime = {}                       # still-open file -> (time, diary number) when its picture was last known to match it
         self.wdirty = {}                      # still-open file -> [time, diary number, last event, disk, folder, name]: written since then
+        self.precopy = {}                     # file -> (store name, sig): a copy a bookmark made in its own thread (mark_copy_run)
+        self.markp = None                     # a bookmark waiting for its copies: {"jobs", "reply", "until"}
+        self.ctl_hold = []                    # bookmark and go-back requests that came while one waits: served after it
+        self.mark_rate = {}                   # disk tag -> bytes a second the last bookmark copy there went at
+        self.mark_spoilt = {}                 # file -> when a bookmark's copy of it was spoilt by a write (_now)
         self.mod_clear = (time.time(), 0)     # when, and at which diary number, no content-changed event was waiting
         self.mod_first = None                 # the same pair for the events waiting now: nothing among them is older
         self.mod_tok, self.mod_tok_at = MOD_BURST, time.time()
@@ -1740,6 +1755,27 @@ def make_shadow(fs, hk, src_fd, st, progress=None, path=None, any_kind=False):
     (btrfs wants such a file without copy-on-write) each look would copy it whole.  any_kind: picture it all the
     same (a go-back is about to overwrite it, and that must stay undoable)."""
     hx = hk[1:].hex()
+    pre = S.precopy.pop(hk, None) if S.precopy else None
+    if pre is not None:
+        # A bookmark copied this file in its own thread a moment ago (mark_copy_run), and nothing wrote to it while
+        # it did.  If the file is still exactly that (same size and stamps), that copy is the picture: none again.
+        if not fs.cow and pre[1] == sig_of(st):
+            try:
+                os.rename(pre[0], shd_name(hx), src_dir_fd=fs.sfd, dst_dir_fd=fs.sfd)
+            except OSError:
+                pass
+            else:
+                S.shadow[hk] = sig_of(st)
+                S.grow.pop(hk, None)
+                S.pseq[hk] = S.seq
+                S.stats["pictures"] += 1
+                S.stats["picture_bytes"] += X.need_bytes(st)
+                S.stats["mark_copy_used"] += 1
+                return True
+        try:
+            os.unlink(pre[0], dir_fd=fs.sfd)
+        except OSError:
+            pass
     if not any_kind and not fs.cow and st.st_size >= PIC_BIG and pic_capped(fs, hk, path, st.st_size):
         return False                           # a whole copy of it is under PIC_GAP old: none now, the file is named
     if not any_kind and not fs.cow and SMALL < st.st_size < PIC_BIG and pic_budget_capped(fs, hk, path, st.st_size):
@@ -4389,11 +4425,11 @@ def name_gone(fs, D, name, hk, who, how="delete"):
         # ct: the kept picture's change time, so a go-back to a bookmark can check a "stale" line against what the
         # bookmark found (mark_pics, pick) instead of naming a file that came back exact (limits.html, 26 Nov F5)
         kw.update(obj="s:" + hx, size=sh[0], mt=sh[1], stale=(hk in S.stale or hk in S.wopen or hk in S.wnew),
-                  nv=1 if hk in S.novouch else None, ct=sh[2] if len(sh) > 2 else None)
+                  nv=1 if hk in S.novouch else None, ct=sh[2] if len(sh) > 2 else None, **stale_since(hk))
     elif hk in S.small:
         r = S.small[hk]
         kw.update(obj=r[0], size=r[1], mt=r[2], stale=(hk in S.stale or hk in S.wopen or hk in S.wnew),
-                  ct=r[3] if len(r) > 3 else None)
+                  ct=r[3] if len(r) > 3 else None, **stale_since(hk))
     elif hk in S.deadrec:
         # Another name of a file whose names were all gone by the time the first removal was handled (rm -rf of a
         # folder holding two names of one small file).  It has the same kept copy; an undo makes them one file again.
@@ -6290,6 +6326,21 @@ def plain_err(ex):
          errno.ENOTDIR: "the folder is not where it was", errno.EROFS: "the disk is read-only", errno.EXDEV: "it is on a different disk now",
          errno.EBUSY: "it is in use"}
     return m.get(getattr(ex, "errno", None), "the system said: %s" % (getattr(ex, "strerror", None) or ex))
+
+
+def stale_since(hk):
+    """A delete line's picture is stale only because a program still holds the file, and a write to it was seen
+    since that picture: from when.  -> {"ss": the diary number, "sst": the time} after which that write came (the
+    same lower bound S.wdirty keeps, and pick's "torn" uses for a change line), or {} when nothing more is known.
+    pick lets a go-back to a bookmark or time before that write put the picture back as the file then, rc 0: the
+    picture is the file as of that look, and the one write not caught came after it.  Before this, a go-back to
+    the bookmark of a held file written after the bookmark put back the bookmark's bytes and named the file all
+    the same (rc 1, lane held-bounded4).  A file in S.stale or S.wnew (picture from before a stop, or made while
+    held) is not judged so: it stays named."""
+    wd = S.wdirty.get(hk)
+    if wd is None or hk not in S.wopen or hk in S.stale or hk in S.wnew:
+        return {}
+    return {"ss": wd[1], "sst": round(wd[0], 4)}
 
 
 def fs_by_mnt(mnt):
@@ -11717,6 +11768,222 @@ def mod_drain():
         pump_mod()
 
 
+def mark_copy_start():
+    """At a bookmark asked for by sk mark, on a disk where a picture is a full copy (ext4): the held files written
+    since their picture that open_pic left without one because they are past OPEN_PIC_MAX.  Each is copied in a
+    thread of its own (mark_copy_run); the events thread goes on answering opens meanwhile.  -> the number of copies
+    begun (0: the bookmark is written at once, as before).  A file whose copy would plainly take longer than
+    MARK_COPY_SECS at the speed the last such copy on its disk went is not begun, and is named at once."""
+    jobs, named = [], []
+    for hk, wd in list(S.wdirty.items()):
+        if hk not in S.wopen:
+            continue
+        fs, D, name = wd[3], wd[4], wd[5]
+        if fs is None or fs.cow or S.names.get((D, name)) != hk:
+            continue
+        path = pjoin(D, name)
+        if path is None or path in S.file_ex or path in S.nopic:
+            continue
+        fd = oread(fs, hk)
+        if fd is None:
+            continue
+        try:
+            st = os.fstat(fd)
+            need = X.need_bytes(st)
+        except OSError:
+            os.close(fd)
+            continue
+        if st.st_size <= SMALL or need <= OPEN_PIC_MAX:
+            os.close(fd)
+            continue                           # open_pic's own (a small file, or one it could not take for room)
+        why = None
+        rate = S.mark_rate.get(fs.tag)
+        t = S.mark_spoilt.get(hk)
+        if fs.free() - need < fs.floor:
+            why = "no room"
+        elif t is not None and _now() - t < PIC_GAP:
+            why = "written while a bookmark copied it less than 10 minutes ago"   # a file written all the time:
+                                                                                  # never a whole copy per bookmark
+        elif rate and need / rate > 2 * MARK_COPY_SECS:
+            why = "too big to copy in time"
+        if why:
+            os.close(fd)
+            S.stats["mark_copy_not_begun"] += 1
+            named.append((path, why))
+            continue
+        job = {"hk": hk, "fs": fs, "fd": fd, "tmp": fs.tmp(), "sig": sig_of(st), "size": st.st_size, "need": need,
+               "path": path, "ev0": wd[2], "done": False, "ok": False, "why": None, "secs": 0.0, "bytes": 0,
+               "abandon": False, "lock": threading.Lock()}
+        jobs.append(job)
+    S.markp = {"jobs": jobs, "named": named, "reply": None,
+               "until": time.monotonic() + MARK_COPY_SECS + 30.0}
+    if not jobs:
+        return 0
+    for job in jobs:
+        threading.Thread(target=mark_copy_run, args=(job,), name="markcopy", daemon=True).start()
+    return len(jobs)
+
+
+def mark_copy_run(job):
+    """In its own thread: copy one held file into the store.  Given up as soon as the file is written (its size or
+    stamps move), or once the speed measured so far says the whole copy would run past MARK_COPY_SECS.  Every
+    MARK_COPY_SYNC bytes the copy is pushed to the disk.  Touches nothing of S: the events thread reads the job."""
+    fd, fs, tmp = job["fd"], job["fs"], job["tmp"]
+    dst, t0, synced = -1, time.monotonic(), [0]
+    try:
+        def progress(off):
+            el = time.monotonic() - t0
+            if sig_of(os.fstat(fd)) != job["sig"]:
+                raise OSError(errno.EAGAIN, "written while it was copied")
+            if off - synced[0] >= MARK_COPY_SYNC:
+                os.fdatasync(dst)
+                synced[0] = off
+            if el > MARK_COPY_SECS:
+                raise OSError(errno.ETIMEDOUT, "too slow")
+            if (off >= min(MARK_COPY_FIRST, job["size"] // 8) or el >= 1.0) and off > 0:
+                if el + (job["size"] - off) * el / off > MARK_COPY_SECS:
+                    raise OSError(errno.ETIMEDOUT, "too slow")
+            job["bytes"] = off
+            if job["abandon"]:
+                raise OSError(errno.ECANCELED, "the bookmark did not wait for it")
+
+        dst = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=fs.sfd)
+        X.copy_file(fd, dst, job["size"], progress)
+        os.fsync(dst)                          # its bytes on the disk before any name points at them
+        if sig_of(os.fstat(fd)) != job["sig"]:
+            raise OSError(errno.EAGAIN, "written while it was copied")
+        job["ok"] = True
+    except OSError as e:
+        job["why"] = {errno.EAGAIN: "written while it was copied", errno.ETIMEDOUT: "too big to copy in time",
+                      errno.ECANCELED: "too big to copy in time"}.get(e.errno, "could not be copied (%s)" % e.strerror)
+    except Exception as e:
+        job["why"] = "could not be copied (%s)" % e
+    finally:
+        job["secs"] = time.monotonic() - t0
+        if dst >= 0:
+            os.close(dst)
+        os.close(fd)
+        with job["lock"]:
+            job["done"] = True
+            drop = job["abandon"] or not job["ok"]
+        if drop:
+            job["ok"] = False
+            try:
+                os.unlink(tmp, dir_fd=fs.sfd)
+            except OSError:
+                pass
+        try:
+            os.write(ctl_w, b"m")              # wake the events thread: mark_ready
+        except (BlockingIOError, OSError):
+            pass
+
+
+def mark_ready():
+    """Is the waiting bookmark's every copy in, or its time up?"""
+    mp = S.markp
+    if mp is None:
+        return False
+    return all(j["done"] for j in mp["jobs"]) or time.monotonic() > mp["until"]
+
+
+def mark_finish():
+    """On the events thread, when the waiting bookmark's copies are in (or its time is up).  A copy is taken as the
+    file's picture only if the file is still exactly as it was copied and no content-changed event for it came while
+    it was copied; open_pic then takes it (make_shadow renames it, no second copy).  Then the bookmark's line.  ->
+    its reply, with the files it could not keep named."""
+    mp, S.markp = S.markp, None
+    drain(bounded=True)
+    mod_drain()                                # every content-changed event so far is in S.wdirty before we judge
+    named = list(mp["named"])
+    for job in mp["jobs"]:
+        hk, fs = job["hk"], job["fs"]
+        with job["lock"]:
+            if not job["done"]:
+                job["abandon"] = True          # its thread lets its copy go when it ends
+        S.stats["mark_copy_secs"] = round(S.stats.get("mark_copy_secs", 0) + job["secs"], 3)
+        if job["ok"] and job["secs"] > 0.05 and job["bytes"] > MARK_COPY_FIRST:
+            S.mark_rate[fs.tag] = job["need"] / job["secs"]
+        ok = job["done"] and job["ok"] and not job["abandon"]
+        wd = S.wdirty.get(hk)
+        took = False
+        if ok and wd is not None and hk in S.wopen and wd[2] == job["ev0"]:
+            fd = opath(fs, hk)
+            same = False
+            if fd is not None:
+                try:
+                    same = sig_of(os.fstat(fd)) == job["sig"]
+                finally:
+                    os.close(fd)
+            if same:
+                S.precopy[hk] = (job["tmp"], job["sig"])
+                try:
+                    took = bool(open_pic(hk, wd, True, time.time()))
+                except Exception:
+                    S.stats["event_errors"] += 1
+                if hk in S.wdirty:
+                    took = False               # settle did not take it as the picture
+            else:
+                job["why"] = "written while it was copied"
+        elif ok:
+            job["why"] = "written while it was copied" if wd is not None else None
+        pre = S.precopy.pop(hk, None)          # not taken: let it go
+        if pre is not None:
+            try:
+                os.unlink(pre[0], dir_fd=fs.sfd)
+            except OSError:
+                pass
+        elif ok and not took:
+            try:
+                os.unlink(job["tmp"], dir_fd=fs.sfd)
+            except OSError:
+                pass
+        if took:
+            S.stats["mark_copy_kept"] += 1
+        elif hk in S.wdirty:
+            S.stats["mark_copy_given_up"] += 1
+            if (job["why"] or "").startswith("written"):
+                if len(S.mark_spoilt) > 10000:
+                    S.mark_spoilt.clear()
+                S.mark_spoilt[hk] = _now()
+            named.append((job["path"], job["why"] or "too big to copy in time"))
+    r = mark_write()
+    if named:
+        r["not_kept"] = [{"path": p, "why": w} for p, w in named]
+        for p, w in named:
+            log("bookmark m%s: %s is held open by a program and was not kept as it is now (%s); a go-back to this "
+                "bookmark names it" % (r["mark"], p, w))
+    return r
+
+
+def mark_finish_reply():
+    """mark_finish, then the answer to the sk mark that waited, then the requests held behind it."""
+    mp = S.markp
+    reply = mp.get("reply") if mp else None
+    c0 = time.monotonic()
+    try:
+        r = mark_finish()
+    except Exception:
+        S.markp = None
+        log("request error:", traceback.format_exc())
+        r = {"ok": False, "say": "That did not work. The details are in the service log (journalctl -u scriptkitty)."}
+    finally:
+        release_gate()
+    if reply is not None:
+        ev, box, t0 = reply
+        box["r"] = r
+        slow_ctl("mark", time.monotonic() - t0)
+        if ev:
+            ev.set()
+    held, S.ctl_hold = S.ctl_hold, []
+    for item in held:
+        CTL.put(item)
+    if held:
+        try:
+            os.write(ctl_w, b"c")
+        except BlockingIOError:
+            pass
+
+
 def open_pic(hk, wd, force, now):
     """The next picture of a file some program keeps open and has written to.  -> True when it was taken."""
     fs, D, name = wd[3], wd[4], wd[5]
@@ -11738,7 +12005,9 @@ def open_pic(hk, wd, force, now):
     wt = S.wtime.get(hk)
     age = now - wt[0] if wt else 1e9
     if size > SMALL and not fs.cow:            # here a picture is a full copy (of what the file really holds)
-        if need > OPEN_PIC_MAX or fs.free() - need < fs.floor:
+        if hk in S.precopy:
+            pass                               # already copied by its bookmark (mark_finish): no copy is made here
+        elif need > OPEN_PIC_MAX or fs.free() - need < fs.floor:
             return False
         if not force and age < max(MOD_MAX, need / OPEN_PIC_RATE):
             return False
@@ -12124,17 +12393,24 @@ def pick(req, uid):
 def back_line(e, m, mt, t):
     """A diary line after the bookmark m (its time mt) or after the time t: is it gone back over?  Marks it as pick
     always did: "torn" (its writer began before and went on after), "edge" (closer to t than the clock can tell
-    apart).  Shared by pick and BackScan."""
+    apart), and drops "stale" from a delete line whose uncaught write ("ss", "sst") came after the bookmark or t.
+    Shared by pick and BackScan."""
     if m is not None:
         if e.get("live") and mt is not None and e["t"] <= mt:
             return False
         if e["op"] == "change" and e.get("sn") is not None and e["sn"] < m:
             e["torn"] = True                   # its writer began before the bookmark and went on after it
-        return not missed_after(e, mt)
+        if missed_after(e, mt):
+            return False
+        if e.get("stale") and e.get("ss") is not None and e["ss"] >= m:
+            e["stale"] = False                 # its picture is the file at the bookmark; the write not caught came after
+        return True
     if missed_after(e, t):
         return False
     if e["op"] == "change" and e.get("since") is not None and e["since"] <= t:
         e["torn"] = True
+    if e.get("stale") and e.get("sst") is not None and e["sst"] > t:
+        e["stale"] = False                     # as for a bookmark: the write not caught came after the time asked for
     if e["op"] in DATA_OPS and not e.get("off") and e.get("lo", e["t"] - SLACK) <= t:
         e["edge"] = True                       # closer to t than the clock can tell apart (see EDGE_WHY)
     return True
@@ -12376,6 +12652,35 @@ def mine(g, uid):
     return any((WHO.ids.get(w) or {}).get("uid") == uid for w in g["ws"])
 
 
+def mark_write():
+    """The bookmark's own line, once its held files have their pictures (handle_ctl, mark_finish)."""
+    x = mod_drain()
+    if S.modhot:
+        mod_sweep(force=True)
+    if PIC_OWED:
+        pic_owed_sweep(at_mark=True)       # files changed inside their copy gap: the bookmark gets their bytes
+    e = journal("mark", None, None, pic=mark_pics() or None)
+    S.mod_clear = (x, e["n"])
+    S.mark_n, S.mark_t = e["n"], e["t"]
+    S.mkdone.clear()                       # torn for the bookmark before this one; for this one nothing is yet
+    for hk, mk in list(S.mk.items()):
+        if e["n"] > mk[1] and still_empty(hk):
+            S.mk[hk] = (x, e["n"], mk[2], True)  # nothing written into it yet: its making begins after this
+                                                 # bookmark, and it is known to have been empty at it
+    for hk in list(S.wopen):
+        if hk not in S.wdirty:
+            S.wtime[hk] = (x, e["n"])
+    for hk, mp in list(S.mkpic.items()):
+        # A part-way picture of a file in the making that this bookmark found still as pictured is the file at
+        # this bookmark: its diary number moves on, so a go-back to this bookmark puts it back.  One found
+        # changed keeps its older number: a go-back to this bookmark names the file (settle1).  A stat each.
+        if hk in S.mk and hk not in S.wopen and mp[1] < e["n"]:
+            fs = next((f for f in S.fss if f.tag == hk[:1]), None)
+            if fs is not None and as_pictured(fs, hk) is True:
+                S.mkpic[hk] = (mp[0], e["n"])
+    return {"ok": True, "mark": e["n"], "t": e["t"]}
+
+
 def handle_ctl(kind, args):
     if kind == "flush":
         drain()
@@ -12392,34 +12697,19 @@ def handle_ctl(kind, args):
         open_check()
         if S.wdirty:
             open_sweep(force=True)
-        x = mod_drain()
-        if S.modhot:
-            mod_sweep(force=True)
-        if PIC_OWED:
-            pic_owed_sweep(at_mark=True)       # files changed inside their copy gap: the bookmark gets their bytes
-        e = journal("mark", None, None, pic=mark_pics() or None)
-        S.mod_clear = (x, e["n"])
-        S.mark_n, S.mark_t = e["n"], e["t"]
-        S.mkdone.clear()                       # torn for the bookmark before this one; for this one nothing is yet
-        for hk, mk in list(S.mk.items()):
-            if e["n"] > mk[1] and still_empty(hk):
-                S.mk[hk] = (x, e["n"], mk[2], True)  # nothing written into it yet: its making begins after this
-                                                     # bookmark, and it is known to have been empty at it
-        for hk in list(S.wopen):
-            if hk not in S.wdirty:
-                S.wtime[hk] = (x, e["n"])
-        for hk, mp in list(S.mkpic.items()):
-            # A part-way picture of a file in the making that this bookmark found still as pictured is the file at
-            # this bookmark: its diary number moves on, so a go-back to this bookmark puts it back.  One found
-            # changed keeps its older number: a go-back to this bookmark names the file (settle1).  A stat each.
-            if hk in S.mk and hk not in S.wopen and mp[1] < e["n"]:
-                fs = next((f for f in S.fss if f.tag == hk[:1]), None)
-                if fs is not None and as_pictured(fs, hk) is True:
-                    S.mkpic[hk] = (mp[0], e["n"])
+        # Asked for by sk mark (args True): a held file too big to copy here is copied in a thread of its own, and
+        # the bookmark is written when that is in (mark_finish), so opens and sk status are never held by it.  A
+        # go-back's own bookmark (args None) does not wait: as before.
+        if args and args[0] is True and S.wdirty and mark_copy_start():
+            r = MARK_DEFER                     # the events thread is free again here; mark_finish writes the line
+        elif args and args[0] is True and S.wdirty:
+            r = mark_finish()
+        else:
+            r = mark_write()
         dt = round(time.monotonic() - t_mark, 3)   # how long this bookmark held the events thread (a go-back's own
-        S.stats["mark_secs_last"] = dt             # "now" bookmark comes this same way)
+        S.stats["mark_secs_last"] = dt             # "now" bookmark comes this same way; a deferred one: up to the defer)
         S.stats["mark_secs_max"] = max(S.stats.get("mark_secs_max", 0), dt)
-        return {"ok": True, "mark": e["n"], "t": e["t"]}
+        return r
     if kind == "undo":
         req, cred = args
         dry = req["cmd"] == "back" and req.get("dry") is True
@@ -12792,6 +13082,8 @@ def notify_loop():
                 making_recheck()
             except Exception:
                 log("event loop error:", traceback.format_exc())
+        if S.markp is not None and mark_ready():
+            mark_finish_reply()
         if ctl_r in r and (NOTIFY_FD not in r or n >= 40):
             n = 0
             os.read(ctl_r, 4096)
@@ -12800,10 +13092,19 @@ def notify_loop():
                     kind, args, ev, box = CTL.get_nowait()
                 except queue.Empty:
                     break
+                if S.markp is not None and kind in ("mark", "undo", "expire", "expire_finish", "free", "relieve",
+                                                    "snap"):
+                    S.ctl_hold.append((kind, args, ev, box))   # after the waiting bookmark (mark_finish_reply)
+                    continue
                 S.busy = True
                 c0 = time.monotonic()
                 try:
-                    box["r"] = handle_ctl(kind, args)
+                    res = handle_ctl(kind, args)
+                    if res is MARK_DEFER:
+                        S.markp["reply"] = (ev, box, c0)   # answered by mark_finish_reply once its copies are in
+                        ev = None
+                    else:
+                        box["r"] = res
                 except Exception:
                     log("request error:", traceback.format_exc())
                     box["r"] = {"ok": False, "say": "That did not work. The details are in the service log (journalctl -u scriptkitty)."}
@@ -13581,7 +13882,7 @@ def request(req, uid, gids, note=None):
             time.sleep(0.02)
         return {"ok": True, "caught_up": False}
     if cmd == "mark":
-        return ctl("mark")
+        return ctl("mark", True)
     if cmd in ("undo", "back"):
         req.pop("leave_pkg", None)              # only pkg_back sets it, never a client
         req.pop("_scan", None)                  # only the line below sets it, never a client
