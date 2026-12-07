@@ -4722,6 +4722,19 @@ def on_attrib(fs, D, name, hk, who):
         if old is not None and new != old:
             journal("attr", path, who, t=t, fs=fs.mnt, h=hk[1:].hex(), before=list(old), after=list(new))
         S.files[hk] = new
+        ts = S.tsig.get(hk)
+        if (ts is not None and hk not in S.dirs and stat.S_ISREG(st.st_mode) and hk not in S.small
+                and hk not in S.shadow and hk not in S.wopen and ts[0] == st.st_size
+                and tuple(ts[:2]) != (st.st_size, st.st_mtime_ns) and not writers_remain(fs, hk)):
+            # Times set, bytes not written (7 Dec, release-6 runs on the Linux test PC): git "freshens" a pack it already has an
+            # object in with utime(), so a commit moves the pack's modified time with no write and no "saved" event,
+            # only this one.  The tracker's remembered (size, modified time) kept the old time, and the next start's
+            # gap pass took the difference for a change made while ScriptKitty was not running: a "could not put
+            # back" line with no copy, at every stop after such a commit.  Same size, nobody has it open for
+            # writing, and a write that closed came here first as a "saved" (settle): the remembered pair follows
+            # the new time.  A new size is left alone (the gap pass still sees it).
+            S.tsig[hk] = (st.st_size, st.st_mtime_ns)
+            S.stats["tsig_times_only"] += 1
         d = S.dirs.get(hk)
         if d is not None and len(d) > 3:
             d[3] = st.st_mtime_ns
