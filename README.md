@@ -107,9 +107,9 @@ and written here at build time by `tools/fill-downloads.sh`.
 <!-- downloads:start (filled by tools/fill-downloads.sh at build time; do not edit by hand) -->
 | File | For | SHA-256 |
 | --- | --- | --- |
-| `scriptkitty-0.2.1190.tar.gz` | Linux: the source; unpack it and run sudo ./install.sh | `1f3865c976a3a6dabf308f0a8044d140466c10709f4dbf70ef81a5b060372a2e` |
-| `ScriptKitty-Setup-0.2.1190.exe` | Windows: Setup, double-click it (unsigned) | `a9649f756016d8f22bec61328a938fe3976be4f505d4516d0fe678389088371d` |
-| `install-mac.sh` | Mac: the one-line install, in Terminal | `136c825344fb112d3e7ff8048ce42f81ff08b20800981b3aa2366726d8ddcd10` |
+| `scriptkitty-0.2.1268.tar.gz` | Linux: the source; unpack it and run sudo ./install.sh | `968ffd181e4f0c578766059ab3d85819f2e0944b4945a2f2722b12e7739d8c53` |
+| `ScriptKitty-Setup-0.2.1268.exe` | Windows: Setup, double-click it (unsigned) | `6c2e40035c3292de5e1af3921e594c82daa42f1801009613e42c55c59e91327d` |
+| `install-mac.sh` | Mac: the one-line install, in Terminal | `f1e88d45eaeed34e9fcbda9d709bff41a5de35d7e98242eb6fc7e6b77d0228f2` |
 
 To check a file before you run it, compare its sum with the one above:
 `sha256sum FILE` on Linux, `shasum -a 256 FILE` on a Mac, `Get-FileHash FILE` in Windows PowerShell.
