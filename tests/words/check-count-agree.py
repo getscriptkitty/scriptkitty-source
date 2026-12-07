@@ -41,6 +41,8 @@ SKIP_CALLS = {"num", "int", "str", "format", "to_int", "len"}
 ALLOWED = {
     ("skd/mac.py", "%d old copies", "not found"): "OLD_COPIES_SAY is used only by old_copies_say(n), which says 1 apart "
                                                   "(OLD_COPY_SAY_ONE)",
+    ("skd/cli.py", "%s names", 'r.get("mark")'): "'a go-back to m%s names it': %s is the bookmark's number and "
+                                                "'names' is a verb, not a count",
     ("skd/adapters.py", "%s files", "name"): "'container %s files': %s is the container's name, not a count",
     ("skd/pgtrash.py", "%s rows", 'format(n, ",")'): "'too big to check its rows (%s rows ...)': said only when n > "
                                                     "HASH_MAX_ROWS, far over 1",
