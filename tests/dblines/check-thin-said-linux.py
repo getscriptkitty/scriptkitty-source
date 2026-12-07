@@ -143,6 +143,8 @@ try:
 except Exception as ex:
     check("thin_said: sk held's reply carries the row", False, "request raised %r" % (ex,))
 src = inspect.getsource(daemon.request)
+if hasattr(daemon, "_request"):      # request() may be a thin wrapper; the branches live in _request()
+    src += inspect.getsource(daemon._request)
 check("thin_said: sk status's reply carries the same view (source)",
       src.count('"thinned_files": thin_view((uid, gids))') >= 2, "count=%d" % src.count('"thinned_files"'))
 

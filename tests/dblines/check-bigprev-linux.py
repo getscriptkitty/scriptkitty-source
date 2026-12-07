@@ -19,6 +19,11 @@ B2  sk status ran a full preview of a stopped go-back on every call (its kept an
       b4  a preview of a stopped go-back that reaches the events thread after a go-back finished it is not run
       b5  the first sk status still names the place the stopped go-back had not put back (as s4 of
           check-stopped-goback-linux)
+B3  the first sk after a restart, with a stopped go-back of about 100,000 places, took about 10 s (a real PC, 7 Dec).
+      b6  while the start's own preview is still to come (S.gb_warm), sk status answers at once, runs no preview
+          and says why the places are not named yet
+      b7  the start's own preview (gb_warm_run) is kept: the next sk status names the place with no preview of its
+          own, and the warm-up is over
 
 Runs anywhere Linux, no VM, no root (b1 is CPU-heavy at 50k: run it on the lanes CT, not the Pi).  REAL:
 skd/daemon.py (journal, open_diary, handle_ctl "mark" and "undo", request "status" and "back" with dry, run_undo
@@ -260,6 +265,29 @@ rep = daemon.handle_ctl("undo", (req, CRED))
 check("b4_finished_not_previewed: a stopped go-back's preview reaching the events thread after it was finished "
       "is not run", not calls and isinstance(rep, dict) and not rep.get("dry"),
       "previews %d; reply %s" % (len(calls), json.dumps(rep)[:200] if isinstance(rep, dict) else rep))
+
+# ================================================================ B3: the first sk after a restart
+daemon.S.gb_stopped = [REC]                    # stopped again, as the start (gb_load) leaves it
+daemon.S.gb_names.clear()
+del calls[:]
+daemon.S.gb_warm = True                        # main() sets it when the start loaded a stopped go-back
+t0 = time.monotonic()
+st = daemon.request({"cmd": "status"}, CRED[0], CRED[1])
+dt = round(time.monotonic() - t0, 3)
+rows = st.get("stopped_gobacks") or []
+check("b6_warm_not_waited: while the start's own preview is still to come, sk status answers at once, runs no "
+      "preview and says why", not calls and dt < 2.0 and len(rows) == 1 and rows[0].get("names") is None
+      and rows[0].get("why") == getattr(daemon, "GB_WAIT_SAY", None),
+      "previews %d; %s s; row %s" % (len(calls), dt, json.dumps(rows)[:300]))
+warm = getattr(daemon, "gb_warm_run", None)
+if warm is not None:
+    warm()
+st = daemon.request({"cmd": "status"}, CRED[0], CRED[1])
+rows = st.get("stopped_gobacks") or []
+check("b7_warm_kept: the start's own preview is kept: the next sk status names the place with no preview of its "
+      "own, and the warm-up is over", warm is not None and len(calls) == 1 and not daemon.S.gb_warm
+      and len(rows) == 1 and NEW in (rows[0].get("names") or []),
+      "warm %s; previews %d; row %s" % (warm is not None, len(calls), json.dumps(rows)[:300]))
 daemon.run_undo = real_run_undo
 
 print("%d ok, %d failed%s" % (NOK[0], len(fails), (": " + ", ".join(fails)) if fails else ""))

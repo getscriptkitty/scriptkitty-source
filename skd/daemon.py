@@ -1190,6 +1190,7 @@ class State:
         self.objn = self.undo_id = 0
         self.cur_undo = None
         self.gb_stopped, self.gb_live, self.gb_names = [], None, {}   # go-backs that did not finish (gb_begin)
+        self.gb_warm = False                  # the start's own preview of them is still to come (gb_warm_run)
         self.pcache = {}
         self.alive_fd = -1
         self.other = []
@@ -9535,7 +9536,7 @@ def gb_differs(row):
     return True
 
 
-def gb_left(x):
+def gb_left(x, gentle=False):
     """The places a stopped go-back had not put back, by trying it again with nothing written (the preview): every
     place whose end differs from what is there now; apart, the places its preview says it may not put back.
     -> (names, error, doubt)"""
@@ -9550,6 +9551,8 @@ def gb_left(x):
     if k[2]:
         req["only"] = k[2]
     req["_gb_of"] = x.get("t")                 # skipped on the events thread if a go-back has finished it by then
+    if gentle:
+        req["_gentle"] = True                  # the start's own preview: its diary pass gives way to requests (Busy)
     r = request(req, x.get("by", 0), x.get("gids") or [])
     if isinstance(r, dict) and r.get("gone"):
         return None, r.get("say"), []
@@ -9602,7 +9605,25 @@ GB_BUSY_SAY = "a go-back is running now; sk status names them when it is done"
 GB_WAIT_SAY = "its preview is still being worked out; sk status in a moment names them"
 
 
-def gb_left_once(x):
+class Busy:
+    """Requests being answered now, not counting the start's own preview of a stopped go-back.  Its diary pass
+    (BackScan, about 1.15 M lines) gives way while one is: a real PC, 7 Dec, the first sk after a restart lasted
+    as long as that pass (7.1 and 9.1 s), its serving thread getting 6 to 30 % of a core."""
+    lock = threading.Lock()
+    n = 0
+
+    def __enter__(self):
+        with Busy.lock:
+            Busy.n += 1
+        return self
+
+    def __exit__(self, *_a):
+        with Busy.lock:
+            Busy.n -= 1
+        return False
+
+
+def gb_left_once(x, warm=False):
     """What a stopped go-back had not put back, worked out ONCE and kept with it until a go-back ends (gb_end clears
     S.gb_names): not a full preview on every sk / sk status.  A real PC, 6 Dec: with 99,267 places left, each sk and sk
     status ran its own preview (3.4, 8.1, 3.3, 6.5 s; the cache was dropped at every new diary line), and the
@@ -9615,6 +9636,11 @@ def gb_left_once(x):
         return got
     if S.gb_live is not None:
         return (None, None, GB_BUSY_SAY, [])
+    if S.gb_warm and not warm:
+        # the service's start works it out on its own thread (gb_warm_run): sk says so at once instead of running
+        # its own preview or waiting up to GB_LEFT_WAIT on the lock.  A real PC, 7 Dec: the first sk after a
+        # restart, with a stopped go-back of about 100,000 places, took about 10 s.
+        return (None, None, GB_WAIT_SAY, [])
     if not GB_LEFT_LOCK.acquire(timeout=GB_LEFT_WAIT):
         return (None, None, GB_WAIT_SAY, [])
     try:
@@ -9623,7 +9649,7 @@ def gb_left_once(x):
             return got
         if S.gb_live is not None or not any(y is x for y in S.gb_stopped):
             return (None, None, GB_BUSY_SAY, [])
-        names, err, doubt = gb_left(x)
+        names, err, doubt = gb_left(x, gentle=warm)
         got = (time.time(), names, err, doubt)
         if any(y is x for y in S.gb_stopped) and names is not None:
             S.gb_names[ck] = got               # (not kept when a go-back ended it meanwhile, nor a failed preview)
@@ -9636,6 +9662,24 @@ def gb_left_once(x):
         return got
     finally:
         GB_LEFT_LOCK.release()
+
+
+def gb_warm_run():
+    """The service's start works out, on its own thread, what each stopped go-back had not put back, so the first
+    sk after a restart reads the kept list (gb_left_once) instead of a full preview on its own call.  Stops when a
+    go-back begins (it would end or change them); S.gb_warm is cleared however this ends."""
+    try:
+        for x in list(S.gb_stopped):
+            if S.gb_live is not None:
+                break
+            try:
+                got = gb_left_once(x, warm=True)
+                if got[1] is None and got[2]:
+                    log("the start could not work out what a stopped go-back had not put back: %s" % got[2])
+            except Exception:
+                log("the start's preview of a stopped go-back:", traceback.format_exc())
+    finally:
+        S.gb_warm = False
 
 
 def still_open(paths):
@@ -9952,6 +9996,28 @@ def in_docker_group(cred):
         return False
 
 
+def nearest_there(d, cache=None):
+    """The nearest folder at or above d that is still there ("/" or "" when none is).  The answer is kept in the
+    caller's cache under ("near", folder) for every folder the walk passed, so many lines under one removed folder
+    cost one walk up, not one per line."""
+    passed, near = [], d
+    while near not in ("/", ""):
+        k = ("near", near)
+        if cache is not None and k in cache:
+            near = cache[k]
+            break
+        if os.path.lexists(near):
+            break
+        passed.append(near)
+        near = os.path.dirname(near)
+    if cache is not None:
+        for x in passed:
+            cache[("near", x)] = near
+        if near not in ("/", ""):
+            cache[("near", near)] = near
+    return near
+
+
 def line_seen(cred, e, cache=None):
     """May this caller be told the names on this diary line?  Root: always.  Anyone else: a path only where
     they could list its folder by hand (decision P2, part a: no command names a path to a caller who could
@@ -9970,9 +10036,7 @@ def line_seen(cred, e, cache=None):
         d = os.path.dirname(p) or "/"
         if can_list(cred, d, cache):
             continue
-        near = d
-        while near not in ("/", "") and not os.path.lexists(near):
-            near = os.path.dirname(near)
+        near = nearest_there(d, cache)
         if near != d and owner_of(e) == cred[0] and can_list(cred, near or "/", cache):
             continue
         return False
@@ -10727,7 +10791,11 @@ class DiaryIndex:
         got = {}
         try:
             for fs, objs in todo:
-                got[fs.mnt] = [(o,) + self._look(fs, o) for o in objs]
+                d = got[fs.mnt] = []
+                for i, o in enumerate(objs):
+                    if i % 1000 == 999:
+                        self._give_way()       # 140,000 stat calls must not hold the GIL against a request
+                    d.append((o,) + self._look(fs, o))
         finally:
             with self.lock:
                 named, self.sweeping = self.sweeping, None
@@ -10748,6 +10816,16 @@ class DiaryIndex:
                         self.low_keep()                        # before cold ends: the first ask finds it ready
                         self.swept, self.cold = time.monotonic(), False
 
+    @staticmethod
+    def _give_way():
+        """While a request is being answered (Busy), wait for it, up to 2 s at a time.  A real PC, 7 Dec (faadf31):
+        the first sk after a restart still took 2.3 to 2.6 s, its list thread often asleep while this thread, idle
+        before the request, burned 0.4 s of CPU beside it.  A request that needs the index catches it up itself."""
+        t0 = time.monotonic()
+        while Busy.n > 0 and time.monotonic() - t0 < 2.0:
+            time.sleep(0.01)
+        return time.monotonic() - t0
+
     def loop(self):
         """The index's own thread: the first read at the start, then the lines written since every IDX_FOLLOW
         seconds, and every kept copy looked at again every OBJ_RECHECK seconds (or when a go-back dropped them)."""
@@ -10756,6 +10834,7 @@ class DiaryIndex:
         while True:
             try:
                 if S.fss and S.jfd >= 0:
+                    self._give_way()           # a request being answered goes first (Busy)
                     with self.lock:
                         if self.end_n != S.seq or self.gen != JGEN[0]:
                             self.catch_up()
@@ -12852,11 +12931,13 @@ class BackScan:
     read_journal() passes of run_undo and promise_ctl; a diary out of number order (never written so) -> .unordered,
     and the go-back reads it the old way."""
 
-    def __init__(self, req, pv_u=None):
+    def __init__(self, req, pv_u=None, gentle=False):
         self.mark = int(req["mark"]) if req.get("mark") is not None else None
         self.t = float(req["t"]) if self.mark is None else None
         self.only = req.get("only")
         self.pv_u = pv_u
+        self.gentle = gentle                   # the start's own preview: gives way to requests (Busy) on the way
+        self.waited = 0.0
         self.reset()
 
     def reset(self):
@@ -12926,6 +13007,14 @@ class BackScan:
         elif t > self.t:
             self._take(e)
 
+    def _give_way(self):
+        """While a request is being answered (Busy), wait for it, up to 2 s at a time and 20 s in all, so this
+        pass does not hold the global lock against the thread answering it."""
+        t0 = time.monotonic()
+        while Busy.n > 0 and self.waited < 20.0 and time.monotonic() - t0 < 2.0:
+            time.sleep(0.01)
+        self.waited += time.monotonic() - t0
+
     def _go(self):
         if read_journal is not _READ_JOURNAL:  # a test put its own diary in place: gone through whole, each time
             self.reset()
@@ -12949,6 +13038,8 @@ class BackScan:
                     break                      # being written right now: the next pass reads it whole
                 off += len(line)
                 self.lines += 1
+                if self.gentle and self.lines % 1000 == 0:
+                    self._give_way()
                 try:
                     e = json.loads(line)
                 except ValueError:
@@ -13015,7 +13106,7 @@ class BackScan:
         return out
 
 
-def scan_first(req, uid):
+def scan_first(req, uid, gentle=False):
     """sk back to a bookmark or a time: the first pass through the diary, made here on the request's own thread, so
     the events thread (which answers every open of a covered file) is not held for it.  -> a BackScan, or None (not
     such a request, or the pass failed: the events thread makes it then)."""
@@ -13023,7 +13114,7 @@ def scan_first(req, uid):
         return None
     try:
         pv = promise_read(req.get("promise"), uid) if req.get("promise") is not None and req.get("dry") is not True else None
-        return BackScan(req, pv["u"] if isinstance(pv, dict) else None).run()
+        return BackScan(req, pv["u"] if isinstance(pv, dict) else None, gentle).run()
     except Exception:
         log("go-back first pass error:", traceback.format_exc())
         return None
@@ -14176,6 +14267,13 @@ KIND_OF = {"systemd.unit": "service", "docker.container": "container", "docker.v
 
 
 def request(req, uid, gids, note=None):
+    if req.get("_gentle") is True:             # the start's own preview of a stopped go-back (gb_left): not counted
+        return _request(req, uid, gids, note)
+    with Busy():
+        return _request(req, uid, gids, note)
+
+
+def _request(req, uid, gids, note=None):
     cmd = req.get("cmd")
     if (cmd in ROOT_ONLY or (cmd == "keep" and req.get("hours") is not None)) and uid != 0:
         return {"ok": False, "denied": True, "say": SUDO_SAY}
@@ -14279,6 +14377,7 @@ def request(req, uid, gids, note=None):
     if cmd == "mark":
         return ctl("mark", True)
     if cmd in ("undo", "back"):
+        gentle = req.pop("_gentle", None) is True   # gb_left's preview for the start (gb_warm_run)
         req.pop("leave_pkg", None)              # only pkg_back sets it, never a client
         req.pop("_scan", None)                  # only the line below sets it, never a client
         if cmd == "back" and req.get("t") is None and req.get("mark") is None:
@@ -14290,7 +14389,7 @@ def request(req, uid, gids, note=None):
                 ok = False
             # the first pass through the diary, here on this request's thread (BackScan): the events thread only
             # reads what was written since
-            sc = scan_first(req, uid) if ok else None
+            sc = scan_first(req, uid, gentle) if ok else None
             if sc is not None:
                 if req.get("dry") is True:      # a preview: its write-out here too, never on the events thread
                     sc.settle_here()
@@ -14641,6 +14740,7 @@ def main():
         log("helpers for Docker and services did not load:", ADAPTER_ERR)
     sync_mounts()
     mem_phase("disks taken up")
+    S.gb_warm = bool(S.gb_stopped)              # gb_load ran in sync_mounts: sk says the list is coming, at once
     if not S.fss:
         log("no disk of a kind ScriptKitty can watch was found")
         lcap_stop()
@@ -14711,6 +14811,8 @@ def main():
     trim_heap()                                 # and what the first write-down's marshal buffer held
     mem_phase("what exists written down")
     log("caught up; watching", ", ".join(fs.mnt for fs in S.fss))
+    if S.gb_warm:
+        threading.Thread(target=gb_warm_run, daemon=True, name="gbleft").start()
     threading.Thread(target=grow_rebuild, daemon=True, name="growcount").start()
     threading.Thread(target=mount_watch, daemon=True, name="mounts").start()
     threading.Thread(target=DIDX.loop, daemon=True, name="diaryidx").start()   # never on the events thread
