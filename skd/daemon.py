@@ -11412,6 +11412,9 @@ _SYNC_J = [False]                    # the diary asked to be written out too (js
 _DROP_LOCK = threading.Lock()
 _DROP_Q = collections.deque()        # (fs, name, bytes): copies relieve() let go of, unlinked on the "drop" thread
 _DROP_ON = {}                        # (store fd, name) -> bytes: asked for and not yet unlinked (the one being unlinked too)
+_LANDED = {}                         # (store fd, name) -> (bytes, syncfs no.): unlinked, and the disk's free did not
+                                     # show it yet (btrfs gives it back at its next commit); room_soon counts it until
+                                     # a syncfs of that disk begun after the unlink has ended
 _DROP_EV = threading.Event()
 _DROP_THREAD = [None]
 
@@ -11521,17 +11524,39 @@ def drop_later(fs, name, nbytes):
 
 
 def _on_way(fs):
-    """The let-go copies on this disk still in obj/: (name, bytes) of each drop asked for whose unlink has not landed."""
+    """The let-go copies on this disk whose room fs.free() does not show yet: (name, bytes) of each drop asked for
+    whose copy is still in obj/, and of each whose unlink landed while the disk did not count it.  btrfs gives a
+    copy's extents back at its next transaction commit, not at the unlink (btrfs gate 7 Dec: free rose 12.03 s
+    after the landing, when the held syncfs ran; in between the copy was counted nowhere and relieve() let one more
+    go).  This is also why sync_later's note on ext4 and xfs does not hold for btrfs: there the room shows only
+    once a syncfs begun after the unlink has ended (_sync_one).
+    -> (copies, settled).  settled is False while a drop's unlink has landed and the "drop" thread has not yet
+    noted what the disk did not count: then its bytes may or may not be in fs.free(), and counting them either way
+    is wrong by a whole copy (counted twice in the relieve rows, 7 Dec: relieve let go of one too few).  room_soon
+    looks again."""
     with _DROP_LOCK:
-        todo = [(n, nb) for (sfd, n), nb in _DROP_ON.items() if sfd == fs.sfd]
-    out = []
-    for n, nb in todo:
+        _landed_prune(fs)
+        asked = [(n, nb) for (sfd, n), nb in _DROP_ON.items() if sfd == fs.sfd]
+        out = {n: nb for (sfd, n), (nb, _) in _LANDED.items() if sfd == fs.sfd}
+    settled = True
+    for n, nb in asked:
         try:
             os.stat(n, dir_fd=fs.sfd, follow_symlinks=False)
+        except FileNotFoundError:
+            settled = False                    # landed, not yet noted; or noted after the lock above was let go
+            continue
         except OSError:
-            continue                           # landed: fs.free() has it now
-        out.append((n, nb))
-    return tuple(sorted(out))
+            pass                               # cannot tell: count it, as when it is still there
+        out[n] = nb
+    return tuple(sorted(out.items())), settled
+
+
+def _landed_prune(fs):
+    """(_DROP_LOCK held) Forget the landed copies on this disk that a syncfs begun after their unlink has written
+    out: by then the disk's free shows them."""
+    done = getattr(fs, "sync_done", 0)
+    for key in [k for k, (_, s0) in _LANDED.items() if k[0] == fs.sfd and done > s0]:
+        del _LANDED[key]
 
 
 def room_soon(fs):
@@ -11539,15 +11564,22 @@ def room_soon(fs):
     in obj/, read before and after fs.free(): when no unlink landed in between, free plus those copies is exact.
     fs.dropping fell only after the unlink had landed (and after sync_later), so in between the same bytes were
     counted twice and relieve() could stop one copy short.  Only the events thread asks for drops, and it is the
-    thread that reads this, so no new drop appears between the two looks."""
-    for _ in range(20):
-        a = _on_way(fs)
+    thread that reads this, so no new drop appears between the two looks.  While an unlink has landed and is not
+    yet noted (_on_way's settled), it looks again after 2 ms: the "drop" thread only reads fs.free() once more
+    before it notes it."""
+    end = time.monotonic() + 1.0
+    while True:
+        a, sa = _on_way(fs)
         f = fs.free()
-        b = _on_way(fs)
-        if a == b:
+        b, sb = _on_way(fs)
+        if a == b and sa and sb:
             return f + sum(nb for _, nb in a)
+        if time.monotonic() >= end:
+            break
+        if not (sa and sb):
+            time.sleep(0.002)
     log("room_soon: unlinks kept landing while the room was read; counting the larger")
-    return f + sum(nb for _, nb in a)        # never less than there is: letting one too few go is the safe side
+    return f + max(sum(nb for _, nb in a), sum(nb for _, nb in b))   # letting one too few go is the safe side
 
 
 def drop_wait(fs, timeout=30.0):
@@ -11560,6 +11592,13 @@ def drop_wait(fs, timeout=30.0):
     return True
 
 
+def _free_or_none(fs):
+    try:
+        return fs.free()
+    except Exception:
+        return None
+
+
 def _drop_loop():
     while True:
         with _DROP_LOCK:
@@ -11570,16 +11609,28 @@ def _drop_loop():
             _DROP_EV.wait()
             continue
         fs, name, nb = item
+        f0 = _free_or_none(fs)
+        gone = False
         try:
             os.unlink(name, dir_fd=fs.sfd)
+            gone = True
         except OSError as ex:
             if ex.errno != errno.ENOENT:
                 log("drop thread: could not let go of", getattr(fs, "mnt", "?"), name, repr(ex))
         with _DROP_LOCK:
             last = getattr(fs, "drop_n", 0) <= 1
+            s0 = getattr(fs, "sync_seq", 0)      # read before this disk's next syncfs is asked: that one ends it
+        # What the disk did not count at the unlink (all of it on btrfs, none on ext4 and xfs) stays counted in
+        # room_soon until a syncfs begun after the unlink has ended.  A free() that cannot be read keeps all of it.
+        keep = 0
+        if gone:
+            f1 = _free_or_none(fs)
+            keep = nb if f0 is None or f1 is None else max(0, nb - max(0, f1 - f0))
         if last:                                 # one syncfs once this disk's queue is through, not one per copy: a
             sync_later(fs)                       # syncfs slows the next unlink in jbd2.  Asked before drop_n falls,
         with _DROP_LOCK:                         # so a drop_wait then a sync_wait always sees it
+            if keep > 0:
+                _LANDED[(fs.sfd, name)] = (keep, s0)
             _DROP_ON.pop((fs.sfd, name), None)
             fs.dropping = max(0, getattr(fs, "dropping", 0) - nb)
             fs.drop_n = max(0, getattr(fs, "drop_n", 0) - 1)
@@ -11588,6 +11639,18 @@ def _drop_loop():
                 retry_held()                     # an open held back for this room need not wait for the timer
             except Exception as ex:
                 log("drop thread: could not retry held opens", repr(ex))
+
+
+def _sync_one(fs):
+    """syncfs of one disk, numbered, so a copy in _LANDED is let out of room_soon only by a syncfs begun after its
+    unlink.  One that fails ends nothing: the copy stays counted until the next one."""
+    with _DROP_LOCK:
+        fs.sync_seq = getattr(fs, "sync_seq", 0) + 1
+        k = fs.sync_seq
+    X.syncfs(fs.sfd)
+    with _DROP_LOCK:
+        fs.sync_done = max(getattr(fs, "sync_done", 0), k)
+        _landed_prune(fs)
 
 
 def _sync_loop():
@@ -11609,7 +11672,7 @@ def _sync_loop():
                 for fs in list(S.fss):
                     try:
                         w = getattr(fs, "pack_w", 0)
-                        X.syncfs(fs.sfd)
+                        _sync_one(fs)
                         packs_written(fs, w)
                     except Exception as ex:
                         log("syncfs thread: could not write out", getattr(fs, "mnt", "?"), repr(ex))
@@ -11619,7 +11682,7 @@ def _sync_loop():
                 log("syncfs thread: could not write out the diary", repr(ex))
         for fs in todo:
             try:
-                X.syncfs(fs.sfd)
+                _sync_one(fs)
             except Exception as ex:
                 log("syncfs thread: could not write out", getattr(fs, "mnt", "?"), repr(ex))
 

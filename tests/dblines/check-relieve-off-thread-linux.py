@@ -100,8 +100,9 @@ class FakeFS:
         return t
 
     def free(self):
-        """STAND-IN: the room is BASE plus the bytes of the copies of this test already unlinked."""
-        if self.settle:
+        """STAND-IN: the room is BASE plus the bytes of the copies of this test already unlinked.  The "drop" thread
+        reads free() around each unlink (what the disk did not count); there it never waits for itself."""
+        if self.settle and threading.current_thread().name != "drop":
             daemon.drop_wait(self, 15)
         return BASE + self.gained() - self.on_way()
 

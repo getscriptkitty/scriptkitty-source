@@ -123,7 +123,9 @@ check("DryUndoer.delete: vouch before the copy is read", before(D.DryUndoer.dele
 # stores before the diary, wherever the diary is written out; never inline on the events thread
 check("flush_loop: stores written out before the diary (diary_flush)", before(D.flush_loop, "X.syncfs(fs.sfd)", "diary_flush()"))
 check("jsync_now: packs written out before the diary's fsync", before(D.jsync_now, "packs_sync()", "_fsync(fd"))
-check("syncfs thread: stores written out before the diary (fold-open line)", before(D._sync_loop, "X.syncfs(fs.sfd)", "jsync_now()"))
+# the "syncfs" thread writes a store out through _sync_one (numbered, for room_soon's landed copies)
+check("syncfs thread: _sync_one writes the store out", "X.syncfs(fs.sfd)" in inspect.getsource(D._sync_one))
+check("syncfs thread: stores written out before the diary (fold-open line)", before(D._sync_loop, "_sync_one(fs)", "jsync_now()"))
 fm = inspect.getsource(D.fold_move)
 check("fold_move: the fold-open line's write-out stays off the events thread",
       "jsync_later()" in fm and "os.fsync(" not in fm and "packs_sync()" not in fm)

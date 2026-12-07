@@ -117,8 +117,9 @@ fl = inspect.getsource(D.flush_loop)
 check("flush_loop: the records counted before the syncfs, marked written after it, before diary_flush",
       fl.index("getattr(fs, \"pack_w\", 0)") < fl.index("X.syncfs(fs.sfd)") < fl.index("packs_written(fs, w)") < fl.index("diary_flush()"))
 sl = inspect.getsource(D._sync_loop)
-check("syncfs thread: the same, before the fold-open line's jsync_now",
-      sl.index("w = getattr(fs, \"pack_w\", 0)") < sl.index("X.syncfs(fs.sfd)") < sl.index("packs_written(fs, w)") < sl.index("jsync_now()"))
+check("syncfs thread: the same, before the fold-open line's jsync_now (the syncfs is _sync_one's)",
+      "X.syncfs(fs.sfd)" in inspect.getsource(D._sync_one)
+      and sl.index("w = getattr(fs, \"pack_w\", 0)") < sl.index("_sync_one(fs)") < sl.index("packs_written(fs, w)") < sl.index("jsync_now()"))
 
 print("%d ok, %d FAIL" % (ok, bad))
 sys.exit(1 if bad else 0)
