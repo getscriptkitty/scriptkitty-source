@@ -56,7 +56,13 @@ def check(name, ok, detail=""):
         fails.append(name)
 
 
-W = tempfile.mkdtemp(prefix="relievestall.")
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import blocks_now                              # noqa: E402  the stand-in disk counts st_blocks right after a write
+BASE_DIR = blocks_now.base()
+if BASE_DIR is None:
+    print("SKIP no folder here counts a file's blocks as it is written (blocks_now.py): the stand-in disk cannot be measured")
+    sys.exit(0)
+W = tempfile.mkdtemp(prefix="relievestall.", dir=BASE_DIR)
 MNT = W + "/disk"
 os.makedirs(MNT + "/.sk/tmp")
 BASE = 0                           # bytes; set before each row so the room is short by what the row needs

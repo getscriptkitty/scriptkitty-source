@@ -44,7 +44,13 @@ def check(name, ok, detail=""):
 
 
 T = time.time()
-W = tempfile.mkdtemp(prefix="relmarkcopy.")
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import blocks_now                              # noqa: E402  the stand-in disk counts st_blocks right after a write
+BASE = blocks_now.base()
+if BASE is None:
+    print("SKIP no folder here counts a file's blocks as it is written (blocks_now.py): the stand-in disk cannot be measured")
+    sys.exit(0)
+W = tempfile.mkdtemp(prefix="relmarkcopy.", dir=BASE)
 atexit.register(shutil.rmtree, W, True)
 open(W + "/.disposable", "w").close()
 JPATH = W + "/journal.jsonl"
