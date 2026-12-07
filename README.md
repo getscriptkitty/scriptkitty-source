@@ -6,11 +6,11 @@
 
 <sub>A real recording of the try box below, not a mock-up: the agent deletes `app/`, `db/` and `uploads/` and rewrites `README.md`; `sk back 2m` puts all 38 files back and `shop-check` compares each one byte for byte. Replay it yourself: `asciinema play docs/sk-back.cast`.</sub>
 
-**Install** (version 0.2.1175; checksums are in [Download](#download) below):
+**Install** (version 0.2.1289; checksums are in [Download](#download) below):
 
-- **Linux:** `curl -fsSL https://github.com/getscriptkitty/scriptkitty-source/releases/download/v0.2.1175/scriptkitty-0.2.1175.tar.gz | tar xz && cd scriptkitty-0.2.1175 && sudo ./install.sh`
+- **Linux:** `curl -fsSL https://github.com/getscriptkitty/scriptkitty-source/releases/download/v0.2.1289/scriptkitty-0.2.1289.tar.gz | tar xz && cd scriptkitty-0.2.1289 && sudo ./install.sh`
 - **Mac:** `curl -fsSL https://github.com/getscriptkitty/scriptkitty-source/releases/latest/download/install-mac.sh | sudo bash`
-- **Windows:** download [ScriptKitty-Setup-0.2.1175.exe](https://github.com/getscriptkitty/scriptkitty-source/releases/download/v0.2.1175/ScriptKitty-Setup-0.2.1175.exe) and double-click it (it is unsigned, so Windows warns you first).
+- **Windows:** download [ScriptKitty-Setup-0.2.1289.exe](https://github.com/getscriptkitty/scriptkitty-source/releases/download/v0.2.1289/ScriptKitty-Setup-0.2.1289.exe) and double-click it (it is unsigned, so Windows warns you first).
 
 **Try it in a throwaway box (Linux + Docker):**
 
