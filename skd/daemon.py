@@ -8664,9 +8664,19 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
     # keep.bin away; go-back 2 to the same moment took big.bin away unheld (two names, so no swap), the file was gone,
     # and the put-back wrote a new copy and named big.bin "the disk is full".  Held, it is given its name back.
     aside = {}                                 # create line's number -> its place, for every file set aside
+    # each place's oldest delete line here, read once: asked per own-made line over all of ents, a preview of the
+    # stretch a big go-back had just put back cost own x ents steps (a real PC, 6 Dec: 99,267 places, the events
+    # thread at 100 % and the service at 1.99 GB until the memory rail stopped it)
+    first_del = {}
+    if own_made:
+        for y in ents:
+            if y["op"] == "delete":
+                p_ = y.get("path")
+                if y["n"] < first_del.get(p_, y["n"] + 1):
+                    first_del[p_] = y["n"]
     for k_, lst in own_made.items():
         for x in lst:
-            if any(y["op"] == "delete" and y.get("path") == x.get("path") and y["n"] < x["n"] for y in ents):
+            if first_del.get(x.get("path"), x["n"]) < x["n"]:
                 aside[x["n"]] = x.get("path")
                 if len(names_of[k_]) == 1:
                     swap[x["n"]] = x.get("path")
@@ -9102,11 +9112,16 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
         for n_, p_ in aside.items():
             if n_ in done and okpath.get(p_, n_) < n_ and rep.get("removed"):
                 rep["removed"] -= 1
-        for p_ in U.unhold():                  # set aside and its place not put back: left as it is now
+        back_ = U.unhold()
+        nr_at = {}                             # place -> its rows, read once: per place given back over every row was
+        if back_:                              # held x rows (row b1, real files: 15k places 42 s, 22 s of it here)
+            for x in rep["not_restored"]:
+                nr_at.setdefault(x.get("path"), []).append(x)
+        for p_ in back_:                       # set aside and its place not put back: left as it is now
             if rep.get("removed"):
                 rep["removed"] -= 1
-            for x in rep["not_restored"]:
-                if (x.get("path") == p_ and isinstance(x.get("why"), str) and not x["why"].endswith(HELD_LEFT)
+            for x in nr_at.get(p_, ()):
+                if (isinstance(x.get("why"), str) and not x["why"].endswith(HELD_LEFT)
                         and "as it is now" not in x["why"]):
                     x["why"] += HELD_LEFT
         U.finish()
@@ -9369,6 +9384,7 @@ def run_undo(entries, cred, label, gids=None, db_t=None, swept=False, places=Non
 
 
 GB_REC = "goback-running.json"               # in the first disk's store: the go-backs that began and have not ended
+GB_LEFT_WAIT = 10.0                           # sk status waits this long for another sk's preview of a stopped go-back
 
 
 def gb_key(req):
@@ -9520,7 +9536,10 @@ def gb_left(x):
         req["t"] = float(k[1][1:])
     if k[2]:
         req["only"] = k[2]
+    req["_gb_of"] = x.get("t")                 # skipped on the events thread if a go-back has finished it by then
     r = request(req, x.get("by", 0), x.get("gids") or [])
+    if isinstance(r, dict) and r.get("gone"):
+        return None, r.get("say"), []
     if not isinstance(r, dict) or not r.get("dry"):
         return None, (r or {}).get("say") if isinstance(r, dict) else None, []
     names, cred, ok = [], (x.get("by", 0), x.get("gids") or []), {}
@@ -9559,22 +9578,51 @@ def stopped_view(uid):
             continue
         row = {"t": x.get("t"), "by": x.get("by"), "cmd": gb_cmd(x), "key": x["key"]}
         if uid == 0 or uid == x.get("by"):
-            ck = (tuple(str(k) for k in x["key"]), x.get("t"))
-            got = S.gb_names.get(ck)
-            if got is None or got[0] != S.seq:
-                names, err, doubt = gb_left(x)
-                got = (S.seq, names, err, doubt)
-                S.gb_names[ck] = got
-                if names is not None:
-                    log("the go-back %s that was stopped part way has %d places not put back yet%s"
-                        % (" ".join(str(k) for k in x["key"] if k), len(names), ":" if names else ""))
-                    for i in range(0, len(names), 200):
-                        log("  not back: " + " | ".join(names[i:i + 200]))
-                    for i in range(0, len(doubt), 200):
-                        log("  its preview doubts: " + " | ".join(doubt[i:i + 200]))
+            got = gb_left_once(x)
             row["names"], row["why"], row["doubt"] = got[1], got[2], got[3]
         out.append(row)
     return out
+
+
+GB_LEFT_LOCK = threading.Lock()               # one preview of a stopped go-back at a time (gb_left_once)
+GB_BUSY_SAY = "a go-back is running now; sk status names them when it is done"
+GB_WAIT_SAY = "its preview is still being worked out; sk status in a moment names them"
+
+
+def gb_left_once(x):
+    """What a stopped go-back had not put back, worked out ONCE and kept with it until a go-back ends (gb_end clears
+    S.gb_names): not a full preview on every sk / sk status.  A real PC, 6 Dec: with 99,267 places left, each sk and sk
+    status ran its own preview (3.4, 8.1, 3.3, 6.5 s; the cache was dropped at every new diary line), and the
+    probe's one, queued behind the go-back typed again, ran after it finished, took the events thread for 45 s
+    and the service to 1.99 GB.  Now: none while a go-back runs, one at a time, and a later sk reads the kept one.
+    The list is as of its preview; typing the go-back again is what puts each place right.  -> (at, names, why, doubt)"""
+    ck = (tuple(str(k) for k in x["key"]), x.get("t"))
+    got = S.gb_names.get(ck)
+    if got is not None:
+        return got
+    if S.gb_live is not None:
+        return (None, None, GB_BUSY_SAY, [])
+    if not GB_LEFT_LOCK.acquire(timeout=GB_LEFT_WAIT):
+        return (None, None, GB_WAIT_SAY, [])
+    try:
+        got = S.gb_names.get(ck)               # worked out by the sk that held the lock before this one
+        if got is not None:
+            return got
+        if S.gb_live is not None or not any(y is x for y in S.gb_stopped):
+            return (None, None, GB_BUSY_SAY, [])
+        names, err, doubt = gb_left(x)
+        got = (time.time(), names, err, doubt)
+        if any(y is x for y in S.gb_stopped) and names is not None:
+            S.gb_names[ck] = got               # (not kept when a go-back ended it meanwhile, nor a failed preview)
+            log("the go-back %s that was stopped part way has %d places not put back yet%s"
+                % (" ".join(str(k) for k in x["key"] if k), len(names), ":" if names else ""))
+            for i in range(0, len(names), 200):
+                log("  not back: " + " | ".join(names[i:i + 200]))
+            for i in range(0, len(doubt), 200):
+                log("  its preview doubts: " + " | ".join(doubt[i:i + 200]))
+        return got
+    finally:
+        GB_LEFT_LOCK.release()
 
 
 def still_open(paths):
@@ -12753,6 +12801,12 @@ def handle_ctl(kind, args):
     if kind == "undo":
         req, cred = args
         dry = req["cmd"] == "back" and req.get("dry") is True
+        of = req.pop("_gb_of", None)
+        if dry and of is not None and not any(x.get("t") == of for x in S.gb_stopped):
+            # sk status's preview of a stopped go-back (gb_left), queued here behind the go-back that has since
+            # finished it: not run (a real PC, 6 Dec: the probe's sk status ran it right after the 99,267-place finish)
+            req.pop("_scan", None)
+            return {"ok": False, "gone": True, "say": "that go-back has finished since"}
         # How things are right now, bookmarked before anything is touched: a go-back to THIS bookmark takes
         # this go-back back, the files it clears away included (decided on review row R41).  A dry run (the
         # preview) writes nothing, the bookmark included.
