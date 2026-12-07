@@ -40,7 +40,13 @@ def check(name, ok, detail=""):
     (NOK.__setitem__(0, NOK[0] + 1) if ok else fails.append(name))
 
 
-W = tempfile.mkdtemp(prefix="proom.")
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import blocks_now                              # noqa: E402  the preview reads a kept copy's room from st_blocks
+BASE_DIR = blocks_now.base()
+if BASE_DIR is None:
+    print("SKIP no folder here counts a file's blocks as it is written (blocks_now.py): the stand-in disk cannot be measured")
+    sys.exit(0)
+W = tempfile.mkdtemp(prefix="proom.", dir=BASE_DIR)
 JPATH = W + "/journal.jsonl"
 MNT = W + "/disk"
 os.makedirs(MNT + "/.sk/tmp")
